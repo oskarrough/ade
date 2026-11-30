@@ -2625,13 +2625,6 @@ body.resizing {
 			transition: flex-grow 0.6s ease-out;
 		}
 	}
-
-	.backlog {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-	}
 }
 
 /* A phone: one thread, an app bar on top, all threads in a drawer on the left, the thread's family and runners on the right. */

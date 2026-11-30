@@ -322,6 +322,16 @@ export function server(core) {
 	const append = (tx, threadId, l, i, text) =>
 		tx.appendEntry(threadId, { kind: KIND, data: { l, i, text, size: bytes(text) } })
 
+	/** A thread's live line tasks: one never waits or sleeps */
+	const lineTasks = async (tx, threadId) => [
+		...(await collect((cursor) =>
+			tx.scanTasks({ conversationId: threadId, kind: KIND, status: 'pending' }, 500, cursor),
+		)),
+		...(await collect((cursor) =>
+			tx.scanTasks({ conversationId: threadId, kind: KIND, status: 'running' }, 500, cursor),
+		)),
+	]
+
 	/**
 	 * Starts a fill unless a live one covers it; the task to wait for, or nothing when no line is missing
 	 * @param {string} threadId
@@ -332,15 +342,7 @@ export function server(core) {
 		upTo = Math.min(upTo, index.ids.length)
 		if (!due(index, { fill, upTo, budget }).length) return undefined
 		return core.commit(async (tx) => {
-			// A line task never waits or sleeps
-			const live = []
-			for (const status of /** @type {const} */ (['pending', 'running']))
-				live.push(
-					...(await collect((cursor) =>
-						tx.scanTasks({ conversationId: threadId, kind: 'ade.line', status }, 500, cursor),
-					)),
-				)
-			const same = live.find(({ input }) =>
+			const same = (await lineTasks(tx, threadId)).find(({ input }) =>
 				fill === 'leaves'
 					? input.fill === fill && input.upTo >= upTo
 					: input.fill === fill && input.upTo === upTo && input.budget === budget,
@@ -403,10 +405,7 @@ export function server(core) {
 							state.checkpoint
 						)
 						const batch = remembers(await core.thread(threadId)) ? due(index, input, failed) : []
-						if (!batch.length) {
-							paces.delete(threadId)
-							return rt.commit(() => finished(), ctx)
-						}
+						if (!batch.length) return rt.commit(() => finished(), ctx)
 						if (!paces.has(threadId))
 							paces.set(threadId, { since: Date.now(), written: 0, batches: 0 })
 						const { ids, have, withdrawn } = index
@@ -618,7 +617,6 @@ export function server(core) {
 		if (!(room >= 0 && room <= 100)) throw new Error('room goes from 0 to 100')
 		await core.conversation(thread)
 		const T = (await indexOf(core, thread)).ids.length
-		if (remembers(await core.thread(thread))) await demand(thread, { fill: 'leaves', upTo: T })
 		if (!T) return { total: 0, least: 0, full: 0, budget: 0, cut: [], tree: [] }
 		// The lines this thread's index keeps; the same messages and lines at the same room give the same view
 		const { have, revision } = await indexOf(core, thread)
@@ -643,9 +641,10 @@ export function server(core) {
 	}
 
 	/**
-	 * How far memory is behind on a thread, in messages: `left` without a line of their own, of `total`. While a fill
-	 * runs, `left` is what the fills still have to write, `done` what they wrote since they started, and `perMinute`
-	 * their pace once two batches have landed. Kept in memory only: after a restart the pace starts over.
+	 * How far a running fill is behind, in messages of `total`: `left` what the fills still have to write, `done` what
+	 * they wrote since they started, and `perMinute` their pace once two batches have landed. With no fill running,
+	 * nothing is left: a long message waits for its line until it's needed. Kept in memory only: after a restart the
+	 * pace starts over.
 	 */
 	const paces = new Map()
 	async function progress(thread) {
@@ -653,25 +652,12 @@ export function server(core) {
 		const { ids, have } = await indexOf(core, thread)
 		const total = ids.length
 		if (!remembers(row)) return { total, left: 0, writing: false }
-		const fills = (
-			await core.commit(async (tx) => {
-				const live = []
-				for (const status of /** @type {const} */ (['pending', 'running']))
-					live.push(
-						...(await collect((cursor) =>
-							tx.scanTasks({ conversationId: thread, kind: 'ade.line', status }, 500, cursor),
-						)),
-					)
-				return live
-			})
-		)
+		const fills = (await core.commit((tx) => lineTasks(tx, thread)))
 			.map(({ input }) => input)
 			.filter((input) => input.fill)
-		const unwritten = (upTo) =>
-			ids.slice(0, Math.min(upTo, total)).filter((_, i) => !have.has(key(0, i))).length
 		if (!fills.length) {
 			paces.delete(thread)
-			return { total, left: unwritten(total), writing: false }
+			return { total, left: 0, writing: false }
 		}
 		const due = new Set()
 		for (const { fill, upTo, budget } of fills)
@@ -733,7 +719,11 @@ export function server(core) {
 			const id = Number(param)
 			if (change.type === 'entry') {
 				const { kind, conversationId } = /** @type {any} */ (change.value)
-				return kind === KIND || (kind === 'ade.message' && conversationId === id)
+				// A fork shows its parent's lines too
+				return (
+					(conversationId === id && kind === 'ade.message') ||
+					(kind === KIND && (conversationId === id || conversationId === indexes.get(id)?.parent))
+				)
 			}
 			if (change.type === 'document')
 				return change.record.kind === 'ade.thread' && change.conversationId === id

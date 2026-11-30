@@ -168,7 +168,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   recap.js               Recap tab: topicsOf, Topic, Page
   side.js                the side column: pagesOf, sideOf, openSide, toggleSide, PageTabs
   trail.js               Trail tab: `trail/<id>` feed, and whatHappened, a message's story from its right-click menu
-  agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar and Write them now)
+  agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
   settings.js            server settings, one row per module
