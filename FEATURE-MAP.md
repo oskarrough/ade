@@ -134,12 +134,12 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   time.js                Stamp, Break, breakOf
   composer.js            the box you type in
     pick, agent, askedBots, recipients   whom the next message asks
-    putPick, dropBots, followMentions   a bot an @ added leaves with its mention, or from the picker
+    mentionedBots, overruled   the bots the text @mentions, read from it as it stands, and when they beat the pick
     mention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
     skills, loadSkills, skillsFor   `/` lists skills
     appendQuote, textareas   quotes from the quote button
     choose, configure, toFor   model picker and runner controls
-    changeDraftFor, saveLater, save, wasSent, tookDraft, heardDraft, sendingNow   drafts, heard on `draft/<id>`
+    changeDraftFor, saveLater, save, flying, wasSent, tookDraft, heardDraft, sendingNow   drafts, heard on `draft/<id>`
     Composer             submit, add, pickRecipients, filled, compactNow, folderOf, where
     piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
     PickerBot            bots in the picker

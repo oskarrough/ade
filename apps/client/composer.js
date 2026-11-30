@@ -4,6 +4,7 @@
  * Send posts under the draft's key, which empties it there in the same step. A new thread's draft goes into the thread
  * its Send creates, under the same key.
  * Asking a thread's agent as another model switches it. A pick is one model plus any bots; in a bot's home, it is the bot's model.
+ * The bots the text @mentions, as it reads now, are asked too: alone without a pick, and alone when one is already here.
  * In a group thread, a message whose sender chose no one goes without `to`, and a choice holds for one message.
  * The inbox mounts the same composer under each question (`inbox`): it sends as the thread's own would, without opening it.
  */
@@ -99,19 +100,6 @@ export function Composer(props) {
 		input.setSelectionRange(text.length, text.length)
 		setMention(null)
 		input.focus()
-		const { bot } = option
-		if (!bot) return
-		// It asks the bots the draft mentions, as a mention of bots already here does, and remembers what it asked before
-		const kept = askedBots(props.thread).filter(
-			(to) => to.name !== bot.name && mentions(value, to.name),
-		)
-		const was = snapshot(pick(props.thread))
-		putPick(props.thread, {
-			agent: null,
-			bots: [...snapshot(kept), botAgent(bot)],
-			mentioned: [...new Set([...(was?.mentioned ?? []), bot.name])],
-			before: was?.mentioned ? was.before : was,
-		})
 	}
 	const mentionKeys = listKeys({
 		field: () => input,
@@ -132,8 +120,10 @@ export function Composer(props) {
 				})
 		},
 	)
+	/** The bots the text @mentions, which it asks as the server will; the inbox's answer goes as the thread's own would */
+	const named = () => (props.inbox ? [] : mentionedBots(props.thread))
 	const asking = () =>
-		members().group && !pick(props.thread)
+		members().group && !pick(props.thread) && !named().length
 			? ''
 			: whom()
 					.map((to) => recipientWords(to, props.thread).filter(Boolean).join(':'))
@@ -182,7 +172,8 @@ export function Composer(props) {
 			group: !props.inbox && !homeBot(props.thread) && (agents.length > 1 || others.length > 0),
 		}
 	})
-	const free = () => !props.inbox && directing(props.thread) && !pick(props.thread)
+	const free = () =>
+		!props.inbox && directing(props.thread) && !pick(props.thread) && !named().length
 	// Coming to a thread takes up its draft as saved, which another device may have changed meanwhile, then each change
 	createEffect(
 		() => active() && (props.thread ?? 'new'),
@@ -214,6 +205,7 @@ export function Composer(props) {
 	})
 	const add = async (files) => {
 		const key = props.thread ?? 'new'
+		if (draft().sending) return
 		for (const file of files)
 			try {
 				const image = await imageContent(file)
@@ -237,15 +229,14 @@ export function Composer(props) {
 	const submit = async (event) => {
 		event.preventDefault()
 		// A thread you didn't choose for asks whom the server decides, so its rules (one agent, Pause) hold
-		const toDirector =
-			free() ||
-			Boolean(
-				props.thread &&
-				!props.inbox &&
-				!homeBot(props.thread) &&
-				(!pick(props.thread) || pick(props.thread).held) &&
-				here(props.thread).length,
-			)
+		const toDirector = Boolean(
+			props.thread &&
+			!props.inbox &&
+			!homeBot(props.thread) &&
+			!named().length &&
+			(!pick(props.thread) || pick(props.thread).held) &&
+			here(props.thread).length,
+		)
 		if (draft().sending || (!toDirector && !whom().length)) return
 		if (!draft().text.trim() && !draft().images.length) return
 		const body = draft().text,
@@ -254,28 +245,21 @@ export function Composer(props) {
 		// It posts under its draft's key, so it lands once and empties that draft wherever it's open
 		const sent = draft().key || crypto.randomUUID()
 		const message = { body, key: sent, ...(images.length && { images }) }
-		const post = { ...message, steer: true, ...(toDirector && props.thread ? {} : { to }) }
-		// A choice holds for one message, including the invitation that turns a solo thread into a group
-		if (props.thread && !props.inbox) setCompose((store) => void delete store.picks[props.thread])
+		const post = { ...message, steer: true, ...(toDirector ? {} : { to }) }
 		let id = props.thread
 		const key = id ?? 'new'
+		// The draft stays in the box as it is, pick and all, until the server has it; what was waiting to save goes with it
+		const waiting = [...(saving.get(key)?.fields ?? [])]
 		cancelSave(key)
 		spent.add(sent)
 		changeDraft(
 			(draft) => {
 				draft.sending = true
-				draft.text = ''
-				draft.images = []
-				draft.key = crypto.randomUUID()
+				draft.key = sent
 			},
 			key,
 			[],
 		)
-		// A new thread's model stays for the next one, its bots don't, whether picked or mentioned
-		if (!props.thread && pick(null)) {
-			const kept = snapshot(pick(null).mentioned ? pick(null).before : pick(null))
-			putPick(null, kept?.agent ? { ...kept, bots: [] } : null)
-		}
 		// Sending ends your typing: the server ends it with the message too, and this stop outranks any beat still on its way
 		if (beat.thread) typed(beat.thread, '')
 		let sentRow
@@ -290,33 +274,28 @@ export function Composer(props) {
 			} else
 				// A new thread and its first message are made in one step, under the draft's key
 				id = going.thread = await createThread(defaultTitle(body), post)
+			setCompose((store) => {
+				Object.assign(store.drafts[key], {
+					text: '',
+					images: [],
+					key: crypto.randomUUID(),
+				})
+				delete store.drafts[key].restored
+				// A choice holds for one message, including the invitation that turns a solo thread into a group
+				if (props.thread && !props.inbox) delete store.picks[key]
+			})
+			// A new thread's model stays for the next one, its bots don't
+			const kept = !props.thread && snapshot(pick(null))
+			if (kept) putPick(null, kept.agent ? { ...kept, bots: [] } : null)
 		} catch (error) {
 			sentRow?.drop()
 			spent.delete(sent)
-			// Back in the box under its own key: if it landed after all, saving it says so and it goes again
-			changeDraft(
-				(draft) => {
-					if (draft.text || draft.images.length) return
-					Object.assign(draft, {
-						text: body,
-						images,
-						key: sent,
-						restored: body,
-					})
-				},
-				id ?? key,
-				['text', 'images'],
-			)
+			// Still in the box under its own key: if it landed after all, saving it says so and Send finds the first
+			changeDraft((draft) => void (draft.restored = body), key, waiting)
 			say(error)
 		} finally {
 			sendingNow.delete(going)
-			changeDraft(
-				(draft) => {
-					draft.sending = false
-				},
-				key,
-				[],
-			)
+			changeDraft((draft) => void (draft.sending = false), key, [])
 		}
 	}
 	/** The bots the search matches, under the models */
@@ -410,6 +389,7 @@ export function Composer(props) {
 					role="combobox"
 					aria-autocomplete="list"
 					aria-expanded=${() => String(mentionable().length > 0)}
+					readonly=${() => draft().sending}
 					onBlur=${() => setMention(null)}
 					onClick=${findMention}
 					onKeyUp=${(event) => {
@@ -459,7 +439,6 @@ export function Composer(props) {
 						changeDraft((draft) => {
 							draft.text = event.currentTarget.value
 						})
-						followMentions(props.thread, event.currentTarget.value)
 						typed(props.thread, event.currentTarget.value)
 						findMention()
 					}}
@@ -585,11 +564,13 @@ export function Composer(props) {
 							aria-label=${() =>
 								`${asking() ? `Asks ${asking()}` : members().group ? 'Pick someone for one message' : 'Asks no one yet; pick a model'}${folderOf(props.thread) ? ` in ${folderOf(props.thread)}` : ''}`}
 							title=${() =>
-								(homeBot(props.thread)
-									? `The model ${homeBot(props.thread).name} runs as`
-									: free()
-										? 'The director picks the agent, bots, or nobody; pick one here to choose'
-										: whom().map(formatAgent).join(', ')) +
+								(overruled(props.thread)
+									? `Your @mention asks ${listed(named().map((to) => to.name))}; take it out to ask whom you picked`
+									: homeBot(props.thread)
+										? `The model ${homeBot(props.thread).name} runs as`
+										: free()
+											? 'The director picks the agent, bots, or nobody; pick one here to choose'
+											: whom().map(formatAgent).join(', ')) +
 								(folderOf(props.thread) ? `, in ${folderOf(props.thread)}` : '') +
 								`. In the box, Shift+Tab cycles thinking, ${mod}+P and Shift+${mod}+P cycle models, ${mod}+L opens this`}
 							onClick=${(_event) => enter()}
@@ -686,14 +667,12 @@ function PickerBot(bot, close, thread) {
 				class="ghost model"
 				aria-pressed=${() => String(selected())}
 				onClick=${(event) => {
-					if (selected()) return dropBots(thread(), [bot.name])
+					const others = snapshot(askedBots(thread())).filter((to) => to.name !== bot.name)
+					const to = snapshot(agent(thread()))
+					if (selected())
+						return putPick(thread(), to || others.length ? { agent: to, bots: others } : null)
 					if (!event.shiftKey) return (setPick(null, [botAgent(bot)], thread()), close())
-					const others = askedBots(thread()).filter((to) => to.name !== bot.name)
-					setPick(
-						snapshot(agent(thread())),
-						selected() ? others : [...others, botAgent(bot)],
-						thread(),
-					)
+					setPick(to, [...others, botAgent(bot)], thread())
 				}}
 			>
 				<span style=${() => colorOf(bot.name)}>${() => bot.name}</span>
@@ -731,7 +710,7 @@ const [compose, setCompose] = createStore({
 	picks: {},
 	settings: {},
 })
-/** A draft as this page holds it: `key` is what its message posts under; `restored`, a failed send's text put back */
+/** A draft as this page holds it: `key` is what its message posts under; `restored`, a failed send's text left in the box */
 const emptyDraft = { text: '', images: [], key: '', sending: false }
 /**
  * Tells the thread you're typing, so the director's picks wait for you: a beat every 2 s while there's text, one
@@ -789,10 +768,21 @@ function save(thread, keepalive = false) {
 		}),
 	}
 	if (keepalive) return saveOnClose(thread, body)
+	const flight = flying.get(thread) ?? { saves: 0, missed: false }
+	flight.saves++
+	flying.set(thread, flight)
 	api(draftPath(thread), body)
 		.then((answer) => answer.sent && wasSent(thread, body.key, true))
 		.catch(() => {})
+		.finally(() => {
+			if (--flight.saves) return
+			flying.delete(thread)
+			// Another page saved while this one's save was on its way: what the server holds now is what both show
+			if (flight.missed) loadDraft(thread)
+		})
 }
+/** Each thread's saves on their way, and whether another page's save was heard meanwhile */
+const flying = new Map()
 function cancelSave(thread) {
 	clearTimeout(saving.get(thread)?.timer)
 	saving.delete(thread)
@@ -823,7 +813,7 @@ function wasSent(thread, key, typedHere = false) {
 	let kept = false
 	setCompose((store) => {
 		const draft = store.drafts[thread]
-		if (!draft || draft.key !== key) return
+		if (!draft || draft.key !== key || draft.sending) return
 		kept =
 			(typedHere || saving.has(thread)) &&
 			draft.text !== draft.restored &&
@@ -839,9 +829,11 @@ function wasSent(thread, key, typedHere = false) {
 }
 /** Keys this page sent its messages under: a draft read back under one, as a new thread's on its way, is already gone */
 const spent = new Set()
-/** The draft as the server has it, unless this page has a save waiting, which wins */
+/** The draft as the server has it, unless this page has a save waiting or on its way, which wins until it lands */
 function tookDraft(thread, saved) {
-	if (saving.has(thread)) return
+	const flight = flying.get(thread)
+	if (flight) flight.missed = true
+	if (saving.has(thread) || flight) return
 	// Its text is gone; a new-thread draft's pick stays for the next one
 	if (saved && spent.has(saved.key))
 		saved = saved.pick ? { key: '', text: '', images: [], pick: saved.pick } : null
@@ -986,8 +978,30 @@ const skillsFor = (query, thread) => {
 }
 /** A thread with at least two agents/bots: a message whose sender chose no one goes without `to` */
 const directing = (thread) => Boolean(thread && here(thread).filter((agent) => agent.to).length > 1)
-export const recipients = (thread = current()) =>
-	[agent(thread), ...askedBots(thread)].filter(Boolean)
+/** The bots a thread's draft @mentions; none in a bot's home, which is hers alone */
+const mentionedBots = (thread) => {
+	const text = compose.drafts[thread ?? 'new']?.text
+	return text && !homeBot(thread)
+		? bots.filter((bot) => mentions(text, bot.name)).map(botAgent)
+		: []
+}
+/** Whether the draft's mentions overrule what you picked: the server lets a mention of a bot already here win */
+const overruled = (thread) => {
+	const chosen = pick(thread)
+	return Boolean(
+		chosen &&
+		!chosen.held &&
+		mentionedBots(thread).some((to) => here(thread).some((agent) => agent.to?.name === to.name)),
+	)
+}
+/** Whom the message asks: the bots it @mentions, beside the model and bots you picked unless they overrule it, else the pick or the thread's */
+export const recipients = (thread = current()) => {
+	const named = mentionedBots(thread)
+	const chosen = pick(thread)
+	if (named.length && (!chosen || chosen.held || overruled(thread))) return named
+	const asked = [agent(thread), ...askedBots(thread)].filter(Boolean)
+	return [...asked, ...named.filter((to) => !asked.some((one) => one.name === to.name))]
+}
 /** A bot by its name, an agent by its model, then its thinking, as `pi --model model:thinking` takes them; the provider only when it bills per use, since that's who charges; the runner is the picker's to show. Without thinking asked, it keeps the running level, or the runner's known pi default. */
 const recipientWords = (to, thread) => {
 	const running = here(thread).find(
@@ -1034,7 +1048,7 @@ export const toFor = (runner, thread = current()) => {
 	const selected = agent(thread)
 	return selected?.runner === runner.name ? selected : fallback(runner)
 }
-/** A pick as it is, `null` for none, saved with the draft; one only held saves as none */
+/** A pick as it is, `null` for none, saved with the draft */
 const putPick = (thread, next) => {
 	setCompose((store) => {
 		if (next) store.picks[thread ?? 'new'] = next
@@ -1047,24 +1061,6 @@ const mentions = (text, name) =>
 	[...text.matchAll(/@([\w.-]+)/g)].some(
 		([, word]) => word.replace(/\.+$/, '').toLowerCase() === name.toLowerCase(),
 	)
-/**
- * Takes bots off the pick. Once no bot a mention added is left, it's back to the pick from before the first mention;
- * a pick left asking no one is no pick, and the thread asks as it would have.
- */
-const dropBots = (thread, gone) => {
-	const now = snapshot(pick(thread))
-	const mentioned = (now?.mentioned ?? []).filter((name) => !gone.includes(name))
-	if (now?.mentioned && !mentioned.length) return putPick(thread, now.before)
-	const bots = snapshot(askedBots(thread)).filter((to) => !gone.includes(to.name))
-	const to = snapshot(agent(thread))
-	if (!to && !bots.length) return putPick(thread, null)
-	putPick(thread, { ...now, agent: to, bots, ...(now?.mentioned && { mentioned }) })
-}
-/** A bot a mention added leaves the pick when its mention leaves the text */
-const followMentions = (thread, text) => {
-	const gone = (pick(thread)?.mentioned ?? []).filter((name) => !mentions(text, name))
-	if (gone.length) dropBots(thread, gone)
-}
 /** `held` marks a pick made only to keep the label still while you type, not one you chose */
 const setPick = (to, bots, thread = current(), held = false) => {
 	setCompose((store) => {
