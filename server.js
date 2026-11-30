@@ -843,7 +843,7 @@ const Deliver = defineTask({
 		}, ctx),
 })
 
-/** `$ cmd` as an effect sandwich: commit, run, post */
+/** `$ cmd` as an effect sandwich: commit, run, post. It waits for its runner first, so until then a restart keeps it queued. */
 const Shell = defineTask({
 	name: 'ade.shell',
 	version: 1,
@@ -851,6 +851,7 @@ const Shell = defineTask({
 	phases: {
 		async run(task, rt, ctx) {
 			const { id, conversationId: threadId, input } = task
+			await runners.online(input.to.runner, rt.signal)
 			await rt.commit(() => ({ status: 'running', checkpoint: { phase: 'interrupted' } }), ctx)
 			const run = {
 				threadId,
@@ -890,7 +891,7 @@ const Shell = defineTask({
 			shells.delete(id)
 		},
 		interrupted: (task, rt, ctx) =>
-			finishShell(task, rt, ctx, { error: 'interrupted by a restart' }),
+			finishShell(task, rt, ctx, { error: 'interrupted by a restart; it may have run' }),
 	},
 	async abort(task, rt, ctx) {
 		await finishShell(task, rt, ctx, { ...shells.get(task.id), error: 'stopped' }, true)
