@@ -91,13 +91,14 @@ create table ade_messages (
 	at             text,                       -- null where Pi holds no time, as for messages before 2026-11-19
 	author         text    not null,
 	kind           text    not null check (kind in ('said', 'answer', 'error', 'question', 'posted', 'scheduled', 'stopped')),
-	body           text    not null,           -- empty once withdrawn
+	body           text    not null,           -- empty once withdrawn, unless a fork still shows it
 	images         integer not null,           -- how many; the bytes stay in Pi
 	from_thread_id integer references ade_threads (id),   -- the thread that posted it here
 	run_id         integer references ade_runs (id),      -- the run that wrote it, for an answer or error
 	schedule_id    integer references ade_schedules (id), -- the scheduled task that posted it
 	picked         text,                       -- the director's reason, once it picked
 	withdrawn      integer not null default 0 check (withdrawn in (0, 1)),
+	shown_in_id    integer references ade_threads (id),   -- once withdrawn, the fork that still shows it, where search finds it
 	command        text    check (command in ('ran', 'failed', 'stopped'))   -- a $ command someone ran, and how it ended
 ) strict;
 create index ade_messages_by_thread on ade_messages (thread_id, id);
@@ -500,9 +501,24 @@ function projector(db) {
 			run('insert or ignore into ade_asks (message_id, agent) values (?, ?)', data.message, agent)
 	}
 
-	/** Taken back: the row stays, so positions hold, but what it said is gone, from search too */
-	function withdrawal({ data }) {
-		run(`update ade_messages set body = '', images = 0, withdrawn = 1 where id = ?`, data.message)
+	/** Taken back: the row stays, so positions hold, but what it said is gone, from search too, unless a fork made
+	 * before the withdrawal, at or after the message, still shows it: then search finds it there */
+	function withdrawal({ id, data }) {
+		const fork = get(
+			`select forks.id from ade_messages messages
+				join ade_threads forks on forks.forked_from_id = messages.thread_id
+			where messages.id = ? and forks.forked_at_id >= messages.id and forks.forked_at_id < ? and forks.id < ?
+			order by forks.id limit 1`,
+			data.message,
+			id,
+			id,
+		)
+		run(
+			`update ade_messages set body = iif(?, body, ''), images = 0, withdrawn = 1, shown_in_id = ? where id = ?`,
+			fork ? 1 : 0,
+			fork?.id ?? null,
+			data.message,
+		)
 	}
 
 	function step({ id, data }) {
@@ -959,7 +975,12 @@ create temp table pi_route as
 select record ->> '$.data.message' as message, max(id) as id from entries
 where json_extract(record, '$.kind') = '${ROUTE}' group by 1;
 create temp table pi_withdrawn as
-select distinct record ->> '$.data.message' as message from entries where json_extract(record, '$.kind') = '${WITHDRAWAL}';
+select record ->> '$.data.message' as message, min(id) as id from entries where json_extract(record, '$.kind') = '${WITHDRAWAL}' group by 1;
+create temp table pi_shown as
+select pi_withdrawn.message, (select min(forks.id) from conversations forks
+	where forks.record ->> '$.parent.conversationId' = pi_message.thread_id and forks.record ->> '$.parent.at' >= pi_message.id
+		and forks.record ->> '$.parent.at' < pi_withdrawn.id and forks.id < pi_withdrawn.id) as fork
+from pi_withdrawn join pi_message on pi_message.id = pi_withdrawn.message;
 create temp table pi_call as
 select id, conversation_id, record ->> '$.byTaskId' as turn, record ->> '$.model[0].usage.cost.total' as cost
 from entries where json_extract(record, '$.kind') = '${ASSISTANT}' and record ->> '$.model[0].usage' is not null;
@@ -984,11 +1005,13 @@ union all select 'messages', ade_messages.id, 'thread, author or time' from ade_
 	where ade_messages.thread_id != pi_message.thread_id or ade_messages.author is not coalesce(pi_message.author, '')
 		or ade_messages.at is not pi_message.at
 union all select 'messages', ade_messages.id, 'body' from ade_messages join pi_message using (id)
-	where ade_messages.body is not iif(ade_messages.id in (select message from pi_withdrawn), '', coalesce(pi_message.body, ''))
+	where ade_messages.body is not iif(ade_messages.id in (select message from pi_shown where fork is null), '', coalesce(pi_message.body, ''))
 union all select 'messages', ade_messages.id, 'withdrawn in one only' from ade_messages
 	where ade_messages.withdrawn != (ade_messages.id in (select message from pi_withdrawn))
 union all select 'messages', ade_messages.id, 'withdrawn but still in search' from ade_messages
-	where ade_messages.withdrawn and ade_messages.body != ''
+	where ade_messages.withdrawn and ade_messages.body != '' and ade_messages.shown_in_id is null
+union all select 'messages', ade_messages.id, 'not found in the fork that still shows it' from ade_messages
+	where ade_messages.shown_in_id is not (select fork from pi_shown where message = ade_messages.id)
 union all select 'asks', pi_message.id, 'not whom Pi says it asks' from pi_message left join pi_route on pi_route.message = pi_message.id
 	where (select coalesce(json_group_array(agent), '[]') from (select agent from ade_asks where message_id = pi_message.id order by agent))
 		is not (select coalesce(json_group_array(value), '[]') from (select value from json_each(coalesce(
@@ -1313,9 +1336,8 @@ function projectionOf(db) {
 /** The read model, kept by a worker thread; `exact(job)` runs `job(all)` on the server's thread, `all(sql, ...params)`
  * answering rows, in one transaction that sees the tables true as of Pi's last commit, and answers what it does, or
  * nothing while they're made. In the twentieth of a second they're behind a commit, it has them take it in first.
- * `exact(job, true)` answers in that twentieth too, without waiting, for a reader that makes up the rest from Pi.
- * `recent(job)` is for a read that can be a beat behind, as search: while the tables are made it waits for them,
- * answering nothing only if they couldn't be */
+ * `caughtUp(job)` is for search: while the tables are made it waits for them, then reads them once they hold every
+ * commit Pi had when it was asked, answering nothing only if they couldn't be made */
 export function createRead(file, harness) {
 	let keeper
 	let state = 'not made yet'
@@ -1370,16 +1392,19 @@ export function createRead(file, harness) {
 	let reader
 	const statements = new Map()
 	/** A beat behind Pi, the tables take in the commits they're behind now rather than at the beat, and it reads again */
-	async function exact(job, behind = false) {
-		const answer = look(job, behind)
-		if (answer !== undefined || behind || state !== 'current') return answer
-		await new Promise((resolve) => {
+	async function exact(job) {
+		const answer = look(job)
+		if (answer !== undefined || state !== 'current') return answer
+		await applied()
+		return look(job)
+	}
+	const applied = () =>
+		new Promise((resolve) => {
 			applying.push(resolve)
 			kept().postMessage({ apply: true })
 		})
-		return look(job)
-	}
-	function look(job, behind = false) {
+	/** `job` read once the tables hold commit `at`, or Pi's last commit as this transaction sees it */
+	function look(job, at = undefined) {
 		reader ??= new DatabaseSync(file, { readOnly: true })
 		const all = (sql, ...params) => {
 			if (!statements.has(sql)) statements.set(sql, reader.prepare(sql))
@@ -1388,11 +1413,7 @@ export function createRead(file, harness) {
 		reader.exec('begin')
 		try {
 			const ours = projectionOf(reader)
-			if (
-				ours?.version !== version ||
-				ours.state !== 'current' ||
-				(!behind && ours.seq !== piSeq(reader))
-			)
+			if (ours?.version !== version || ours.state !== 'current' || ours.seq < (at ?? piSeq(reader)))
 				return undefined
 			return job(all)
 		} finally {
@@ -1462,11 +1483,17 @@ export function createRead(file, harness) {
 	reader = new DatabaseSync(file, { readOnly: true })
 	kept().postMessage({ start: { at: piSeq(reader) } })
 
-	async function recent(job) {
+	async function caughtUp(job) {
 		if (state === 'not made yet' || state === 'being made')
 			await new Promise((resolve) => waiting.push(resolve))
-		return look(job, true)
+		reader ??= new DatabaseSync(file, { readOnly: true })
+		const at = piSeq(reader)
+		for (let tries = 0; tries < 50; tries++) {
+			const answer = look(job, at)
+			if (answer !== undefined || state !== 'current') return answer
+			await applied()
+		}
 	}
 
-	return { start, serve, stop, exact, recent }
+	return { start, serve, stop, exact, caughtUp }
 }

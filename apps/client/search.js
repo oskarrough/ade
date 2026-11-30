@@ -11,15 +11,16 @@ import {
 	For,
 	latest,
 	Loading,
+	onCleanup,
 	Show,
 	untrack,
 } from 'solid-js'
 import {
 	api,
 	besideKey,
-	colorOf,
 	current,
 	drawer,
+	feedItem,
 	hrefOf,
 	loadEarlier,
 	openBeside,
@@ -82,7 +83,25 @@ export function SearchField() {
 
 /** The results, in the threads' place */
 export function Search() {
+	// A message posted or withdrawn anywhere asks again, a beat later, so what's on screen stays true
+	const changed = feedItem(() => 'search')
+	const [asked, setAsked] = createSignal(0)
+	let seen
+	let timer
+	createEffect(
+		() => changed()?.latest,
+		(at) => {
+			if (at === undefined) return
+			if (seen !== undefined && at !== seen) {
+				clearTimeout(timer)
+				timer = setTimeout(() => setAsked((times) => times + 1), 250)
+			}
+			seen = at
+		},
+	)
+	onCleanup(() => clearTimeout(timer))
 	const results = createMemo(() => {
+		asked()
 		const text = searchQuery()
 		return text ? api(`/api/search?q=${encodeURIComponent(text)}`) : []
 	})
@@ -122,7 +141,8 @@ export function Search() {
 	`
 }
 
-/** One match: its thread, who wrote it and when, then the words around it with the match tinted */
+/** One match: its thread, who wrote it and when, then the words around it with the match tinted. The author stays
+ * untinted: a bot's colour goes by its name now, which may since be another bot's */
 function Result(props) {
 	const open = (event) => {
 		if (event.shiftKey || event.altKey) return
@@ -138,7 +158,6 @@ function Result(props) {
 				>
 				${() => (props.item.archived ? ', archived' : '')} ${', '}<span
 					title=${() => props.item.author}
-					style=${() => colorOf(props.item.author)}
 					>${() => authorLabel(props.item.author)}</span
 				>
 				${', '}<${Stamp}

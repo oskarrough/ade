@@ -63,7 +63,7 @@ runner-updater.js        what `curl <server>/connect-runner | sh` starts; keeps 
 read.js                  the `ade_` tables, the house as SQL in ade's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf, fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
-                         and FACTS); createRead: told of every commit from when Pi opens, exact for the list, recent for search (core.recent), stop, serve (GET /api/read, ?check, POST {rebuild})
+                         and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
 remote.js                the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli.js                   the API from a terminal; `link`, the owner's browser link; `update` (POST /api/update); `runners`
 util.js                  shared helpers: errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, keyOf, speaker, said,

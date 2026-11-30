@@ -3585,7 +3585,7 @@ const knowInvites = (all) => {
 knowInvites((await harness.snapshot(Invites, context)) ?? {})
 /** `job(all)` on the read model's tables as of Pi's last commit or a beat before, `all(sql, ...params)` answering
  * rows; it waits while they're being made, and answers nothing if they couldn't be */
-core.recent = read.recent
+core.caughtUp = read.caughtUp
 const modules = await load('server', core, settings)
 // The prompt keeps its sections in this order, and a cached prompt survives up to its first change, so the sections
 // that change most go last: a module's `volatility`, 0 unless it says otherwise
@@ -4404,7 +4404,7 @@ harness.resume()
 read.start()
 // The bots list and inbox read every thread's status: what the tables know of them is read once they're made, not on first ask
 read
-	.recent(() => true)
+	.caughtUp(() => true)
 	.then(() => factsOf())
 	.catch((error) => console.error(`the bots' and inbox's first read: ${error.message}`))
 for (const module of modules) await module.start?.()

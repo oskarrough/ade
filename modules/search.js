@@ -4,10 +4,12 @@
  *
  * `GET /api/search?q=<words>` answers up to 50 matches, best first: `[{thread, title, archived, message, author,
  * createdAt, snippet}]`, `message` being the entry id and `snippet` the words around the match, each matched word
- * between `\u0001` and `\u0002`. Every word must match, the last one as a prefix; "quoted words" match as a phrase. Agents get
- * the same results as text through the `search` tool. The index is the read model's (read.js): SQLite's full-text search
- * over `ade_messages`, kept with the tables, so a start builds nothing. While the tables are being made, a search waits
- * for them; if they can't be, it answers 503.
+ * between `\u0001` and `\u0002`. Every word must match, the last one as a prefix; "quoted words" match as a phrase. A word
+ * matches from its start, and a run of Chinese or Japanese is one word. Agents get the same results as text through the
+ * `search` tool. The index is the read model's (read.js): SQLite's full-text search over `ade_messages`, kept with the
+ * tables, so a start builds nothing. A search sees every message posted or withdrawn before it was asked; while the
+ * tables are being made it waits for them, and if they can't be, it answers 503. The `search` feed view's one row
+ * changes with each message and withdrawal, so a search on screen asks again.
  */
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
@@ -16,25 +18,40 @@ export const on = false
 
 const LIMIT = 50
 
-/** What someone typed as an FTS5 query: each word or "phrase" quoted, so nothing in it reads as syntax; the last
- * word, still being typed, matches as a prefix */
-function matchOf(text) {
+/** What someone typed, as an FTS5 query and the spellings it must hold: each word or "phrase" quoted, so nothing in
+ * it reads as syntax, the last word, still being typed, matching as a prefix; and a word like `C++` or `notes.md`,
+ * whose marks the index can't see, matched as written too, and then not as a prefix, which would read every `c` word */
+function matchOf(typed) {
+	const text = typed.normalize('NFC')
 	const parts = [...text.matchAll(/"([^"]*)"?|[^\s"]+/g)]
 		.map(([whole, phrase]) => ({
-			words: (phrase ?? whole).match(/[\p{L}\p{N}_]+/gu) ?? [],
+			words: (phrase ?? whole).match(/[\p{L}\p{M}\p{N}_]+/gu) ?? [],
 			phrase: phrase !== undefined,
+			literal: phrase === undefined && spelled(whole),
 		}))
 		.filter((part) => part.words.length)
 	if (!parts.length) return undefined
 	const last = parts.at(-1)
-	return parts
-		.map((part) =>
-			part === last && !part.phrase && !/\s$/.test(text)
-				? `"${part.words.join(' ')}"*`
-				: `"${part.words.join(' ')}"`,
-		)
-		.join(' ')
+	return {
+		match: parts
+			.map((part) =>
+				part === last && !part.phrase && !part.literal && !/\s$/.test(text)
+					? `"${part.words.join(' ')}"*`
+					: `"${part.words.join(' ')}"`,
+			)
+			.join(' '),
+		literals: parts.flatMap((part) => part.literal || []),
+	}
 }
+
+/** A word's marks that matter, once the punctuation around it is off: none for `decided?` or `don't`, `++` for `C++` */
+function spelled(word) {
+	const bare = word.replace(/^[([{'"‘“]+|[)\]}.,;:!?'"’”]+$/gu, '')
+	return /[^\p{L}\p{M}\p{N}_'’-]/u.test(bare) && bare
+}
+
+/** A LIKE pattern for text anywhere in a message */
+const within = (literal) => `%${literal.replace(/[\\%_]/g, String.raw`\$&`)}%`
 
 const ago = (createdAt) => {
 	const minutes = Math.round((Date.now() - Date.parse(createdAt)) / 60000)
@@ -45,22 +62,27 @@ const ago = (createdAt) => {
 }
 
 export function server(core) {
-	const FIND = `
-		select found.rowid as message, ade_messages.thread_id as thread, ade_threads.title, ade_threads.archived,
+	/** Matches, best first; a message withdrawn where a fork still shows it is found in that fork */
+	const find = (literals) => `
+		select found.rowid as message, ade_threads.id as thread, ade_threads.title, ade_threads.archived,
 			ade_messages.author, ade_messages.at, found.snippet
 		from (
 			select rowid, rank, snippet(ade_messages_fts, 0, char(1), char(2), '…', 24) as snippet
-			from ade_messages_fts where ade_messages_fts match ? order by rank limit ?
+			from ade_messages_fts where ade_messages_fts match ?${String.raw` and body like ? escape '\'`.repeat(literals)}
+			order by rank limit ?
 		) as found
 		join ade_messages on ade_messages.id = found.rowid
-		join ade_threads on ade_threads.id = ade_messages.thread_id
+		join ade_threads on ade_threads.id = coalesce(ade_messages.shown_in_id, ade_messages.thread_id)
 		order by found.rank`
 
-	/** The best matches for what someone typed, from the read model's index */
+	/** The best matches for what someone typed, from the read model's index as of the last commit */
 	async function search(text, limit = LIMIT) {
-		const match = matchOf(String(text ?? ''))
-		if (!match) return []
-		const rows = await core.recent((all) => all(FIND, match, limit))
+		const query = matchOf(String(text ?? ''))
+		if (!query) return []
+		const { match, literals } = query
+		const rows = await core.caughtUp((all) =>
+			all(find(literals.length), match, ...literals.map(within), limit),
+		)
 		if (!rows)
 			throw Object.assign(new Error('Search is down with the read tables'), { status: 503 })
 		return rows.map((row) => ({
@@ -73,6 +95,20 @@ export function server(core) {
 			snippet: row.snippet,
 		}))
 	}
+
+	/** The newest message or withdrawal: the `search` feed's one row, so an open search knows to ask again */
+	let latest = 0
+	const entryStored = (entry) => {
+		if (entry.kind === 'ade.message' || entry.kind === 'ade.withdrawal')
+			latest = Math.max(latest, entry.id)
+	}
+	core.feed.define('search', {
+		keyOf: () => 'search',
+		all: () => [{ key: 'search', latest }],
+		match: (change) =>
+			change.type === 'entry' &&
+			(change.value.kind === 'ade.message' || change.value.kind === 'ade.withdrawal'),
+	})
 
 	async function serve(threadId, query, body) {
 		if (threadId !== undefined || body !== undefined)
@@ -106,5 +142,6 @@ export function server(core) {
 	return {
 		extension: defineExtension({ name: 'ade.search', tools: [searchTool] }),
 		serve,
+		entryStored,
 	}
 }

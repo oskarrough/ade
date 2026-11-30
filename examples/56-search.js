@@ -1,5 +1,6 @@
 /** MODULES=+search: every thread's messages, archived ones included, are found by their words, with the match marked,
- * as a person searches and as an agent's `search` tool answers; a message taken back is no longer found */
+ * as a person searches and as an agent's `search` tool answers, the moment a message is posted; a message taken
+ * back is no longer found, unless a fork still shows it */
 import {
 	createThread,
 	postEntry,
@@ -28,7 +29,7 @@ const search = async (words) =>
 
 const plans = await createThread('storage plans')
 const decided = await write(plans, 'We decided on SQLite for storage: one user, one machine.')
-await write(plans, 'Lunch at noon?')
+await write(plans, 'Lunch at the canteen at noon?')
 const shelved = await createThread('old ideas')
 await write(shelved, 'Maybe Postgres for storage one day.')
 await api('POST', `/api/threads/${shelved}/archive`, { archived: true })
@@ -66,13 +67,27 @@ check(
 )
 check((await search('stor')).length === 2, 'the last word matches as a prefix, as it is typed')
 
-// A message its author takes back before anyone read it is no longer found
+// A search sees every message posted or taken back before it was asked
 const regret = await write(plans, 'Actually, use flat files for storage.')
-await until(async () => (await search('flat files')).length)
+check((await search('flat files')).length === 1, 'a message is found the moment it is posted')
 await api('POST', `/api/threads/${plans}/withdraw`, { entry: regret })
+check(!(await search('flat files')).length, 'a withdrawn message is no longer found')
+
+// Unless a fork made before it was taken back still shows it: then it's found there
+const kept = await write(plans, 'Try a key-value store for storage.')
+const fork = (await api('POST', `/api/threads/${plans}/fork`, { at: kept })).json.id
+await api('POST', `/api/threads/${plans}/withdraw`, { entry: kept })
+const there = await search('key-value')
 check(
-	await until(async () => !(await search('flat files')).length),
-	'a withdrawn message is no longer found',
+	there.length === 1 && there[0].thread === fork && there[0].message === kept,
+	'a message withdrawn where a fork still shows it is found in the fork',
+	JSON.stringify(there),
+)
+
+await write(shelved, 'The parser is C++, written by Zoë.')
+check(
+	(await search('C++')).length === 1 && (await search('zoe\u0308')).length === 1,
+	'a word is found as written, its marks and accents in any spelling',
 )
 
 const asking = await createThread('asking')
