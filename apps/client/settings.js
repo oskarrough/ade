@@ -8,11 +8,11 @@ import { Panes } from './panes.js'
 import { agentTo, formatAgent, writtenTo } from './agent.js'
 import { busy, Busy } from './busy.js'
 import { Popover } from './popover.js'
-import { Switch } from './dot.js'
+import { Dot, Switch } from './dot.js'
 import { aboutModule } from './markdown.js'
 import { Icon } from './icons.js'
 import { PiSessionList } from './pi-sessions.js'
-import { VersionSection } from './version.js'
+import { tuckedNews, VersionSection } from './version.js'
 
 export function Settings() {
 	let panel
@@ -103,6 +103,7 @@ export function Settings() {
 					title="Settings"
 				>
 					<${Icon} name="settings" />
+					<${Show} when=${tuckedNews}><${Dot} state="done" /><//>
 				</button>`}
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {

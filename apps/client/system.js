@@ -152,14 +152,17 @@ export function System() {
 
 function ListEdge() {
 	const list = (el) => el.parentElement.querySelector('.thread-list')
-	/** As narrow as the list's foot lets it: Inbox, every runner's count and the gear on one line */
+	/** As narrow as the list's foot lets it: the gear, Runners and Scheduled on one line; What's new steps out instead */
 	const least = (edge) => {
 		const foot = list(edge).querySelector('.list-foot')
 		if (!foot) return 160
 		const room = foot.getBoundingClientRect().width
+		const news = foot.querySelector('.version-toggle')
+		if (news) news.style.position = 'absolute'
 		foot.style.width = 'max-content'
 		const needs = foot.getBoundingClientRect().width
 		foot.style.width = ''
+		if (news) news.style.position = ''
 		return Math.ceil(list(edge).getBoundingClientRect().width - room + needs)
 	}
 	const fit = (edge, px) => Math.max(Math.round(Math.min(px, 640, innerWidth / 2)), least(edge))

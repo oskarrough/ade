@@ -317,7 +317,8 @@ svg.icon {
 	height: var(--icon);
 }
 
-.small > svg.icon:not(:only-child),
+/* Beside words a small button's icon shrinks; beside only a corner dot it stays whole. */
+.small > svg.icon:not(:only-child, :first-child:has(+ .dot:last-child)),
 .small .busy:not(:has(> span > svg.icon)) > svg.icon {
 	width: var(--icon-small);
 	height: var(--icon-small);

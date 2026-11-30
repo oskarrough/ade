@@ -148,7 +148,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   bot.js                 BotSettings, ForgetBot, new bot, botThreads, botMenu, BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card), GetApp (the desktop download)
-  version.js             FootNews (the foot's Update or What's new, opening What changed with Restart), VersionSection
+  version.js             FootNews (the foot's Update or What's new, stepping out onto the gear's dot when the foot is narrow), tuckedNews, VersionSection
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, NextTask (the chat's last line), OfflineRunner, TaskForm (its timeline), openTaskForm,
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun

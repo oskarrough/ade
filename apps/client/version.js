@@ -1,16 +1,17 @@
 /**
- * What changed, and the sidebar foot's one item about it: "Update" when the owner's restart is waiting, "What's new"
- * once this browser hasn't looked yet, nothing once it has. Either opens What changed, which carries Restart while an
+ * What changed, and the sidebar foot's one item about it: "Update" when the owner's restart is waiting, otherwise
+ * "What's new", with a dot until this browser has looked. Either opens What changed, which carries Restart while an
  * update waits. Settings keeps the same popover behind its own Version section.
  */
 import html from '@solidjs/html'
-import { createEffect, createSignal, For, Show } from 'solid-js'
+import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { api, changes, me, restart, restarting, server } from './server.js'
 import { Popover } from './popover.js'
 import { Panes } from './panes.js'
 import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
 import { desktopVersion, installShellUpdate, shellUpdate } from './desktop.js'
+import { Dot } from './dot.js'
 
 const REPO = 'https://github.com/oskarrough/ade'
 /** This browser's newest version seen: a device's state, like the sidebar width, not a person's */
@@ -35,6 +36,9 @@ const restarts = () =>
 	server().settings?.restarts &&
 	me() === server().settings.owner
 const updateShown = () => restarts() || Boolean(shellUpdate())
+
+/** Whether the foot is too narrow for its item, which then steps out and leaves its dot on the settings gear */
+const [tucked, setTucked] = createSignal(false)
 
 const [seen, setSeen] = createSignal(localStorage.getItem(SEEN_VERSION))
 /** Whether a restart brought a version newer than the one this browser last looked at; a checkout pulled but not
@@ -83,6 +87,9 @@ const groupChanges = (commits, release) => {
 	return groups
 }
 
+/** The settings gear's dot: news or an update the foot has no room to show, one click away in Settings' Version */
+export const tuckedNews = () => tucked() && (updateShown() || hasNews())
+
 let panel
 /** Opens What changed from anywhere: Jump, Settings, or the foot's own line */
 export const openVersion = () => panel?.showPopover()
@@ -118,14 +125,34 @@ const splitSubject = (subject) => {
 
 /**
  * The sidebar foot's one item and the What changed popover behind it: "Update" while the owner's restart is waiting,
- * with Restart in the popover's head; "What's new" once this browser hasn't looked at the newest restart; nothing
- * otherwise. Its panel stays mounted either way, so Jump and Settings can open it through `openVersion`.
+ * with Restart in the popover's head; "What's new" otherwise, with an unread dot until this browser has looked at
+ * the newest restart. Where the foot has no room for it, it steps out and its dot moves onto the settings gear.
+ * Jump and Settings open the same panel through `openVersion`.
  */
 export function FootNews() {
 	const [commits, setCommits] = createSignal([])
 	const [isNews, setIsNews] = createSignal(false)
 	const update = restartUpdate()
 	const groups = () => groupChanges(commits(), server().release)
+	let toggle
+	/** Whether the foot, at its buttons' own widths, has room for this one too; Runners would shrink to make room */
+	const measure = () => {
+		const foot = toggle.parentElement
+		const room = foot.clientWidth
+		toggle.style.position = 'absolute'
+		foot.style.width = 'max-content'
+		const gap = Number.parseFloat(getComputedStyle(foot).columnGap) || 0
+		const needs = foot.getBoundingClientRect().width + gap + toggle.offsetWidth
+		foot.style.width = ''
+		toggle.style.position = ''
+		setTucked(needs > room)
+	}
+	onSettled(() => {
+		const watcher = new ResizeObserver(measure)
+		watcher.observe(toggle.parentElement)
+		for (const el of toggle.parentElement.children) if (el.tagName === 'BUTTON') watcher.observe(el)
+		return () => watcher.disconnect()
+	})
 	/** A commit the waiting restart brings: in the server's checkout, not yet running */
 	const waiting = (commit) =>
 		Boolean(restarts()) &&
@@ -153,21 +180,25 @@ export function FootNews() {
 		button=${() =>
 			html`<button
 				type="button"
-				class=${() => [
-					'ghost small foot-toggle version-toggle',
-					{ hidden: !updateShown() && !hasNews() },
-				]}
+				ref=${(el) => (toggle = el)}
+				class=${() => ['ghost small foot-toggle version-toggle', { tucked: tucked() }]}
 				data-fuzz-skip
-				title=${() => (updateShown() ? 'An update is waiting' : 'What changed')}
+				title=${() =>
+					updateShown()
+						? 'An update is waiting'
+						: hasNews()
+							? 'New since you last looked'
+							: 'What changed'}
 			>
 				<span>${() => (updateShown() ? 'Update' : "What's new")}</span>
+				<${Show} when=${() => !updateShown() && hasNews()}><${Dot} state="done" /><//>
 			</button>`}
 		ref=${(el) => (panel = el)}
 		onToggle=${(event) => {
-			if (event.newState === 'open') {
-				setIsNews(hasNews())
-				api(changesPath()).then(({ commits }) => setCommits(commits), report)
-			} else markSeen()
+			if (event.newState !== 'open') return
+			setIsNews(hasNews())
+			api(changesPath()).then(({ commits }) => setCommits(commits), report)
+			markSeen()
 		}}
 	>
 		<${Panes}

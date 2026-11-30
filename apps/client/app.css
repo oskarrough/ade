@@ -2250,7 +2250,7 @@ connect-runner {
 	}
 }
 
-/* The list's foot: settings, runners and scheduled on the left, Update or What's new pushed to the right. */
+/* The list's foot: settings, runners, scheduled and What's new (or Update) in one quiet line. */
 .list-foot {
 	position: sticky;
 	bottom: 0;
@@ -2279,13 +2279,19 @@ button.foot-toggle {
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* Update or What's new, pushed to the right. */
-	&.version-toggle {
-		margin-inline-start: auto;
+	/* An unread dot on the corner, so the foot needs no more room while it shows. */
+	position: relative;
 
-		&.hidden {
-			display: none;
-		}
+	> .dot {
+		position: absolute;
+		top: 2px;
+		right: 0;
+	}
+
+	/* What's new, stepped out of a foot too narrow for it; still measured, so it comes back once there's room. */
+	&.version-toggle.tucked {
+		position: absolute;
+		visibility: hidden;
 	}
 
 	&.settings-toggle {
