@@ -134,6 +134,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   time.js                Stamp, Break, breakOf
   composer.js            the box you type in
     pick, agent, askedBots, recipients   whom the next message asks
+    putPick, dropBots, followMentions   a bot an @ added leaves with its mention, or from the picker
     mention, pickMention, mentionsFor, MentionRow   @ lists bots and threads
     skills, loadSkills, skillsFor   `/` lists skills
     appendQuote, textareas   quotes from the quote button

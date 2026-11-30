@@ -101,12 +101,17 @@ export function Composer(props) {
 		input.focus()
 		const { bot } = option
 		if (!bot) return
-		// It asks the bots the draft mentions, as a mention of bots already here does
-		const named = value.toLowerCase()
+		// It asks the bots the draft mentions, as a mention of bots already here does, and remembers what it asked before
 		const kept = askedBots(props.thread).filter(
-			(to) => to.name !== bot.name && named.includes(`@${to.name.toLowerCase()}`),
+			(to) => to.name !== bot.name && mentions(value, to.name),
 		)
-		setPick(null, [...snapshot(kept), botAgent(bot)], props.thread)
+		const was = snapshot(pick(props.thread))
+		putPick(props.thread, {
+			agent: null,
+			bots: [...snapshot(kept), botAgent(bot)],
+			mentioned: [...new Set([...(was?.mentioned ?? []), bot.name])],
+			before: was?.mentioned ? was.before : was,
+		})
 	}
 	const mentionKeys = listKeys({
 		field: () => input,
@@ -266,6 +271,8 @@ export function Composer(props) {
 			key,
 			[],
 		)
+		// A new thread's pick stays for the next one, but not what this message's mentions added
+		if (!props.thread && pick(null)?.mentioned) putPick(null, snapshot(pick(null).before))
 		// Sending ends your typing: the server ends it with the message too, and this stop outranks any beat still on its way
 		if (beat.thread) typed(beat.thread, '')
 		let sentRow
@@ -449,6 +456,7 @@ export function Composer(props) {
 						changeDraft((draft) => {
 							draft.text = event.currentTarget.value
 						})
+						followMentions(props.thread, event.currentTarget.value)
 						typed(props.thread, event.currentTarget.value)
 						findMention()
 					}}
@@ -664,7 +672,7 @@ export function Composer(props) {
 	`
 }
 
-/** A click asks only the bot; shift-click adds it beside the agent, or takes it off */
+/** A click asks only the bot, shift-click adds it beside the agent; either takes a bot already asked off */
 function PickerBot(bot, close, thread) {
 	const selected = () => askedBots(thread()).some((to) => to.name === bot.name)
 	return html`
@@ -675,6 +683,7 @@ function PickerBot(bot, close, thread) {
 				class="ghost model"
 				aria-pressed=${() => String(selected())}
 				onClick=${(event) => {
+					if (selected()) return dropBots(thread(), [bot.name])
 					if (!event.shiftKey) return (setPick(null, [botAgent(bot)], thread()), close())
 					const others = askedBots(thread()).filter((to) => to.name !== bot.name)
 					setPick(
@@ -1021,6 +1030,37 @@ const where = (thread) => {
 export const toFor = (runner, thread = current()) => {
 	const selected = agent(thread)
 	return selected?.runner === runner.name ? selected : fallback(runner)
+}
+/** A pick as it is, `null` for none, saved with the draft; one only held saves as none */
+const putPick = (thread, next) => {
+	setCompose((store) => {
+		if (next) store.picks[thread ?? 'new'] = next
+		else delete store.picks[thread ?? 'new']
+	})
+	changeDraftFor(thread ?? 'new', () => {}, ['pick'])
+}
+/** Whether a text @mentions this name, as the server reads mentions: ignoring case and trailing dots */
+const mentions = (text, name) =>
+	[...text.matchAll(/@([\w.-]+)/g)].some(
+		([, word]) => word.replace(/\.+$/, '').toLowerCase() === name.toLowerCase(),
+	)
+/**
+ * Takes bots off the pick. Once no bot a mention added is left, it's back to the pick from before the first mention;
+ * a pick left asking no one is no pick, and the thread asks as it would have.
+ */
+const dropBots = (thread, gone) => {
+	const now = snapshot(pick(thread))
+	const mentioned = (now?.mentioned ?? []).filter((name) => !gone.includes(name))
+	if (now?.mentioned && !mentioned.length) return putPick(thread, now.before)
+	const bots = snapshot(askedBots(thread)).filter((to) => !gone.includes(to.name))
+	const to = snapshot(agent(thread))
+	if (!to && !bots.length) return putPick(thread, null)
+	putPick(thread, { ...now, agent: to, bots, ...(now?.mentioned && { mentioned }) })
+}
+/** A bot a mention added leaves the pick when its mention leaves the text */
+const followMentions = (thread, text) => {
+	const gone = (pick(thread)?.mentioned ?? []).filter((name) => !mentions(text, name))
+	if (gone.length) dropBots(thread, gone)
 }
 /** `held` marks a pick made only to keep the label still while you type, not one you chose */
 const setPick = (to, bots, thread = current(), held = false) => {
