@@ -76,7 +76,7 @@ import { markdown } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { sideOf, toggleSide } from './side.js'
 import { CanvasRow } from './canvas.js'
-import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
+import { NextTask, ScheduledRun, ScheduledTaskSet } from './schedule.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
  * array it last returned, instead of a fresh-but-equal one that reruns every reader of it. */
@@ -947,6 +947,9 @@ export function Thread(props) {
 							<//>
 						`}<//
 					>
+					<${Show} when=${() => ready() && server().modules?.includes('schedule')}>
+						<${NextTask} thread=${() => props.id} />
+					<//>
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>

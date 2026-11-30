@@ -1648,23 +1648,129 @@ svg.ring {
 	min-height: min(34rem, 80vh);
 }
 
-/* A task's buttons sit on a line of their own under it, so its words keep the row's width. */
-:is(.schedule-list .rows, .rows.tasks) > li {
-	flex-wrap: wrap;
-
-	> .controls {
-		display: flex;
-		flex-basis: 100%;
-		justify-content: end;
-		gap: var(--space-1);
+/* A task is one line of a timetable: its ring, when it runs next in a column of its own, its first words cut to fit. Opened, the whole instructions, then its buttons at the end. */
+.rows.tasks {
+	> li {
+		display: block;
+		min-width: 0;
+		padding: 0;
 	}
 
-	/* Instructions take two lines in the list, the rest on hover. */
-	small.said {
-		display: -webkit-box;
-		-webkit-line-clamp: 2;
-		-webkit-box-orient: vertical;
-		overflow: hidden;
+	> li > .row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		padding: var(--space-1) var(--space-2);
+		border-radius: var(--radius-small);
+		text-align: start;
+		font-size: var(--text-ui);
+
+		> svg.ring {
+			flex: none;
+		}
+
+		> .when {
+			flex: none;
+			min-width: 5.5em;
+			font-variant-numeric: tabular-nums;
+		}
+
+		> .words {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			color: var(--mute);
+		}
+	}
+
+	/* Opened, the line's words become the whole instructions. */
+	> li.open > .row {
+		align-items: start;
+
+		> svg.ring {
+			margin-top: calc((var(--text-ui-line) - var(--icon)) / 2);
+		}
+
+		> .words {
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			color: inherit;
+		}
+	}
+
+	> li > .opened {
+		font-size: var(--text-ui);
+		padding: 0 var(--space-2) var(--space-2)
+			calc(var(--space-2) + var(--icon) + var(--space-2) + 5.5em + var(--space-2));
+
+		> .controls {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: end;
+			gap: var(--space-1);
+			margin-top: var(--space-1);
+		}
+	}
+
+	> li.more > .row {
+		color: var(--mute);
+		padding-left: calc(var(--space-2) + var(--icon) + var(--space-2));
+	}
+}
+
+/* The popover's timetables, each under its thread's title. */
+.schedule-list h3.task-group {
+	margin: var(--space-3) var(--space-2) var(--space-1);
+	font-size: var(--text-small);
+	font-weight: 500;
+
+	&:first-child {
+		margin-top: 0;
+	}
+}
+
+/* The thread's next scheduled post, faint where it will land at the end of the chat: ring, who, when, first words, +N. */
+.thread > ul > li.next-task {
+	margin-top: var(--space-3);
+
+	> button {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		width: 100%;
+		padding: 0;
+		background: none;
+		border: 0;
+		color: var(--mute);
+		font-size: var(--text-ui);
+		text-align: start;
+		opacity: 0.75;
+		cursor: pointer;
+
+		> :is(svg.ring, .who, .when, .more) {
+			flex: none;
+		}
+
+		> .who {
+			font-weight: 500;
+		}
+
+		> .words {
+			flex: 0 1 auto;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		@media (hover: hover) {
+			&:hover {
+				opacity: 1;
+			}
+		}
 	}
 }
 
@@ -1682,7 +1788,7 @@ svg.ring {
 }
 
 /* Paused, a task reads quieter, its ring empty. */
-:is(.notice, .schedule-list .rows > li, .rows.tasks > li).paused {
+.rows.tasks > li.paused > .row {
 	color: var(--mute);
 }
 
@@ -2280,30 +2386,6 @@ body.resizing {
 	/* Its buttons keep together at the end */
 	button ~ button {
 		margin-left: 0;
-	}
-
-	/* A notice that's one of a list, like a scheduled task, keeps to one line until clicked open */
-	> .line {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		cursor: pointer;
-	}
-
-	/* Opened, its words take the whole width beside the ring, and its buttons drop to a row of their own at the end */
-	&.open {
-		flex-wrap: wrap;
-		align-items: start;
-
-		> svg.ring {
-			translate: 0 calc((1lh - var(--icon)) / 2);
-		}
-
-		> .line {
-			flex: 1 0 calc(100% - var(--icon) - var(--space-2));
-			white-space: normal;
-		}
 	}
 }
 

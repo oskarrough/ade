@@ -1,7 +1,8 @@
 /**
- * Scheduled tasks: instructions that arrive in a thread later. A thread's above its composer, each with a ring that fills
- * as its next run nears, pause and ×; every task in the house from the list's foot, with a form for a new one; the row a
- * schedule call leaves in the chat, and a run's own line.
+ * Scheduled tasks: instructions that arrive in a thread later. The next one as a faint line at the end of its chat; a
+ * thread's as a timetable in its details, one line each with a ring that fills as its run nears; every task in the
+ * house from the list's foot, grouped by thread, with a form for a new one; the row a schedule call leaves in the chat,
+ * and a run's own line.
  */
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
@@ -30,6 +31,7 @@ import { report } from './notice.js'
 import { showMessage } from './search.js'
 import { runnersWith } from './runner.js'
 import { DAYS as DAY_KEYS, runsAfter, span } from './clock.js'
+import { openSide } from './side.js'
 
 /** What a task can run `on`, as the server's hooks.js says it */
 const EVENTS = {
@@ -116,16 +118,6 @@ const startOf = (schedule) => {
 	return `${daysOf(schedule.days)} at ${listed(schedule.times)}${zone}`
 }
 
-/** How it reads in a line: a one-off by when it comes, anything else by how it repeats; and whether a check runs first */
-const shortWhen = (task) =>
-	`${
-		task.paused
-			? `paused, ${repeatOf(task.schedule)}`
-			: task.schedule.times || task.schedule.every || task.at === undefined
-				? repeatOf(task.schedule)
-				: countdown(task.at)
-	}${task.check ? ', checks first' : ''}`
-
 /** When it runs next and how it repeats: in 8m, daily at 09:00; paused, why, then how it repeats */
 const whenOf = (task) =>
 	task.paused
@@ -137,13 +129,6 @@ const whenOf = (task) =>
 			]
 				.filter(Boolean)
 				.join(', ')
-
-/** Where a task runs, in a word: a bot, a new thread each run, or its thread */
-const placeOf = (task) =>
-	task.bot ??
-	(task.to
-		? `new thread each run, ${task.to.model?.split('/').pop() ?? task.to.runner}`
-		: titleOf(task.thread))
 
 /**
  * How far along the wait for its next run is, as a ring in the text's ink: full at its time, until the run lands and
@@ -172,8 +157,11 @@ function Ring(props) {
 	`
 }
 
+/** The soonest first, paused ones last */
 const taskSort = (left, right) =>
-	(left.at ?? Infinity) - (right.at ?? Infinity) || (left.id ?? 0) - (right.id ?? 0)
+	Number(Boolean(left.paused)) - Number(Boolean(right.paused)) ||
+	(left.at ?? Infinity) - (right.at ?? Infinity) ||
+	(left.id ?? 0) - (right.id ?? 0)
 
 /**
  * A task that starts a new thread on a runner that's offline: a button for every online runner that has its model,
@@ -338,40 +326,88 @@ function Controls(props) {
 	`
 }
 
+/** Words for what an event task waits for, short enough for the when column */
+const WAITS = { online: 'online', offline: 'offline', failed: 'on fail', answered: 'on answer' }
+
+/** When it runs next, for a timetable's column: in 12m within the hour, then 09:00 or Tue 09:00; paused, or what it waits for */
+const nextOf = (task) => {
+	if (task.paused) return 'paused'
+	const { schedule } = task
+	if (task.at === undefined) {
+		if (schedule.on !== undefined) return `on ${schedule.on}`
+		if (schedule.after !== undefined) return 'after'
+		if (schedule.when !== undefined) return WAITS[Object.keys(schedule.when)[0]] ?? 'waiting'
+		return 'waiting'
+	}
+	return task.at - now() < 3_600_000 ? countdown(task.at) : runLabel(task.at)
+}
+
+/** Who answers its runs: the ones it asks, else its bot or agent, else the thread's own */
+const whoOf = (task) =>
+	(task.recipients?.length
+		? task.recipients
+		: [task.bot ?? task.agent ?? agentsOf(task.thread)[0]?.name ?? 'agent']
+	)
+		.map(shortLabel)
+		.join(', ')
+
+/** Its instructions' first line; the row's ellipsis cuts the rest */
+const firstWords = (task) => firstLine(task.instructions)
+
 /**
- * A task as a row: where it runs if asked, when next, its last run, its instructions, and its controls on a line of
- * their own. With `onGo` the row opens its form.
+ * A task as one line of a timetable: its ring, when it runs next, the first words of its instructions. Clicked, it
+ * opens in place: the whole instructions, how it repeats, its last run, and edit, run now, pause and ×.
  */
-function TaskRow(props) {
+function TaskLine(props) {
+	const [open, setOpen] = createSignal(false)
+	/** Opened, a webhook task shows the owner where its hook is and its secret; anyone else, nothing */
+	const [hook, setHook] = createSignal('')
+	const toggle = () => {
+		const opening = !open()
+		setOpen(opening)
+		const task = props.task
+		if (opening && task.schedule.on !== undefined && !hook())
+			api(`/api/threads/${task.thread}/hooks?task=${task.id}`).then(
+				(found) => setHook(`Its hook is ${found.path}, secret ${found.secret}`),
+				() => {},
+			)
+	}
 	return html`
-		<li
-			role=${() => (props.onGo ? 'button' : undefined)}
-			tabindex=${() => (props.onGo ? '0' : undefined)}
-			class=${() => ({ paused: props.task.paused })}
-			onClick=${(event) => props.onGo?.(event)}
-			onKeyDown=${(event) =>
-				event.key === 'Enter' && event.target === event.currentTarget && props.onGo?.(event)}
-		>
-			<${Show} when=${() => props.task.from ?? `none ${props.task.paused}`} keyed
-				>${() => html`<${Ring} task=${() => props.task} />`}<//
+		<li class=${() => ({ 'task-line': true, open: open(), paused: props.task.paused })}>
+			<button
+				type="button"
+				class="row"
+				aria-expanded=${() => String(open())}
+				title=${() => whenOf(props.task)}
+				onClick=${(_e) => toggle()}
 			>
-			<div>
-				<${Show} when=${() => props.place}><span>${() => placeOf(props.task)}</span><//>
-				<small
-					>${() =>
-						props.task.paused
-							? `P${whenOf(props.task).slice(1)}`
-							: `Next ${whenOf(props.task)}`}</small
+				<${Show} when=${() => props.task.from ?? `none ${props.task.paused}`} keyed
+					>${() => html`<${Ring} task=${() => props.task} />`}<//
 				>
-				<${LastRun} task=${() => props.task} onOpen=${(_e) => props.onOpen?.()} />
-				<${OfflineRunner} task=${() => props.task} />
-				<small class="said"
-					>${() => `${shortLabel(props.task.by)}: ${props.task.instructions}`}</small
+				<span class="when">${() => nextOf(props.task)}</span>
+				<span class="words"
+					>${() => (open() ? props.task.instructions : firstWords(props.task))}</span
 				>
-			</div>
-			<div class="controls">
-				<${Controls} task=${() => props.task} path=${() => props.path} />
-			</div>
+			</button>
+			<${Show} when=${open}>
+				<div class="opened">
+					<small
+						>${() =>
+							props.task.paused
+								? `P${whenOf(props.task).slice(1)}`
+								: `Next ${whenOf(props.task)}, asking ${whoOf(props.task)}`}</small
+					>
+					<${LastRun} task=${() => props.task} onOpen=${(_e) => props.onOpen?.()} />
+					<${OfflineRunner} task=${() => props.task} />
+					<${Show} when=${hook}><small>${hook}</small><//>
+					<div class="controls">
+						<button type="button" class="ghost small" onClick=${(_e) => props.onEdit()}>
+							edit
+						</button>
+						<${Controls} task=${() => props.task} path=${() => props.path} />
+					</div>
+				</div>
+			<//>
 		</li>
 	`
 }
@@ -379,17 +415,26 @@ function TaskRow(props) {
 const threadTasks = (props) =>
 	feedView(() => (props.thread ? `schedule/${props.thread}` : null), { sort: taskSort })
 
-/** A thread's tasks as rows in its details, then a + that opens the form for it */
+/** Which thread's Scheduled the chat's line asked to be shown */
+const [sought, setSought] = createSignal(null)
+
+/** A thread's tasks as a timetable in its details, the soonest first, then a + that opens the form for it */
 export function ThreadTasks(props) {
+	let list
 	const tasks = threadTasks(props)
+	createEffect(sought, (thread) => {
+		if (thread === undefined || thread !== props.thread) return
+		setSought(null)
+		requestAnimationFrame(() => list?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+	})
 	return html`
-		<ul class="rows tasks">
+		<ul class="rows tasks" ref=${(el) => (list = el)}>
 			<${For} each=${tasks} keyed=${(task) => task.id}
 				>${(task) =>
-					html`<${TaskRow}
+					html`<${TaskLine}
 						task=${() => task()}
 						path=${() => `/api/threads/${props.thread}/schedule`}
-						onGo=${(_e) => openTaskForm(props.thread, task())}
+						onEdit=${(_e) => openTaskForm(props.thread, task())}
 					/>`}<//
 			>
 		</ul>
@@ -408,22 +453,35 @@ export function ThreadTasks(props) {
 		</ul>
 	`
 }
-
 /** Asked to open the form from somewhere else, with its starting fields */
 const [asked, setAsked] = createSignal(null)
 /** Opens the New task form, for `thread` if given, else for the bot last used; given a task, its own form to edit */
 export const openTaskForm = (thread, task = undefined) => setAsked(formFor(thread, task))
 
+/** A group shows this many tasks until its +N opens the rest */
+const FOLDED = 3
+
 /**
- * Every task in the house, in a popover from the list's foot: where it runs, when, its instructions, pause and ×; New
- * task opens the form over it. Fetched when it opens and, while open, on each change.
+ * Every task in the house, in a popover from the list's foot, as one timetable per thread: the thread whose next run
+ * comes first on top, each folded to its next three and a +N. New task opens the form over it. Fetched when it
+ * opens and, while open, on each change.
  */
 export function ScheduledTaskList() {
 	let panel
 	const [open, setOpen] = createSignal(false)
 	const [form, setForm] = createSignal(null)
+	const [unfolded, setUnfolded] = createSignal(new Set())
 	const tasks = feedView(() => (open() ? 'schedule' : null), {
 		sort: taskSort,
+	})
+	/** The tasks by thread, in the order of each thread's soonest */
+	const groups = createMemo(() => {
+		const byThread = new Map()
+		for (const task of tasks()) {
+			if (!byThread.has(task.thread)) byThread.set(task.thread, [])
+			byThread.get(task.thread).push(task)
+		}
+		return [...byThread].map(([thread, list]) => ({ thread, tasks: list }))
 	})
 	// The thread's details or the jump list ask for the form
 	createEffect(asked, (wish) => {
@@ -474,25 +532,56 @@ export function ScheduledTaskList() {
 				onClose=${(_event) => panel.hidePopover()}
 			>
 				<${Show} when=${open}>
-					<ul class="rows">
-						<${For} each=${tasks} keyed=${(task) => task.id}
-							>${(task) =>
-								html`<${TaskRow}
-									task=${() => task()}
-									path="/api/schedule"
-									place
-									onGo=${(_e) => setForm(formFor(task().thread, task()))}
-									onOpen=${(_e) => panel.hidePopover()}
-								/>`}<//
-						>
-					</ul>
+					<${For} each=${groups} keyed=${(group) => group.thread}
+						>${(group) => {
+							const whole = () => unfolded().has(group().thread)
+							const shown = () => (whole() ? group().tasks : group().tasks.slice(0, FOLDED))
+							const more = () => group().tasks.length - shown().length
+							return html`
+								<h3 class="task-group">
+									<a
+										class="thread-link"
+										href=${() => hrefOf(group().thread)}
+										onClick=${(event) => {
+											event.preventDefault()
+											panel.hidePopover()
+											openThread(group().thread)
+										}}
+										>${() => titleOf(group().thread)}</a
+									>
+								</h3>
+								<ul class="rows tasks">
+									<${For} each=${shown} keyed=${(task) => task.id}
+										>${(task) =>
+											html`<${TaskLine}
+												task=${() => task()}
+												path="/api/schedule"
+												onEdit=${(_e) => setForm(formFor(task().thread, task()))}
+												onOpen=${(_e) => panel.hidePopover()}
+											/>`}<//
+									>
+									<${Show} when=${() => more() > 0}>
+										<li class="more">
+											<button
+												type="button"
+												class="row"
+												aria-label=${() => `${more()} more in ${titleOf(group().thread)}`}
+												onClick=${(_e) => setUnfolded((was) => new Set([...was, group().thread]))}
+											>
+												${() => `+${more()}`}
+											</button>
+										</li>
+									<//>
+								</ul>
+							`
+						}}<//
+					>
 					<${Show} when=${() => tasks().length === 0}><p class="mute">Nothing scheduled.</p><//>
 				<//>
 			<//>
 		<//>
 	`
 }
-
 /** The bot used last, whose home a task from the list runs in unless you choose otherwise */
 const lastBot = () =>
 	[...bots].sort((a, b) => String(b.answeredAt ?? '').localeCompare(String(a.answeredAt ?? '')))[0]
@@ -1135,57 +1224,41 @@ ${() =>
 }
 
 /**
- * The thread's scheduled tasks above its composer, streamed over the schedule/<id> feed: one quiet line each, its ring,
- * how it repeats and the start of its instructions; opened, the whole of them, its next run and its buttons
+ * The thread's next scheduled post as a faint line at the end of its chat, where it will land: its ring, who answers,
+ * when, its first words, and +N for the rest. Clicked, it opens the thread's details at Scheduled.
  */
-export function ScheduledTasks(props) {
+export function NextTask(props) {
 	const tasks = threadTasks(props)
+	const next = () => tasks().find((task) => !task.paused)
+	const when = (task) => {
+		const at = nextOf(task)
+		return task.at === undefined || at.startsWith('in ') || at === 'now' ? at : `at ${at}`
+	}
 	return html`
-		<${For} each=${tasks} keyed=${(task) => task.id}
-			>${(task) => {
-				const [open, setOpen] = createSignal(false)
-				/** Opened, a webhook task shows the owner where its hook is and its secret; anyone else, nothing */
-				const [hook, setHook] = createSignal('')
-				const toggle = () => {
-					const opening = !open()
-					setOpen(opening)
-					if (opening && task().schedule.on !== undefined && !hook())
-						api(`/api/threads/${props.thread}/hooks?task=${task().id}`).then(
-							(found) => setHook(`, ${found.path}, secret ${found.secret}`),
-							() => {},
-						)
-				}
-				return html`
-					<p class=${() => ({ notice: true, open: open(), paused: task().paused })} role="status">
-						<${Show} when=${() => task().from ?? `none ${task().paused}`} keyed
-							>${() => html`<${Ring} task=${() => task()} />`}<//
-						>
-						<span class="line" onClick=${(_e) => toggle()}
-							>${() =>
-								open()
-									? `${whenOf(task())}: ${task().instructions}${hook()}`
-									: `${shortWhen(task())}: ${task().instructions}`}</span
-						>
-						<${Show} when=${open}>
-							<button
-								type="button"
-								class="ghost small"
-								onClick=${(_e) => openTaskForm(props.thread, task())}
-							>
-								edit
-							</button>
-							<${Controls}
-								task=${() => task()}
-								path=${() => `/api/threads/${props.thread}/schedule`}
-							/>
-						<//>
-					</p>
-				`
-			}}<//
-		>
+		<${Show} when=${next}>
+			<li class="next-task">
+				<button
+					type="button"
+					title=${() => `${whenOf(next())}. Open this thread's scheduled tasks`}
+					onClick=${(_e) => {
+						openSide(props.thread, 'details')
+						setSought(props.thread)
+					}}
+				>
+					<${Show} when=${() => next().from ?? 'none'} keyed
+						>${() => html`<${Ring} task=${() => next()} />`}<//
+					>
+					<span class="who">${() => whoOf(next())}</span>
+					<span class="when">${() => when(next())}</span>
+					<span class="words">${() => firstWords(next())}</span>
+					<${Show} when=${() => tasks().length > 1}
+						><span class="more">${() => `+${tasks().length - 1}`}</span><//
+					>
+				</button>
+			</li>
+		<//>
 	`
 }
-
 /** A schedule call's own row in the chat, one quiet line: a clock, who, when, the instructions cut off; opened, whole */
 export function ScheduledTaskSet(props) {
 	const when = () => {

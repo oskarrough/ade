@@ -150,8 +150,8 @@ apps/client/             the web client, Solid 2, no build (README.md there)
                          ThreadCard (a row's hover card), GetApp (the desktop download)
   version.js             FootNews (the foot's Update or What's new, opening What changed with Restart), VersionSection
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
-  schedule.js            ScheduledTaskList, TaskRow, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
-                         ScheduledTasks, Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
+  schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, NextTask (the chat's last line), OfflineRunner, TaskForm (its timeline), openTaskForm,
+                         Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant
   search.js              SearchField, Search, Result, marked, showMessage
   jump.js                Jump (Cmd-K), openJump, go

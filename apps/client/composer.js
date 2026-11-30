@@ -53,7 +53,6 @@ import { Compaction, Memory } from './agent-memory.js'
 import { Panes } from './panes.js'
 import { Notice, report } from './notice.js'
 import { Busy, busy } from './busy.js'
-import { ScheduledTasks } from './schedule.js'
 import { Stranded } from './runner.js'
 import { imageContent, imageUrl } from './images.js'
 
@@ -363,9 +362,6 @@ export function Composer(props) {
 		>
 			<${Show} when=${() => props.thread} keyed>
 				${(thread) => html`<${Stranded} thread=${thread} />`}
-			<//>
-			<${Show} when=${() => server().modules?.includes('schedule') && props.thread} keyed>
-				${(thread) => html`<${ScheduledTasks} thread=${thread} />`}
 			<//>
 			<${Show} when=${active}><${Notice} from=${from} /><//>
 			<${Show} when=${() => draft().images.length}>
