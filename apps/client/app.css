@@ -1,8 +1,7 @@
 /* The app: the chat fills the window. The walkthrough, when it's on, lays its story over this. */
 
 /* The lists that scroll: a thin bar, quiet until you touch it. */
-:is(.thread-list, .thread) > ul,
-.version-list .pane-body {
+:is(.thread-list, .thread) > ul {
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
 	scrollbar-color: var(--edge) transparent;
@@ -2174,14 +2173,6 @@ svg.ring {
 	}
 }
 
-/* Settings get room on a desktop: up to twice a popover's height, as the window allows, and a little wider for the descriptions. A phone keeps the sheet. */
-@media (min-width: 701px) {
-	.popover.settings {
-		--popover-width: 28rem;
-		max-height: min(64rem, calc(100dvh - 5rem));
-	}
-}
-
 .model-for {
 	margin-bottom: var(--space-2);
 	padding-bottom: var(--space-2);
@@ -2288,12 +2279,6 @@ button.foot-toggle {
 		position: absolute;
 		top: 2px;
 		right: 0;
-	}
-
-	/* What's new, stepped out of a foot too narrow for it; still measured, so it comes back once there's room. */
-	&.version-toggle.tucked {
-		position: absolute;
-		visibility: hidden;
 	}
 
 	&.settings-toggle {
@@ -2842,8 +2827,10 @@ body.resizing {
 .version-list {
 	/* Insets as the sidebar's: a date where a section's heading sits, an entry where a thread's title does, its dot
 	 * where the thread's dot does */
-	.pane-body {
-		padding: var(--space-3) calc(var(--space-2) + var(--space-2)) var(--space-4);
+	padding: var(--space-3) var(--space-2) var(--space-4);
+
+	> p {
+		margin: 0 0 var(--space-4);
 	}
 
 	.change-groups ul {
@@ -2903,6 +2890,10 @@ body.resizing {
 		> div {
 			display: flex;
 			gap: var(--space-2);
+		}
+
+		> .actions {
+			flex: none;
 		}
 	}
 }

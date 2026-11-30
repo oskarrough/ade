@@ -25,18 +25,19 @@ export function placePopover(panel, button, sheet = true, end = false) {
 /**
  * A button and the popover it opens. The popover sits by `anchor` (the button unless given), and again whenever its size
  * changes; the button says whether it's open. Escape and a click outside close it, as any popover. `ref` hands over
- * the popover, `onToggle` its toggle event.
+ * the popover, `onToggle` its toggle event. A `modal` one is a larger panel centred over a dimmed page instead, the
+ * whole screen on a phone.
  */
 export function Popover(props) {
 	const button = props.button
 	button.setAttribute('aria-expanded', 'false')
 	let panel
-	const place = () => placePopover(panel, props.anchor ?? button, true, props.end)
+	const place = () => !props.modal && placePopover(panel, props.anchor ?? button, true, props.end)
 	const resized = new ResizeObserver(place)
 	onCleanup(() => resized.disconnect())
 	return html`${button}
 		<div
-			class=${() => ['popover', props.class]}
+			class=${() => ['popover', props.class, { modal: props.modal }]}
 			popover
 			ref=${(el) => {
 				panel = el

@@ -38,7 +38,7 @@ import { Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
 import { SearchField } from './search.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
-import { FootNews } from './version.js'
+import { FootUpdate } from './version.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 export const [creatingBot, setCreatingBot] = createSignal(false)
@@ -144,7 +144,7 @@ export function ThreadList() {
 				<${Settings} />
 				<${RunnerList} />
 				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledTaskList} /><//>
-				<${FootNews} />
+				<${FootUpdate} />
 			</footer>
 		</nav>
 	`

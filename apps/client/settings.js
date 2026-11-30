@@ -8,16 +8,24 @@ import { Panes } from './panes.js'
 import { agentTo, formatAgent, writtenTo } from './agent.js'
 import { busy, Busy } from './busy.js'
 import { Popover } from './popover.js'
-import { Dot, Switch } from './dot.js'
+import { Switch } from './dot.js'
 import { aboutModule } from './markdown.js'
 import { Icon } from './icons.js'
 import { PiSessionList } from './pi-sessions.js'
-import { tuckedNews, VersionSection } from './version.js'
+import { VersionSection, WhatChanged } from './version.js'
+
+let openPage
+/** Opens Settings on What changed, from Jump */
+export const openVersion = () => openPage?.('version')
 
 export function Settings() {
 	let panel
-	// The page over the settings: '', a model for 'memory' or 'director', or 'pi-sessions' to import one
+	// The page over the settings: '', a model for 'memory' or 'director', 'pi-sessions' to import one, or 'version'
 	const [picking, setPicking] = createSignal('')
+	openPage = (page) => {
+		setPicking(page)
+		panel.showPopover()
+	}
 	// One module open at a time: its whole description and its options
 	const [expanded, setExpanded] = createSignal('')
 	const expand = (module) => setExpanded((name) => (name === module.name ? '' : module.name))
@@ -95,6 +103,7 @@ export function Settings() {
 	return html`
 		<${Popover}
 			class="settings"
+			modal=${true}
 			button=${() =>
 				html`<button
 					class="ghost small foot-toggle settings-toggle"
@@ -103,7 +112,6 @@ export function Settings() {
 					title="Settings"
 				>
 					<${Icon} name="settings" />
-					<${Show} when=${tuckedNews}><${Dot} state="done" /><//>
 				</button>`}
 			ref=${(el) => (panel = el)}
 			onToggle=${(event) => {
@@ -118,8 +126,11 @@ export function Settings() {
 			<${Panes}
 				title="Settings"
 				detailTitle=${() =>
-					({ director: 'The director’s model', 'pi-sessions': 'Pi sessions' })[picking()] ??
-					'Memory’s agent'}
+					({
+						director: 'The director’s model',
+						'pi-sessions': 'Pi sessions',
+						version: 'What changed',
+					})[picking()] ?? 'Memory’s agent'}
 				actions=${html`<button
 					type="button"
 					class="ghost small story"
@@ -171,50 +182,54 @@ export function Settings() {
 				onClose=${(_event) => panel.hidePopover()}
 				onBack=${(event) => setPicking('')}
 				detail=${html`<${Show}
-					when=${() => picking() === 'pi-sessions'}
-					fallback=${html` <div class="model-for">
-							<${Show}
-								when=${() => picking() === 'director'}
-								fallback=${html`<p>
-									<span>Memory’s model</span><br />
-									Writes and merges memory’s lines. Choose a cheaper model here without changing the
-									thread’s agent.
-								</p>`}
-							>
-								<p>
-									<span>The director’s model</span><br />
-									Picks who answers a group message that names no one. A small, quick model does it
-									best.
-								</p>
-							<//>
-						</div>
-						<${ModelPicker}
-							getTo=${(runner) =>
-								chosen().runner === runner.name
-									? chosen()
-									: { runner: runner.name, model: runner.model }}
-							selectedRunner=${() => chosen().runner}
-							before=${html`<li class="models" role="presentation">
-								<button
-									type="button"
-									role="option"
-									class="ghost model"
-									aria-pressed=${() => String(!chosen().model)}
-									onClick=${() => choose(agentTo(''))}
+					when=${() => picking() === 'version'}
+					fallback=${html`<${Show}
+						when=${() => picking() === 'pi-sessions'}
+						fallback=${html` <div class="model-for">
+								<${Show}
+									when=${() => picking() === 'director'}
+									fallback=${html`<p>
+										<span>Memory’s model</span><br />
+										Writes and merges memory’s lines. Choose a cheaper model here without changing
+										the thread’s agent.
+									</p>`}
 								>
-									<span
-										>${() =>
-											picking() === 'director'
-												? 'Haiku or Luna, else each thread’s agent'
-												: 'Each thread’s agent'}</span
+									<p>
+										<span>The director’s model</span><br />
+										Picks who answers a group message that names no one. A small, quick model does
+										it best.
+									</p>
+								<//>
+							</div>
+							<${ModelPicker}
+								getTo=${(runner) =>
+									chosen().runner === runner.name
+										? chosen()
+										: { runner: runner.name, model: runner.model }}
+								selectedRunner=${() => chosen().runner}
+								before=${html`<li class="models" role="presentation">
+									<button
+										type="button"
+										role="option"
+										class="ghost model"
+										aria-pressed=${() => String(!chosen().model)}
+										onClick=${() => choose(agentTo(''))}
 									>
-									<${Show} when=${() => !chosen().model}><${Icon} name="check" /><//>
-								</button>
-							</li>`}
-							onChoose=${choose}
-							onConfigure=${choose}
-						/>`}
-					><${PiSessionList} onStarted=${(_e) => panel.hidePopover()}
+										<span
+											>${() =>
+												picking() === 'director'
+													? 'Haiku or Luna, else each thread’s agent'
+													: 'Each thread’s agent'}</span
+										>
+										<${Show} when=${() => !chosen().model}><${Icon} name="check" /><//>
+									</button>
+								</li>`}
+								onChoose=${choose}
+								onConfigure=${choose}
+							/>`}
+						><${PiSessionList} onStarted=${(_e) => panel.hidePopover()}
+					/><//>`}
+					><${WhatChanged}
 				/><//>`}
 			>
 				<${Show} when=${() => server().modules.includes('usage')}>
@@ -248,7 +263,7 @@ export function Settings() {
 							})}
 					/>
 				<//>
-				<${VersionSection} />
+				<${VersionSection} onChanges=${(_e) => setPicking('version')} />
 				<h3>Modules</h3>
 				<ul class="rows modules">
 					<${For} each=${all}
