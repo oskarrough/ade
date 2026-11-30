@@ -702,7 +702,7 @@ export function server(core) {
 				const { end, onward, post, next } = steps({ id, threadId, input, checkpoint }, rt, ctx)
 				/** One run, going on as `then` says after it; with a check, it waits on that first, and its phase decides */
 				const due = async (heard, then) => {
-					const event = heard && 'value' in heard ? json(heard.value) : undefined
+					const event = heard?.kind === 'value' ? json(heard.value) : undefined
 					if (!(input.check && checking)) return post(event, then)
 					const conversation = await checker(threadId, input)
 					const after = { ...(then.sleep ?? checkpoint), phase: 'checked', then }
@@ -738,8 +738,8 @@ export function server(core) {
 				}
 				const told = await rt.readSignal(Control, `control-${checkpoint.c}`, ctx)
 				// Woken by its time, its Control key expired; the next sleep takes a fresh one
-				if (told && 'expired' in told) checkpoint.c += 1
-				if (told && 'value' in told) {
+				if (told?.kind === 'expired') checkpoint.c += 1
+				if (told?.kind === 'value') {
 					const word = /** @type {any} */ (json(told.value))
 					const moved = { ...checkpoint, c: checkpoint.c + 1 }
 					// Run now runs once and keeps its schedule
@@ -799,8 +799,7 @@ export function server(core) {
 				if (checkpoint.paused) return rt.commit(() => asleep(schedule, checkpoint), ctx)
 				if (schedule.on !== undefined) {
 					const heard = await rt.readSignal(Hooked, `event-${checkpoint.n}`, ctx)
-					if (!(heard && 'value' in heard))
-						return rt.commit(() => asleep(schedule, checkpoint), ctx)
+					if (heard?.kind !== 'value') return rt.commit(() => asleep(schedule, checkpoint), ctx)
 					return due(heard, { sleep: { ...checkpoint, n: checkpoint.n + 1 } })
 				}
 				const at =

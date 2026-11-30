@@ -737,7 +737,7 @@ const Admit = defineTask({
 							again: (/** @type {any} */ (state).checkpoint.again ?? 0) + 1,
 						},
 					}
-				const submission = await handle.submit(tx, {
+				const submission = await handle.admit(tx, {
 					type: 'input',
 					content,
 					entry,

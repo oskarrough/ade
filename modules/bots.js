@@ -419,7 +419,7 @@ export function server(core) {
 			name: 'ade.bots',
 			tools: [bot],
 			sections: [section, around],
-			wraps: [{ section: 'project', wrap: withoutProject }],
+			wraps: [{ kind: 'section', section: 'project', wrap: withoutProject }],
 		}),
 		/** Its sections change most, so they come last in the prompt */
 		volatility: 2,

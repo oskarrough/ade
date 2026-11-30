@@ -476,7 +476,9 @@ export function server(core) {
 			// Memory's early start isn't this thread's: Pi compacts it only once the window is nearly full
 			const { compactions = [] } = (await api.snapshot(LiveDoc, api.conversationId, context)) ?? {}
 			const early = compactions.find((status) => status.taskId === api.taskId)?.blocking === false
-			return reason === 'threshold' && early ? { decline: /** @type {const} */ (true) } : undefined
+			return reason === 'threshold' && early
+				? { kind: /** @type {const} */ ('decline') }
+				: undefined
 		}
 		const newest = Math.max(-1, ...(await core.seenBy(api.conversationId, firstKept - 1)))
 		const T = ((await indexOf(core, home.thread)).positions.get(newest) ?? -1) + 1
@@ -485,7 +487,10 @@ export function server(core) {
 		// Only the lines this cut shows, and those below them; newer messages wait for their own demand
 		const fill = await demand(home.thread, { fill: 'cut', upTo: T, budget: most })
 		if (fill !== undefined) await core.waitForTask(fill, context)
-		return { summary: render(shown((await indexOf(core, home.thread)).have, T, most)) }
+		return {
+			kind: /** @type {const} */ ('summary'),
+			summary: render(shown((await indexOf(core, home.thread)).have, T, most)),
+		}
 	}
 
 	const afterResponse = async ({ usage }, api, context) => {
