@@ -1,13 +1,14 @@
 /** The same thread row in the list, its family, and a bot's other threads; with search on, its field above them; its foot opens the inbox, and offers a reload once ade has changed since the page loaded. */
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
-import { createSignal, For, Show } from 'solid-js'
+import { createEffect, createSignal, For, Show } from 'solid-js'
 import {
 	archivedThreads,
 	archiveThread,
 	pauseThread,
 	bots,
 	current,
+	feedView,
 	followThread,
 	fork,
 	homeBot,
@@ -25,7 +26,8 @@ import {
 	threadRows,
 } from './server.js'
 import { Dot } from './dot.js'
-import { liveOf } from './agent.js'
+import { doing, shortLabel, formatAgent, writtenTo } from './agent.js'
+import { agoNow, lasted } from './time.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
 import { copyText, nativeMenu } from './desktop.js'
@@ -370,29 +372,95 @@ const workingIn = (to) => {
 	return homeShort(/^([/\\]|[A-Za-z]:)/.test(dir) || !root ? dir : `${root}/${dir}`)
 }
 
-/** A thread's title and what it's doing now; then each agent's model on its runner, the folder they work in, and the thread it sits under */
+/** A message's opening words as plain text: up to its first code block, without markdown's marks */
+const excerpt = (body = '') =>
+	(body.split(/^\s*(?:```|~~~)/m)[0].trim() || body)
+		.replace(/`|\*\*|^\s*(?:#+|>|[-*]|\d+\.)\s/gm, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+
+/** What a thread's row can't say: its whole title, the last thing said in it, what a working one is doing or why a failed one stopped, and where its agents run */
 function ThreadCard(props) {
 	const agents = () => props.thread.agents.filter((agent) => agent.to)
-	const parent = () => threadOf(props.thread.parent)
+	/** The thread's last two messages, read again as new ones land */
+	const [said, setSaid] = createSignal(/** @type {any[]} */ ([]))
+	createEffect(
+		() => [props.thread.id, props.thread.latest],
+		([id]) => {
+			let gone = false
+			api(`/api/threads/${id}?last=2`).then(
+				({ entries }) =>
+					gone ||
+					setSaid(
+						entries.filter((entry) => entry.kind === 'ade.message').map((entry) => entry.data),
+					),
+				() => {},
+			)
+			return () => {
+				gone = true
+			}
+		},
+	)
+	const last = () => said().findLast((message) => !message.error)
+	// A thread this page has open is already followed; any other is followed while its card shows, from its last message on
+	const followed = feedView(
+		() =>
+			props.thread.status === 'working' &&
+			!doing[props.thread.id] &&
+			`agents/${props.thread.id}?from=${props.thread.latest}`,
+	)
+	const tool = () =>
+		(doing[props.thread.id]
+			? Object.values(doing[props.thread.id])
+			: followed().flatMap((row) => (row.live ? [row.live] : []))
+		)
+			.map((live) => live.run && live.tools?.at(-1)?.name)
+			.find(Boolean)
+	const status = () => {
+		if (props.thread.status === 'working') {
+			const since = said().at(-1)?.createdAt
+			return [tool() ? `running ${tool()}` : 'working', since && lasted(Date.parse(since))]
+				.filter(Boolean)
+				.join(', ')
+		}
+		if (props.thread.status !== 'error') return ''
+		const error = said()
+			.findLast((message) => message.error)
+			?.body?.trim()
+		return error?.split(/\n/)[0] || 'failed'
+	}
 	return html`
 		<p class="title">${() => props.thread.title}</p>
-		<p class="live">
-			<${Dot} state=${() => props.thread.status} />
-			<span>${() => liveOf(props.thread)}</span>
-		</p>
-		<${For} each=${agents}>
-			${(agent) =>
-				html`<small>
-					${() =>
-						agent.to.name ??
-						[
-							agent.to.model?.split('/').pop(),
-							agent.to.thinkingLevel !== 'off' && agent.to.thinkingLevel,
-						]
-							.filter(Boolean)
-							.join(' ')}
-					on ${() => agent.to.runner}
-				</small>`}
+		<${Show} when=${last}>
+			<div class="said">
+				<p>
+					<span class="who">${() => shortLabel(last().author)}</span>
+					<${Show} when=${() => props.thread.status !== 'working'}>
+						<time>${() => agoNow(Date.parse(last().createdAt))}</time>
+					<//>
+				</p>
+				<p class="excerpt">${() => excerpt(last().body)}</p>
+			</div>
+		<//>
+		<${Show} when=${status}>
+			<p class=${() => ['status', props.thread.status]}>${status}</p>
+		<//>
+		<${For}
+			each=${() => [
+				...new Set(
+					agents().map((agent) =>
+						agent.to.model
+							? formatAgent({
+									...agent.to,
+									thinkingLevel:
+										agent.to.thinkingLevel === 'off' ? undefined : agent.to.thinkingLevel,
+								})
+							: writtenTo(agent.to),
+					),
+				),
+			]}
+		>
+			${(to) => html`<small>${to}</small>`}
 		<//>
 		<${For}
 			each=${() => [
@@ -404,9 +472,6 @@ function ThreadCard(props) {
 			]}
 		>
 			${(folder) => html`<small>${folder}</small>`}
-		<//>
-		<${Show} when=${parent}>
-			<small>Under ${() => parent().title}</small>
 		<//>
 	`
 }

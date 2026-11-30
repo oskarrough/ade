@@ -3232,6 +3232,56 @@ body.resizing {
 					gap: var(--space-2);
 					color: var(--mute);
 				}
+
+				&.title {
+					font-weight: 500;
+					text-wrap: pretty;
+				}
+
+				&.status {
+					color: var(--mute);
+				}
+
+				&.status.error {
+					display: -webkit-box;
+					-webkit-box-orient: vertical;
+					-webkit-line-clamp: 3;
+					overflow: hidden;
+					color: var(--danger);
+				}
+			}
+
+			/* The last message: who and when on one line, then its first two lines */
+			> .said {
+				padding: 0 var(--space-2);
+
+				> p {
+					margin: 0;
+					display: flex;
+					justify-content: space-between;
+					gap: var(--space-2);
+					color: var(--mute);
+
+					> .who {
+						min-width: 0;
+						overflow: hidden;
+						text-overflow: ellipsis;
+						white-space: nowrap;
+					}
+
+					> time {
+						flex: none;
+					}
+
+					&.excerpt {
+						display: -webkit-box;
+						-webkit-box-orient: vertical;
+						-webkit-line-clamp: 2;
+						overflow: hidden;
+						overflow-wrap: anywhere;
+						color: inherit;
+					}
+				}
 			}
 
 			> small {

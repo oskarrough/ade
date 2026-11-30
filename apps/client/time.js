@@ -22,6 +22,21 @@ const ago = (time, now) => {
 	return clockOf(time)
 }
 
+/** How long ago, as a card says it: now, 4m, 2h today; before today, Yesterday or the day */
+export const agoNow = (time) => {
+	const now = minute()
+	return dayOf(time) === dayOf(now) ? ago(time, now) : dayLabel(time, now)
+}
+
+/** How long since `time` in its largest unit, 2m, 3h, 2d; nothing under a minute */
+export const lasted = (time) => {
+	const passed = minute() - time
+	if (passed < 60_000) return ''
+	if (passed < HOUR) return `${Math.floor(passed / 60_000)}m`
+	if (passed < 24 * HOUR) return `${Math.floor(passed / HOUR)}h`
+	return `${Math.floor(passed / (24 * HOUR))}d`
+}
+
 /** How far off a time ahead is: in 4m, in 2h today, else its weekday and clock time */
 export const ahead = (time) => {
 	const now = minute()
