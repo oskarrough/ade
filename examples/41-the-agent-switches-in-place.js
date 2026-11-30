@@ -1,4 +1,4 @@
-/** A thread has one agent: ask it as another model, thinking, runner or folder and it switches in place, as in pi, keeping its conversation, and is told when it moves; one waiting for an offline runner moves with one request, its turn starting again there */
+/** A thread has one agent: ask it as another model, thinking, runner or folder and it switches in place, as in pi, keeping its conversation, and is told when it moves; one waiting for an offline runner moves with one request, its turn starting again there unless it had called a tool, which may have run */
 import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { mkdirSync } from 'node:fs'
@@ -211,10 +211,11 @@ check(
 )
 
 // A runner going offline mid-turn: the turn waits for it, until the agent moves
+let lapRuns = 0
 const laptop = await scriptedRunner('lap', (request) =>
 	request.messages.findLast((m) => m.role !== 'system').role === 'toolResult'
 		? say('lap is back')
-		: call('bash', { command: 'sleep 1' }),
+		: (lapRuns++, call('bash', { command: 'sleep 1' })),
 )
 const stranded = await createThread('stranded')
 await postEntry(stranded, 'work', { runner: 'lap', model: 'echo/echo' })
@@ -226,13 +227,32 @@ const movedOn = await api('POST', `/api/threads/${stranded}/move`, {
 	conversation: agent.conversation,
 	runner: 'desk',
 })
-const after = await answered(stranded)
+const cut = await settled(stranded)
 check(
 	movedOn.status === 201 &&
 		waiting.status === 'blocked' &&
+		cut.agents[0].to.runner === 'desk' &&
+		answers(cut).length === 0 &&
+		cut.entries.at(-1).data.error &&
+		/may have run/.test(cut.entries.at(-1).data.body) &&
+		lapRuns === 1,
+	"an agent whose turn had called a tool when its runner went offline moves with one request, but isn't asked again: the thread says the tool may have run",
+	JSON.stringify([movedOn.json, waiting.status, brief(cut)]),
+)
+
+// Its runner offline before the turn starts: moving it asks again there
+await postEntry(stranded, 'go on', { runner: 'lap', model: 'echo/echo' })
+const queued = await settled(stranded, { blocked: true })
+await api('POST', `/api/threads/${stranded}/move`, {
+	conversation: agent.conversation,
+	runner: 'desk',
+})
+const after = await answered(stranded)
+check(
+	queued.status === 'blocked' &&
 		after.agents[0].to.runner === 'desk' &&
 		answers(after).at(-1).data.author === 'echo@desk',
-	'an agent waiting for an offline runner moves with one request, and the turn held up there starts again where it moved',
-	JSON.stringify([movedOn.json, waiting.status, brief(after)]),
+	'an agent waiting for an offline runner before its turn starts moves with one request, and that turn starts where it moved',
+	JSON.stringify([queued.status, brief(after)]),
 )
 done()

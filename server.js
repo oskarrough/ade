@@ -2871,21 +2871,43 @@ async function moveAgent(threadId, input) {
 	)
 	const { admission } = agents[key]
 	if (was.runner !== runner && !runners.isOnline(was.runner) && admission)
-		await askAgain(threadId, key, to, admission)
+		await askAgain(threadId, key, was.runner, to, admission)
 	touchThread(threadId)
 	return { conversation: input.conversation, to }
 }
 
-/** A turn held up by the runner its agent left stops, as Stop would, and what it held is asked again where it runs now */
-async function askAgain(threadId, key, to, { admit, deliver }) {
+/**
+ * A turn held up by the runner its agent left stops, as Stop would. What it held is asked again where it runs now,
+ * unless the turn had called a tool: that may have done its work, so the thread says so, and asking again is the person's.
+ */
+async function askAgain(threadId, key, from, to, { admit, deliver }) {
 	const task = await harness.getTask(deliver, context)
 	if (!task || task.state.status === 'terminal') return
 	const agent = (await thread(threadId)).agents[key].conversation
 	await harness.abortTask(admit, context)
-	await (await harness.conversation(agent, context))?.abort(context)
+	const handle = await harness.conversation(agent, context)
+	await handle?.abort(context)
 	await harness.waitForTask(deliver, context)
 	const held = /** @type {any} */ ((await harness.getTask(admit, context))?.state.outcome?.result)
 		?.held
+	const placed = held && (await commit((tx) => tx.submissionByRequest(agent, String(admit))))?.entry
+	const called =
+		placed !== undefined &&
+		(await firstIn(
+			(cursor) => handle.entries({ minEntryId: placed }, 100, cursor, context),
+			(entry) =>
+				entry.model?.[0]?.role === 'assistant' &&
+				entry.model[0].content.some((block) => block.type === 'toolCall'),
+		))
+	if (called)
+		return commit(async (tx) =>
+			append(tx, threadId, {
+				author: await nameIn(tx, await tx.doc(Thread, threadId), agent),
+				body: `gave no answer: ${from} went offline after this turn had called tools, which may have run, so it isn't asked again on ${to.runner}. Ask again to go on there.`,
+				error: true,
+				conversation: agent,
+			}),
+		)
 	await commit(async (tx) => {
 		if (held) await restore(tx, threadId, agent, { held, note: undefined })
 		const row = await tx.doc(Thread, threadId)

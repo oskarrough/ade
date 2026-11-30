@@ -30,7 +30,7 @@ server.js                the server: Pi Durable store, tasks, HTTP API, /ws, run
   outcome, tell, restore, faulted   what a finished or failed delivery posts back
   shown                             images an answer shows as `![](path)`, read through its runner and attached
   reachable                         a message waits for its agent's runner
-  moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there
+  moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
   finishShell                       a shell's output and outcome, committed together
   work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
   threadIds, threadList, threadRows, threadRow, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares
