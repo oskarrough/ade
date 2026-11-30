@@ -271,8 +271,11 @@ export function Composer(props) {
 			key,
 			[],
 		)
-		// A new thread's pick stays for the next one, but not what this message's mentions added
-		if (!props.thread && pick(null)?.mentioned) putPick(null, snapshot(pick(null).before))
+		// A new thread's model stays for the next one, its bots don't, whether picked or mentioned
+		if (!props.thread && pick(null)) {
+			const kept = snapshot(pick(null).mentioned ? pick(null).before : pick(null))
+			putPick(null, kept?.agent ? { ...kept, bots: [] } : null)
+		}
 		// Sending ends your typing: the server ends it with the message too, and this stop outranks any beat still on its way
 		if (beat.thread) typed(beat.thread, '')
 		let sentRow
@@ -828,7 +831,7 @@ function wasSent(thread, key, typedHere = false) {
 		if (!kept) Object.assign(draft, { text: '', images: [] })
 		draft.key = crypto.randomUUID()
 		delete draft.restored
-		// A new thread's pick stays for the next one, as the server keeps it
+		// A new thread's model stays for the next one; Send has already taken its bots off
 		if (!kept && thread !== 'new' && store.picks[thread] && !store.picks[thread].held)
 			delete store.picks[thread]
 	})
