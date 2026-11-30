@@ -522,7 +522,8 @@ export function server(core) {
 
 	async function catchUp(threadId, held, agent, told) {
 		if (!remembers(await core.thread(threadId))) return held.map(told).join('\n\n')
-		const most = await budget(agent)
+		// In bytes, so the messages given word for word stay well under the tokens that compact
+		const most = Math.min(await budget(agent), compactAt)
 		let first = held.length - 1,
 			size = bytes(told(held[first]))
 		while (first > 0 && size + bytes(told(held[first - 1])) + 2 <= most)

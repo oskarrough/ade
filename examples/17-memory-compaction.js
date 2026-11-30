@@ -213,9 +213,15 @@ await scriptedRunner(
 )
 const busy = await createThread('early')
 await api('POST', `/api/threads/${busy}/memory`, { on: true })
-for (let k = 0; k < LONGS; k++) await postEntry(busy, `early ${k} ${'q'.repeat(2000)}`, null)
-await postEntry(busy, 'go', { runner: 'early', model: 'echo/echo' })
-const answer = await answered(busy, 1, 20000)
+// A catch-up gives at most compactAt bytes word for word, so the agent fills its context over a few turns
+const ROUNDS = 4
+let answer
+for (let round = 1; round <= ROUNDS; round++) {
+	for (let k = 0; k < LONGS / ROUNDS; k++)
+		await postEntry(busy, `early ${round}.${k} ${'q'.repeat(2000)}`, null)
+	await postEntry(busy, 'go', { runner: 'early', model: 'echo/echo' })
+	answer = await answered(busy, round, 20000)
+}
 const agentEntries = (await conversationOf(answer, 'echo/echo@early')).entries
 const used = agentEntries.flatMap((entry) => entry.model ?? []).findLast((message) => message.usage)
 	?.usage.totalTokens
@@ -225,7 +231,7 @@ check(
 	used,
 )
 check(
-	Boolean(await until(async () => (await linesOf(busy)).length === LONGS + 2, 30000)),
+	Boolean(await until(async () => (await linesOf(busy)).length === LONGS + 2 * ROUNDS, 30000)),
 	'past 70% of compactAt, every message the agent has seen gets its line',
 	JSON.stringify((await linesOf(busy)).map((line) => `${line.l}:${line.i}`)),
 )
