@@ -172,6 +172,12 @@ export function Composer(props) {
 			group: !props.inbox && !homeBot(props.thread) && (agents.length > 1 || others.length > 0),
 		}
 	})
+	/** The thread it goes to, when its title isn't just whom it's to, so two threads with one agent read apart: " in Skipper site…" */
+	const inTitle = createMemo(() => {
+		const title = !props.inbox && threadOf(props.thread)?.title
+		if (!title || members().names.includes(title)) return ''
+		return ` in ${clipped(title)}`
+	})
 	const free = () =>
 		!props.inbox && directing(props.thread) && !pick(props.thread) && !named().length
 	// Coming to a thread takes up its draft as saved, which another device may have changed meanwhile, then each change
@@ -415,7 +421,7 @@ export function Composer(props) {
 						homeBot(props.thread)
 							? `Write to ${homeBot(props.thread).name}`
 							: members().names.length
-								? `Write to ${listed(members().names)}`
+								? `Write to ${listed(members().names)}${inTitle()}`
 								: 'Pick a model below, then write'}
 					value=${() => draft().text}
 					onFocus=${() => {
@@ -1029,6 +1035,14 @@ export const folderOf = (thread) => {
 	return /^([/\\]|[A-Za-z]:)/.test(dir) ? dir : `${runner.dir}/${dir}`
 }
 /** Where the agent works, before whom the box asks: `ade/`, or `office:ade/` once more than one runner is online */
+/** A title short enough to leave the box's placeholder on one line, cut at a word */
+const clipped = (title, most = 28) => {
+	const chars = [...title]
+	if (chars.length <= most) return title
+	const cut = chars.slice(0, most).join('')
+	const space = cut.lastIndexOf(' ')
+	return `${(space > most / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:–—-]+$/, '')}…`
+}
 /** Names as a sentence lists them: "a", "a and b", "a, b and c", or past three "a, b and 2 others" */
 const listed = (names) =>
 	names.length <= 3

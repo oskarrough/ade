@@ -501,6 +501,8 @@ agent-memory {
 				text-align: start;
 				background: var(--tint);
 				color: var(--ink);
+				/* The chat's own size, so which thread this is reads at a glance. */
+				font-size: var(--text);
 
 				&[aria-pressed='true'] {
 					background: var(--selected-surface);
@@ -2663,6 +2665,7 @@ body.resizing {
 
 		.thread-name {
 			max-width: calc(100vw - 8rem);
+			color: var(--ink);
 		}
 	}
 
