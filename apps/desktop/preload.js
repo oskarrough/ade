@@ -7,12 +7,10 @@
 	if (!mygo) return
 	// The app's own starting page has nothing of this
 	if (location.protocol === 'mygo:' || location.hostname === 'mygo.localhost') return
-	const cover = handover()
 	const mark = () => {
 		const root = document.documentElement
 		root.dataset.desktop = ''
 		rememberTheme(root)
-		if (cover) root.append(cover)
 	}
 	if (document.documentElement) mark()
 	else document.addEventListener('DOMContentLoaded', mark, { once: true })
@@ -38,58 +36,6 @@
 		const tell = () => mygo.call('Desktop.Theme', root.dataset.theme || '').catch(() => {})
 		tell()
 		new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
-	}
-	/**
-	 * When the app goes from its starting page into ade, it asks for `?arbe-cover`: the same "Starting ade" stays over
-	 * the page until the client says it has drawn (desktop.js), then goes, at once or once it has shown long enough not
-	 * to blink, and the app shows the window if it was still hidden. A client that never says so is uncovered once it
-	 * has loaded.
-	 */
-	function handover() {
-		const params = new URLSearchParams(location.search)
-		if (!params.has('arbe-cover')) return null
-		params.delete('arbe-cover')
-		const query = params.size ? `?${params}` : ''
-		history.replaceState(history.state, '', location.pathname + query + location.hash)
-		const cover = document.createElement('arbe-cover')
-		cover.attachShadow({ mode: 'open' }).innerHTML = `<style>
-			:host {
-				position: fixed; inset: 0; z-index: 2147483647;
-				display: grid; place-content: center; padding: 2rem 1.5rem; text-align: center;
-				background: Canvas; color: var(--ink, CanvasText);
-				font: 14px / 20px var(--font-ui, system-ui, sans-serif); font-feature-settings: 'ss03';
-				font-synthesis: none; -webkit-font-smoothing: antialiased; --app-region: drag;
-			}
-			h1 {
-				font-size: 14px; line-height: 20px; font-weight: 500; margin: 0 0 0.25rem;
-				display: flex; align-items: center; justify-content: center; gap: 0.5rem;
-			}
-			h1::before {
-				content: ''; width: 0.375rem; height: 0.375rem; border-radius: 50%;
-				background: var(--mute, GrayText); animation: pulse 1.6s ease-in-out infinite;
-			}
-			@keyframes pulse { 50% { opacity: 0.25; } }
-			p { margin: 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--mute, GrayText); }
-		</style><h1>Starting ade</h1><p>Loading your threads</p>`
-		let done = false
-		const uncover = async () => {
-			if (done) return
-			done = true
-			const hold = await mygo.call('Desktop.Drawn').catch(() => 0)
-			setTimeout(() => {
-				cover.remove()
-				mygo.call('Desktop.Show').catch(() => {})
-			}, hold)
-		}
-		addEventListener('ade:drawn', uncover, { once: true })
-		document.addEventListener(
-			'DOMContentLoaded',
-			() => {
-				if (!('drawsCover' in document.documentElement.dataset)) uncover()
-			},
-			{ once: true },
-		)
-		return cover
 	}
 	const seen = new Map()
 	let primed = false

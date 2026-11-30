@@ -197,14 +197,12 @@ func (b *bootState) set(step string) {
 	}
 }
 
-// fail turns the starting page into the error page, and shows the window
-// now: there's no quick start left to wait for.
+// fail turns the starting page into the error page.
 func (b *bootState) fail(note string) {
 	b.Lock()
 	b.failed, b.note = true, note
 	b.Unlock()
 	b.tell()
-	reveal()
 }
 
 func (b *bootState) failing() bool {
@@ -318,7 +316,6 @@ func tooOld(release, need string) {
 }
 
 func askToStart() bool {
-	reveal()
 	answer := make(chan bool, 1)
 	mygo.RunOnMain(func() {
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{

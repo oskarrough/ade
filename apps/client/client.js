@@ -16,6 +16,7 @@ import {
 	server,
 	setChat,
 	shutOut,
+	sidebarReady,
 	titleOf,
 	threadOf,
 } from './server.js'
@@ -97,6 +98,12 @@ function Client() {
 		when=${() => !shutOut()}
 		fallback=${html`<p class="shut-out" role="alert">${shutOut}</p>`}
 		>${html`
+			<${Show} when=${() => !sidebarReady()}>
+				<div class="starting" role="status">
+					<h1>Starting ade</h1>
+					<p>Loading your threads</p>
+				</div>
+			<//>
 			<${Show} when=${() => !chat()}>
 				<button class="ghost small mode-toggle" type="button" onClick=${() => setChat(true)}>
 					Just the chat

@@ -2,9 +2,8 @@
  * Right-click menus in arbe desktop (apps/desktop): the system's own menu, whose items run the page's own actions. In a
  * browser there's no `window.mygo`, so the right-click stays the browser's.
  */
-import { createEffect, createRoot, createSignal } from 'solid-js'
+import { createSignal } from 'solid-js'
 import { report } from './notice.js'
-import { sidebarReady } from './server.js'
 
 const mygo = /** @type {any} */ (window).mygo
 /** The panes side by side, threads and their side columns */
@@ -12,21 +11,6 @@ const PANES = '.threads > :is(.thread, .side)'
 if (mygo) {
 	document.documentElement.dataset.desktop = ''
 	clearOfControls()
-	sayWhenDrawn()
-}
-
-/**
- * The app keeps its "Starting ade" page over this one until the sidebar has drawn, so the window goes from that page
- * straight to your threads. `drawsCover` tells its preload that this page will say so; one that never does is uncovered
- * once it has loaded.
- */
-function sayWhenDrawn() {
-	document.documentElement.dataset.drawsCover = ''
-	createRoot(() =>
-		createEffect(sidebarReady, (ready) => {
-			if (ready) setTimeout(() => dispatchEvent(new Event('ade:drawn')))
-		}),
-	)
 }
 
 /**

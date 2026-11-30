@@ -82,6 +82,16 @@
 			body:not(.told) main {
 				visibility: hidden;
 			}
+			/* Starting, its words wait a moment, so a quick start shows none; an error shows at once */
+			body:not(.failed) main {
+				opacity: 0;
+				animation: shows 0.2s cubic-bezier(0.23, 1, 0.32, 1) 0.4s forwards;
+			}
+			@keyframes shows {
+				to {
+					opacity: 1;
+				}
+			}
 			h1 {
 				font-size: var(--text-ui);
 				line-height: var(--text-ui-line);

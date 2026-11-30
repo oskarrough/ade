@@ -255,79 +255,13 @@ func (Desktop) Theme(theme string) {
 	}
 }
 
-// The window stays hidden for a quick start's first moments, so a warm start
-// goes straight to ade; then it shows "Starting ade", only for a house on
-// this machine, and once that's on screen it stays at least a moment, so it
-// never blinks. An error shows at once.
+// The starting page shows its words only after a quick start's first
+// moments, so a warm start goes straight to ade; once they're on screen they
+// stay a moment, so they never blink.
 const (
 	quiet = 400 * time.Millisecond
 	least = 600 * time.Millisecond
 )
-
-var screen struct {
-	sync.Mutex
-	shown    bool
-	covering bool        // the starting page, or its cover over ade, is what the window shows
-	since    time.Time   // when that came on screen
-	timer    *time.Timer // the one reveal still to come
-	drawn    chan struct{}
-}
-
-// reveal shows the window now, if it isn't on screen yet.
-func reveal() {
-	screen.Lock()
-	defer screen.Unlock()
-	if screen.timer != nil {
-		screen.timer.Stop()
-		screen.timer = nil
-	}
-	if screen.shown || win == nil {
-		return
-	}
-	screen.shown = true
-	if screen.covering {
-		screen.since = time.Now()
-	}
-	win.Show()
-}
-
-// revealAfter shows the window once the quick-start grace is over, unless
-// it's on screen or about to be.
-func revealAfter(grace time.Duration) {
-	screen.Lock()
-	defer screen.Unlock()
-	if !screen.shown && screen.timer == nil {
-		screen.timer = time.AfterFunc(grace, reveal)
-	}
-}
-
-// Drawn is the ade page saying it has drawn your threads under the cover;
-// it answers how many milliseconds the cover should stay, so it doesn't blink.
-func (Desktop) Drawn() int {
-	screen.Lock()
-	defer screen.Unlock()
-	if screen.drawn != nil {
-		close(screen.drawn)
-		screen.drawn = nil
-	}
-	if !screen.covering {
-		return 0
-	}
-	screen.covering = false
-	if !screen.shown {
-		// Uncovered before anyone saw it: the page asks Show next, and this
-		// shows it should that never come
-		if screen.timer != nil {
-			screen.timer.Stop()
-		}
-		screen.timer = time.AfterFunc(time.Second, reveal)
-		return 0
-	}
-	return int(max(0, least-time.Since(screen.since)).Milliseconds())
-}
-
-// Show is the ade page, uncovered, asking to be shown.
-func (Desktop) Show() { reveal() }
 
 // Threads that don't load this long after ade answers turn the page into the
 // error page. Before ade answers, a first start after an update can convert
@@ -340,8 +274,8 @@ const (
 )
 
 // waitForServer shows the starting page and goes into ade once it answers
-// and its page has drawn your threads, starting the house on this machine if
-// nothing answers.
+// with your threads, starting the house on this machine if nothing answers.
+// ade's page then says "Starting ade" itself until it has drawn them.
 func waitForServer(target string) {
 	waiting.Lock()
 	waiting.target = target
@@ -352,75 +286,31 @@ func waitForServer(target string) {
 	waiting.on = true
 	waiting.Unlock()
 
-	home := local(origin)
-	screen.Lock()
-	screen.covering = true
-	screen.since = time.Now()
-	screen.Unlock()
-	if home {
-		revealAfter(quiet)
-	}
+	shown := time.Now()
 	boot.Lock()
 	boot.step, boot.failed, boot.note, boot.installing, boot.starting = "", false, "", false, false
 	boot.Unlock()
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
 
+	home := local(origin)
 	if home && runtime.GOOS == "windows" {
 		boot.set("Waking WSL")
 	}
 	if home && houseKey == "" {
 		ownerKey()
 	}
-	for {
-		if untilReady(home) {
-			// A house started just now wrote its owner key on the way up
-			ownerKey()
-		}
-		if !home {
-			revealAfter(quiet)
-		}
-		drawn := make(chan struct{})
-		screen.Lock()
-		screen.covering, screen.drawn = true, drawn
-		screen.Unlock()
-		waiting.Lock()
-		target = waiting.target
-		waiting.Unlock()
-		mygo.RunOnMain(func() { _ = win.Page().LoadURL(covered(target)) })
-		select {
-		case <-drawn:
-			waiting.Lock()
-			waiting.on = false
-			waiting.Unlock()
-			return
-		case <-time.After(stuck):
-		}
-		// ade answered, but its page didn't draw: back to the error page
-		screen.Lock()
-		screen.drawn = nil
-		screen.since = time.Now()
-		screen.Unlock()
-		mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
-		boot.fail("ade answers at " + origin + " but its page hasn't shown your threads in " + stuck.String() + ".")
-		<-tryNow
-		boot.Lock()
-		boot.failed = false
-		boot.Unlock()
-		boot.tell()
+	if untilReady(home) {
+		// A house started just now wrote its owner key on the way up
+		ownerKey()
 	}
-}
-
-// covered is target with the ask for the cover, which the preload takes off.
-func covered(target string) string {
-	u, err := url.Parse(target)
-	if err != nil {
-		return target
+	if since := time.Since(shown); since > quiet && since < quiet+least {
+		time.Sleep(quiet + least - since)
 	}
-	if u.RawQuery != "" {
-		u.RawQuery += "&"
-	}
-	u.RawQuery += "arbe-cover"
-	return u.String()
+	waiting.Lock()
+	waiting.on = false
+	target = waiting.target
+	waiting.Unlock()
+	mygo.RunOnMain(func() { _ = win.Page().LoadURL(target) })
 }
 
 // untilReady waits until ready, saying on the starting page what it waits
@@ -428,8 +318,7 @@ func covered(target string) string {
 // house stopped, ade hasn't come up in a long while, it answers but not with
 // your threads, or a server elsewhere doesn't answer.
 func untilReady(home bool) (waited bool) {
-	// A server elsewhere that doesn't answer soon gets the error page soon,
-	// rather than a window that stays hidden
+	// A server elsewhere that doesn't answer soon gets the error page soon
 	first := 5 * time.Second
 	if !home {
 		first = 2 * time.Second
@@ -558,6 +447,7 @@ func main() {
 				PreloadScript:  preload,
 			},
 		})
+		win.OnReadyToShow(win.Show)
 		win.OnFocus(func() { focused.Store(true); mygo.ClearNotifications() })
 		win.OnBlur(func() { focused.Store(false) })
 		// Open where you left off next time, as a browser tab would.
