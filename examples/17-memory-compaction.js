@@ -1,5 +1,6 @@
 /** Automatic and manual compaction use the thread's memory, bounded even with a million-token window, and write only
- * the lines its cut shows; an agent past 70% of `memory.compactAt` gets its seen messages' lines ahead of time. */
+ * the lines its cut shows; an agent past 70% of `memory.compactAt` gets its seen messages' lines ahead of time; a cut inside a turn
+ * that called tools is left to Pi's summary. */
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import WebSocket from 'ws'
@@ -7,6 +8,7 @@ import {
 	createThread,
 	postEntry,
 	answered,
+	call,
 	api,
 	base,
 	check,
@@ -231,5 +233,39 @@ check(
 	(await linesOf(busy)).every((line) => line.l === 0) &&
 		!agentEntries.some((entry) => entry.kind === 'pi.compaction'),
 	'before its compaction, nothing is merged',
+)
+
+// A compaction inside a turn that called tools keeps that work in Pi's summary: no line holds it yet
+const summarised = []
+let calls = 0
+await scriptedRunner(
+	'tooled',
+	(request) => {
+		const all = request.messages.map(text).join('\n')
+		if (all.includes('<input>')) return say('L tooled line')
+		if (all.includes('context summarization assistant')) {
+			summarised.push(all)
+			return say('the turn read 12 findings so far')
+		}
+		return ++calls <= 12
+			? call('bash', { command: 'yes finding | head -c 16000' })
+			: say('reviewed')
+	},
+	{ model: { contextWindow: 1000000 } },
+)
+const tooled = await createThread('tooled')
+await api('POST', `/api/threads/${tooled}/memory`, { on: true })
+await postEntry(tooled, 'an earlier word', null)
+await postEntry(tooled, 'review everything', { runner: 'tooled', model: 'echo/echo' })
+const reviewed = await answered(tooled, 1, 30000)
+const compacted = (await conversationOf(reviewed, 'echo/echo@tooled')).entries.find(
+	(entry) => entry.kind === 'pi.compaction',
+)
+check(
+	Boolean(compacted) &&
+		summarised.length > 0 &&
+		!text(compacted.model?.[0] ?? {}).includes('<chat>'),
+	'a compaction mid-turn, after tool calls, is summarised by Pi, not replaced by memory lines',
+	JSON.stringify([Boolean(compacted), summarised.length, calls]),
 )
 done()

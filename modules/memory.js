@@ -480,6 +480,17 @@ export function server(core) {
 				? { kind: /** @type {const} */ ('decline') }
 				: undefined
 		}
+		// A cut inside a turn that called tools: only Pi's summary keeps what those tools found, since no line holds it yet
+		const latest = await firstIn(
+			(cursor) =>
+				api.entries({ maxEntryId: firstKept - 1, order: 'descending' }, 100, cursor, context),
+			(entry) =>
+				entry.kind === 'ade.delivery' ||
+				entry.model?.some((message) =>
+					message.content?.some?.((block) => block.type === 'toolCall'),
+				),
+		)
+		if (latest && latest.kind !== 'ade.delivery') return undefined
 		const newest = Math.max(-1, ...(await core.seenBy(api.conversationId, firstKept - 1)))
 		const T = ((await indexOf(core, home.thread)).positions.get(newest) ?? -1) + 1
 		if (T <= 0) return undefined
