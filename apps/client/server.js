@@ -292,6 +292,7 @@ export const {
 	behind,
 	changes,
 	bots,
+	sidebarReady,
 	inbox,
 	dismiss,
 	threadOf,
@@ -317,7 +318,7 @@ export const {
 	const sendSocket = (frame) => {
 		if (socket?.readyState === 1) socket.send(JSON.stringify(frame))
 	}
-	/** Active views on this page, keyed by view name: `{ seq, synced, map, rows, setRows, waiters, refs, sort, heard }` */
+	/** Active views on this page, keyed by view name: `{ seq, synced, arrived, map, rows, setRows, waiters, refs, sort, heard }`, `arrived` once its first frame came */
 	const views = new Map()
 	const orderOf = (view) => {
 		const list = [...view.map.values()]
@@ -359,6 +360,7 @@ export const {
 			}
 			view.synced = true
 		}
+		view.setArrived(true)
 		if (changed) {
 			view.setRows(orderOf(view))
 			if (frame.view.startsWith('thread/'))
@@ -372,7 +374,10 @@ export const {
 		let view = views.get(name)
 		if (!view) {
 			const [rows, setRows] = createSignal(/** @type {any[]} */ ([]))
+			const [arrived, setArrived] = createSignal(false)
 			view = {
+				arrived,
+				setArrived,
 				boot: null,
 				seq: null,
 				synced: false,
@@ -495,6 +500,8 @@ export const {
 		(inboxTime(left) < inboxTime(right) ? 1 : inboxTime(left) > inboxTime(right) ? -1 : 0)
 	const byNewest = (left, right) => right.id - left.id
 	const openSub = subscribeView('threads', { sort: byNewest })
+	// The sidebar waits for bots, so they're asked for before the archive and the runners
+	const [bots, setOptimisticBots] = viewStore(subscribeView('bots'), 'home')
 	const archivedSub = subscribeView('archived', { sort: byNewest })
 	const [threads, setOptimisticThreads] = viewStore(openSub, 'id')
 	const [archivedThreads, setOptimisticArchived] = viewStore(archivedSub, 'id')
@@ -503,7 +510,28 @@ export const {
 		/** @returns {any} */ () => ({ open: openSub.rows(), archived: archivedSub.rows() }),
 	)
 	const [runners, setOptimisticRunners] = viewStore(subscribeView('runners'), 'name')
-	const [bots, setOptimisticBots] = viewStore(subscribeView('bots'), 'home')
+	/** Whether the sidebar shows its lists: once the server's modules, the threads, and the bots when they're on have
+	 * come, so it appears whole rather than shifting as each arrives. A view whose module is off never answers, nor does
+	 * one that failed, so after a deadline it shows what's there and asks again for the rest. Once shown it stays for
+	 * the life of the page, through reconnects and modules switched on */
+	const [sidebarReady, setSidebarReady] = createSignal(false)
+	const sidebarViews = () => [
+		'server',
+		'threads',
+		...(server().modules.includes('bots') ? ['bots'] : []),
+	]
+	createEffect(
+		() => !sidebarReady() && sidebarViews().every((name) => views.get(name)?.arrived()),
+		(ready) => {
+			if (ready) setSidebarReady(true)
+		},
+	)
+	setTimeout(() => {
+		if (untrack(sidebarReady)) return
+		setSidebarReady(true)
+		for (const name of untrack(sidebarViews))
+			if (!views.get(name)?.arrived()) sendSocket({ sub: name })
+	}, 2000)
 	/** What needs you, one entry per thread: open questions, then failures, then unread answers */
 	const [inbox, setOptimisticInbox] = viewStore(
 		subscribeView('inbox', { sort: inboxSort }),
@@ -706,6 +734,7 @@ export const {
 		behind,
 		changes,
 		bots,
+		sidebarReady,
 		inbox,
 		dismiss,
 		threadOf,

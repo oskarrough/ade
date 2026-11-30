@@ -20,6 +20,7 @@ import {
 	renameThread,
 	runners,
 	server,
+	sidebarReady,
 	threadOf,
 	threadRows,
 } from './server.js'
@@ -79,62 +80,62 @@ export function ThreadList() {
 						<${NewRow} label="Bot" title="New bot" onPick=${(_e) => setCreatingBot(true)} />
 					<//>
 				</ul>
-				<${Show} when=${() => server().modules.includes('inbox')}>
-					<ul class="inbox-row">
-						<li
-							class=${() => ['new', { current: page().kind === 'inbox', waiting: waiting().length > 0 }]}
-						>
-							<button
-								type="button"
-								class="row"
-								title="Show what needs your attention"
-								aria-pressed=${() => String(page().kind === 'inbox')}
-								aria-label=${() => (waiting().length ? `Inbox, ${waiting().length}` : 'Inbox')}
-								onClick=${(_e) => {
-									setArchivedPage(false)
-									if (page().kind === 'inbox') openThread(current())
-									else openInbox()
-								}}
+				<${Show} when=${() => sidebarReady()}>
+					<${Show} when=${() => server().modules.includes('inbox')}>
+						<ul class="inbox-row">
+							<li
+								class=${() => ['new', { current: page().kind === 'inbox', waiting: waiting().length > 0 }]}
 							>
-								<span class="plus" aria-hidden="true"></span>
-								Inbox
-								<${Show} when=${() => waiting().length}
-									><small aria-hidden="true">${() => waiting().length}</small><//
+								<button
+									type="button"
+									class="row"
+									title="Show what needs your attention"
+									aria-pressed=${() => String(page().kind === 'inbox')}
+									aria-label=${() => (waiting().length ? `Inbox, ${waiting().length}` : 'Inbox')}
+									onClick=${(_e) => {
+										setArchivedPage(false)
+										if (page().kind === 'inbox') openThread(current())
+										else openInbox()
+									}}
 								>
-							</button>
-						</li>
+									<span class="plus" aria-hidden="true"></span>
+									Inbox
+									<small aria-hidden="true">${() => waiting().length || ''}</small>
+								</button>
+							</li>
+						</ul>
+					<//>
+					<${Show} when=${() => server().modules.includes('bots')}>
+						<h2>Bots</h2>
+						<ul class="bots">
+							<${Show} when=${() => creatingBot()}
+								><${NewBot} onDone=${(_e) => setCreatingBot(false)}
+							/><//>
+							<${For} each=${sortedBots}>${(bot) => html`<${BotItem} bot=${() => bot} />`}<//>
+						</ul>
+						<h2>Threads</h2>
+					<//>
+					<ul>
+						<${For}
+							each=${() =>
+								threadRows()
+									.open.filter((row) => !homeBot(row.id) && !threadOf(row.parent))
+									.map((row) => threadOf(row.id))
+									.filter(Boolean)}
+						>
+							${(thread) => html`<${ThreadItem} thread=${() => thread} />`}
+						<//>
+						<${Show} when=${() => archivedThreads.length}>
+							<li class="new">
+								<button type="button" class="row" onClick=${() => setArchivedPage(true)}>
+									<span class="plus" aria-hidden="true"></span>
+									Archived
+									<small aria-hidden="true">${() => archivedThreads.length}</small>
+								</button>
+							</li>
+						<//>
 					</ul>
 				<//>
-				<${Show} when=${() => server().modules.includes('bots')}>
-					<h2>Bots</h2>
-					<ul class="bots">
-						<${Show} when=${() => creatingBot()}
-							><${NewBot} onDone=${(_e) => setCreatingBot(false)}
-						/><//>
-						<${For} each=${sortedBots}>${(bot) => html`<${BotItem} bot=${() => bot} />`}<//>
-					</ul>
-					<h2>Threads</h2>
-				<//>
-				<ul>
-					<${For}
-						each=${() =>
-							threadRows()
-								.open.filter((row) => !homeBot(row.id) && !threadOf(row.parent))
-								.map((row) => threadOf(row.id))
-								.filter(Boolean)}
-					>
-						${(thread) => html`<${ThreadItem} thread=${() => thread} />`}
-					<//>
-					<${Show} when=${() => archivedThreads.length}>
-						<li class="new">
-							<button type="button" class="row" onClick=${() => setArchivedPage(true)}>
-								<span class="plus" aria-hidden="true"></span>
-								Archived
-								<small aria-hidden="true">${() => archivedThreads.length}</small>
-							</button>
-						</li>
-					<//>
-				</ul>
 			<//>
 			<${GetApp} />
 			<footer class="list-foot">
