@@ -24,7 +24,9 @@ const Bots = defineDoc({
 export function server(core) {
 	const madeHue = (index) => Math.round(50 + index * 137.508) % 360
 	/** Each bot by its home thread's id, with `home` as a number; a forgotten one keeps only its name, for its threads to show */
-	const bots = async () => withHomes((await core.snapshot(Bots)) ?? {})
+	/** Inside a commit, `tx` reads them there, since a snapshot would wait for that commit and never return */
+	const stored = async (tx) => (tx ? await tx.doc(Bots) : await core.snapshot(Bots)) ?? {}
+	const bots = async (tx) => withHomes(await stored(tx))
 	const withHomes = (all) =>
 		Object.fromEntries(
 			Object.entries(all)
@@ -266,13 +268,11 @@ export function server(core) {
 
 	const instructionsOf = async (home) => (await bots())[home]?.instructions
 	const botNames = async () => Object.values(await bots()).map((bot) => bot.name)
-	const homesOf = async () =>
-		Object.fromEntries(Object.entries(await bots()).map(([home, bot]) => [home, bot.name]))
+	const homesOf = async (tx) =>
+		Object.fromEntries(Object.entries(await bots(tx)).map(([home, bot]) => [home, bot.name]))
 	/** Every bot's name by its home, a forgotten one's too */
-	const names = async () =>
-		Object.fromEntries(
-			Object.entries((await core.snapshot(Bots)) ?? {}).map(([home, bot]) => [home, bot.name]),
-		)
+	const names = async (tx) =>
+		Object.fromEntries(Object.entries(await stored(tx)).map(([home, bot]) => [home, bot.name]))
 
 	const bot = defineTool({
 		name: 'bot',

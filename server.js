@@ -1392,7 +1392,7 @@ async function agentOf(id, key, tx, all) {
 		thinking: agent.thinkingLevel,
 		folder: agent.cwd,
 	}
-	return placedTo(settings, runners, await whoIs(key ?? (await home(id))?.key))
+	return placedTo(settings, runners, await whoIs(key ?? (await home(id))?.key, undefined, tx))
 }
 /** An agent as the page shows it, from its `settings` as `ade_agents` has them: its folder relative to its runner's
  * first, among the `runners` as known, and `who` it is, a bot's `name` and `home`, as `whoIs` tells */
@@ -1410,12 +1410,12 @@ function placedTo({ runner, model, thinking, folder }, runners, who) {
 /** Who the agent under `key` in a thread is: nothing for the thread's own, a bot's `name` and `home`, or a bot's name
  * that was its key before bots had ids; `forgotten` unless that bot is one now. `names`, `{live, all}`, the bots' names
  * by home, those now and every one, saves reading them for each */
-async function whoIs(key, names = undefined) {
+async function whoIs(key, names = undefined, tx = undefined) {
 	if (!key || key === AGENT) return {}
 	if (!/^\d+$/.test(key)) return { name: key, forgotten: true }
 	const { live = {}, all = {} } = names ?? {
-		live: await homesOf?.(),
-		all: await botLabels?.(),
+		live: await homesOf?.(tx),
+		all: await botLabels?.(tx),
 	}
 	return {
 		name: all[key] ?? `bot ${key}`,
@@ -2181,7 +2181,7 @@ async function tell(tx, threadId, agent, settled, submitted, told, upTo, run) {
 async function nameIn(tx, row, conversation) {
 	const key = Object.keys(row.agents).find((key) => row.agents[key].conversation === conversation)
 	if (!key) return String(conversation)
-	if (key !== AGENT) return (await whoIs(key)).name
+	if (key !== AGENT) return (await whoIs(key, undefined, tx)).name
 	const agent = await agentOf(conversation, key, tx)
 	return agent ? writtenTo(agent) : AGENT
 }
