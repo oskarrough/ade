@@ -37,7 +37,7 @@ export const openSide = (id, key) =>
 	})
 export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? null : key)
 
-/** The column's head: a page's name, or the tabs between its pages */
+/** The column's head: a page's name, or the tabs between its pages; the active one closes the column */
 export const PageTabs = (props) => html`
 	<${Show}
 		when=${() => pagesOf(props.id).length > 1}
@@ -50,7 +50,7 @@ export const PageTabs = (props) => html`
 						type="button"
 						class="ghost small"
 						aria-pressed=${() => String(sideOf(props.id)?.key === page.key)}
-						onClick=${(_event) => openSide(props.id, page.key)}
+						onClick=${(_event) => toggleSide(props.id, page.key)}
 					>
 						${page.label}
 					</button>
