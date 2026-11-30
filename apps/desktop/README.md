@@ -4,7 +4,7 @@ ade in its own window: the page an ade server serves, in the system's webview (W
 
 - It opens any ade address, localhost or a Tailscale one, and remembers it, with the window's size and place and the thread you closed it on.
 - Links to other sites open in the browser.
-- When the server doesn't answer, it shows a page that checks again every two seconds and goes back to where you were once it does. That page also lets you switch to another server.
+- It opens on a quiet "Starting ade" page of its own, never the webview's error, and goes into ade once the page has drawn your threads; a quick start never shows that page, and once it shows it stays long enough not to blink. Under it, one line says what it's waiting for: WSL waking, the server starting, your threads loading. It turns into "Can't reach ade" only when something went wrong: the house stopped, ade hasn't answered in 5 minutes (15 while it sets itself up the first time), it answers but your threads haven't loaded in 30 seconds, or a server elsewhere doesn't answer within 2. That page keeps checking, goes back to where you were once ade is up, and lets you switch to another server. Both carry ade's fonts and styles, which ship with the app (`starting/`), and the theme you last pinned in ade.
 - While the window is in the background, a thread that finishes or waits for you shows a notification; clicking it opens the thread. On Windows these are the notification area's toasts.
 - Right-click a thread in the sidebar, or a message, for a real menu: Rename, Fork, Archive; Quote, Copy. The menus are the client's (apps/client/desktop.js), so a browser keeps its own.
 - On plain http over Tailscale, where the page gets no clipboard, copying goes through the app.

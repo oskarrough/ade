@@ -144,7 +144,8 @@ func noteLog(out string) {
 }
 
 // startHouse starts the house unless it is set not to; true when it started
-// one, or one this app started is already starting.
+// one, or one this app started is already starting. Otherwise the starting
+// page turns into the error page, saying why.
 func startHouse() bool {
 	h := loadHouse()
 	if h.Start == nil {
@@ -154,6 +155,7 @@ func startHouse() bool {
 		saveHouse(h)
 	}
 	if !*h.Start {
+		boot.fail("")
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -161,43 +163,85 @@ func startHouse() bool {
 	out, err := runHouse(ctx, "start", h)
 	noteLog(out)
 	if err != nil {
-		setHouseNote("Couldn't start the house: "+err.Error(), false)
+		boot.fail("Couldn't start the house: " + err.Error())
 		return false
 	}
-	if strings.HasSuffix(out, "installing") {
-		setHouseNote("Setting up ade, the first time only: fetching it and its packages takes a minute or two.", true)
-	} else {
-		setHouseNote("Starting the house in "+h.dir()+"…", true)
-	}
+	boot.Lock()
+	boot.installing = strings.HasSuffix(out, "installing")
+	boot.starting, boot.failed, boot.note = true, false, ""
+	boot.Unlock()
+	boot.tell()
 	return true
 }
 
-// The house's note on the offline page, and whether the house is on its way
-// up, when the log's last line shows how far it got.
-var houseNote struct {
+// boot is how far the window is from showing ade, for the starting page: the
+// step it's on, and once something went wrong, the error page's note.
+var boot bootState
+
+type bootState struct {
 	sync.Mutex
-	text     string
-	starting bool
+	step       string
+	installing bool // the house is fetching ade the first time
+	starting   bool // this app started the house and waits for it
+	failed     bool
+	note       string
 }
 
-func setHouseNote(text string, starting bool) {
-	houseNote.Lock()
-	houseNote.text, houseNote.starting = text, starting
-	houseNote.Unlock()
-}
-
-// House is what the offline page says about the house, checked every two
-// seconds.
-func (Desktop) House() string {
-	houseNote.Lock()
-	text, starting := houseNote.text, houseNote.starting
-	houseNote.Unlock()
-	if starting {
-		if last := lastLines(1); last != "" {
-			return text + "\n" + last
-		}
+func (b *bootState) set(step string) {
+	b.Lock()
+	changed := b.step != step
+	b.step = step
+	b.Unlock()
+	if changed {
+		b.tell()
 	}
-	return text
+}
+
+// fail turns the starting page into the error page, and shows the window
+// now: there's no quick start left to wait for.
+func (b *bootState) fail(note string) {
+	b.Lock()
+	b.failed, b.note = true, note
+	b.Unlock()
+	b.tell()
+	reveal()
+}
+
+func (b *bootState) failing() bool {
+	b.Lock()
+	defer b.Unlock()
+	return b.failed
+}
+
+// bootChanged tells the starting page at once, between its own asks.
+var bootChanged = mygo.NewEvent[Boot]("boot")
+
+func (b *bootState) tell() {
+	if win != nil {
+		_ = bootChanged.Emit(win, Desktop{}.Boot())
+	}
+}
+
+// Boot is what the starting page shows, asked twice a second: a step under
+// "Starting ade", or, once Failed, the error page with its note.
+type Boot struct {
+	Server string `json:"server"`
+	Step   string `json:"step"`
+	Detail string `json:"detail"`
+	Failed bool   `json:"failed"`
+	Note   string `json:"note"`
+}
+
+func (Desktop) Boot() Boot {
+	boot.Lock()
+	defer boot.Unlock()
+	if boot.failed {
+		return Boot{Server: origin, Failed: true, Note: boot.note}
+	}
+	if boot.installing {
+		return Boot{Server: origin, Step: "Setting up ade, the first time only; it takes a minute or two", Detail: lastLines(1)}
+	}
+	return Boot{Server: origin, Step: boot.step}
 }
 
 // lastLines is the end of the house log.
@@ -210,12 +254,12 @@ func lastLines(n int) string {
 	return strings.Join(lines[max(0, len(lines)-n):], "\n")
 }
 
-// houseStopped tells the offline page when a house it is waiting for stops,
-// with the log's last lines; Try now starts it again.
+// houseStopped turns the starting page into the error page when the house it
+// waits for stops, with the log's last lines; Try now starts it again.
 func houseStopped() bool {
-	houseNote.Lock()
-	starting := houseNote.starting
-	houseNote.Unlock()
+	boot.Lock()
+	starting := boot.starting
+	boot.Unlock()
 	if !starting {
 		return false
 	}
@@ -225,7 +269,10 @@ func houseStopped() bool {
 	if err != nil || !strings.HasSuffix(out, "stopped") {
 		return false
 	}
-	setHouseNote("The house stopped; the log says why: "+houseLog+"\n"+lastLines(8), false)
+	boot.Lock()
+	boot.starting = false
+	boot.Unlock()
+	boot.fail("The house stopped; the log says why: " + houseLog + "\n" + lastLines(8))
 	return true
 }
 
@@ -271,6 +318,7 @@ func tooOld(release, need string) {
 }
 
 func askToStart() bool {
+	reveal()
 	answer := make(chan bool, 1)
 	mygo.RunOnMain(func() {
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{
@@ -301,6 +349,10 @@ func (Desktop) Login() error {
 // the CLI comes in: the owner key from beside the store goes into the cookie
 // the server reads, HTTPOnly so no script on the page sees it, and only until
 // the app quits. With invites on, only a key gets in, localhost included.
+// houseKey is the owner key, which the app also uses to ask whether ade has
+// the threads list ready
+var houseKey string
+
 func ownerKey() {
 	u, err := url.Parse(origin)
 	if err != nil || !local(origin) {
@@ -313,6 +365,7 @@ func ownerKey() {
 	if err != nil || !strings.HasPrefix(key, "aok_") {
 		return
 	}
+	houseKey = key
 	port := u.Port()
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]

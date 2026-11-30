@@ -232,7 +232,8 @@ start)
 	if command -v setsid > /dev/null; then group=setsid; else group="perl -MPOSIX=setsid -e setsid;exec(@ARGV) --"; fi
 	# mise's shims find only the tools mise installed; its exec puts node's own bin, where npm put ade, on PATH
 	command -v mise > /dev/null && group="$group mise exec --"
-	again run $group env ARBE_DESKTOP_HOUSE="$token"
+	# The token goes in first, so the process carries it while mise installs tools, before it runs anything of ade's
+	again run env ARBE_DESKTOP_HOUSE="$token" $group
 	echo "$! $token" > "$pidfile"
 	sleep 1
 	if ! ours; then
