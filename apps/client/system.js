@@ -152,24 +152,32 @@ export function System() {
 
 function ListEdge() {
 	const list = (el) => el.parentElement.querySelector('.thread-list')
-	/** As narrow as the list's foot lets it: the gear, Runners, Scheduled and Update on one line */
-	const least = (edge) => {
+	/** As narrow as the list's foot lets it: the gear, Runners and Scheduled on one line, and Update too when `update` */
+	const least = (edge, update = false) => {
 		const foot = list(edge).querySelector('.list-foot')
 		if (!foot) return 160
+		const updating = foot.querySelector('.update-toggle')
+		if (updating && !update) updating.style.display = 'none'
 		const room = foot.getBoundingClientRect().width
 		foot.style.width = 'max-content'
 		const needs = foot.getBoundingClientRect().width
 		foot.style.width = ''
+		if (updating) updating.style.display = ''
 		return Math.ceil(list(edge).getBoundingClientRect().width - room + needs)
 	}
 	const fit = (edge, px) => Math.max(Math.round(Math.min(px, 640, innerWidth / 2)), least(edge))
 	let edge
-	/** A width saved narrower than the foot needs, or one a new runner or Inbox outgrew, goes up to it */
+	/** A width saved narrower than the foot needs, or one a new runner or Inbox outgrew, goes up to it; Update widens
+	 * the list only while it shows, unsaved, so it goes back to the chosen width after the restart */
 	const raise = () => {
 		// Hidden on a phone, where the list is a drawer of its own width
 		if (!edge?.offsetParent) return
 		const needs = least(edge)
 		if (list(edge).getBoundingClientRect().width < needs) listWidth.set(needs)
+		const root = document.documentElement.style
+		if (list(edge).querySelector('.update-toggle'))
+			root.setProperty('--list-least', `${least(edge, true)}px`)
+		else root.removeProperty('--list-least')
 	}
 	onSettled(() => {
 		const foot = list(edge).querySelector('.list-foot')

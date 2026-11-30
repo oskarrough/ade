@@ -59,7 +59,10 @@
 
 	> .body {
 		display: grid;
-		grid-template-columns: var(--list-width, var(--sidebar-width)) minmax(0, 1fr);
+		grid-template-columns: max(
+				var(--list-width, var(--sidebar-width)),
+				var(--list-least, 0px)
+			) minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr);
 		align-items: start;
 		position: relative;
@@ -2312,7 +2315,7 @@ button.foot-toggle {
 	display: block;
 	position: absolute;
 	inset-block: 0;
-	left: calc(var(--list-width, var(--sidebar-width)) - 3px);
+	left: calc(max(var(--list-width, var(--sidebar-width)), var(--list-least, 0px)) - 3px);
 }
 
 :is(.side-edge, .column-edge) {
