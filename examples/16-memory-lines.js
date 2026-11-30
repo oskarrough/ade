@@ -181,10 +181,6 @@ check(
 	'even a stubborn batch item gets a capped line without losing its siblings',
 )
 
-await api('POST', `/api/threads/${late}/memory`, { on: false })
-await post(late, 'missed before restart')
-await api('POST', `/api/threads/${late}/memory`, { lines: [] })
-
 // A withdrawn message leaves no trace in any line over it, in its thread or a fork made after, and a read opens the
 // messages that are left; a fork made before still has the message, and keeps it
 const w = await thread('withdrawn')
@@ -233,10 +229,6 @@ await until(async () => requests.some((r) => r.input.includes('m0 ')), 15000)
 await kill(srv, 'SIGKILL')
 srv = await server(env)
 check(await forgets(), 'after a restart, a withdrawn message is still gone from every line')
-check(
-	Boolean(await until(async () => has(await linesOf(late), 0, 4))),
-	'server startup writes short messages without surviving line tasks',
-)
 const built = await until(async () => (await linesOf(c)).length >= 8, 30000)
 const keys = (await linesOf(c)).map((x) => `${x.l}:${x.i}`)
 check(

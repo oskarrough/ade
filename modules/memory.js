@@ -698,7 +698,7 @@ export function server(core) {
 		const row = await core.threadIn(tx, threadId)
 		const to = entry.data.to ?? []
 		if (!remembers(row, to)) return
-		const first = (!override && to.length > 0 && !Object.keys(row.agents).length) || !remembers(row)
+		const first = !remembers(row)
 		const short = bytes(kept(entry)) <= LINE
 		if (short || first)
 			await tx.createTask(
@@ -756,14 +756,6 @@ export function server(core) {
 			sections: [{ key: 'memory', tag: false, render: section }],
 			hooks: [hook(CompactionTask, { beforeCompact }), hook(GenerationTask, { afterResponse })],
 		}),
-		async start() {
-			const threads = core.threadIds()
-			const rows = await Promise.all(threads.map((id) => core.thread(id)))
-			await core.commit(async (tx) => {
-				for (const [at, id] of threads.entries())
-					if (remembers(rows[at])) await tx.createTask(Line, { backfill: true }, background(id))
-			})
-		},
 		posted,
 		withdrawn: async (tx, threadId, entry) => {
 			if (remembers(await core.threadIn(tx, threadId)))
