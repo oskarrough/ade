@@ -125,13 +125,16 @@ const FS = [
 
 /**
  * A runner's connection goes `authenticating` → `registering` → `online` → `closed`, and only an online one takes
- * calls. One map holds each name's current connection; a newer one for the name closes the old, and a closed one
- * never comes back.
- * @typedef {{ name: string, phase: 'authenticating' | 'registering' | 'online' | 'closed', end: (code?: number, reason?: string) => void, send?: (value: unknown) => void, held?: Map<string, unknown[]> }} Connection
+ * calls; an outdated one that can update itself goes `updating` once it has none open, and takes no more. One map holds
+ * each name's current connection. A name belongs to one runner process: its own reconnect replaces its old
+ * connection, while another process under the name is refused until the first is gone. A closed one never comes back.
+ * @typedef {{ name: string, instance: string, updates: boolean, outdated?: boolean, phase: 'authenticating' | 'registering' | 'online' | 'updating' | 'closed', end: (code?: number, reason?: string) => void, calls: Set<number>, send?: (value: unknown) => void, held?: Map<string, unknown[]> }} Connection
  */
-export function createRunners({ onChange }) {
+export function createRunners() {
 	/** @type {Map<string, Connection>} */
 	const connections = new Map()
+	/** Names told to update that went to do it, until they connect again */
+	const updated = new Set()
 	const waiting = new Map()
 	const calls = new Map()
 	let next = 0
@@ -158,53 +161,63 @@ export function createRunners({ onChange }) {
 		})
 	}
 
+	/** An outdated connection with nothing open is told to update; one that updates itself takes no more calls first */
+	function update(connection) {
+		if (!connection.outdated || connection.phase !== 'online' || connection.calls.size) return
+		connection.outdated = false
+		if (connection.updates) connection.phase = 'updating'
+		connection.send({ op: 'update' })
+	}
+
 	/** `message` can be a function of what the connection holds, made as it is sent */
 	async function call(name, message, { signal = undefined, onMessage = undefined }) {
+		while (!current(name)) await online(name, signal)
 		signal?.throwIfAborted()
-		await online(name, signal)
-		signal?.throwIfAborted()
+		const connection = current(name)
 		const id = ++next
-		if (typeof message === 'function') message = message(current(name).held)
+		if (typeof message === 'function') message = message(connection.held)
 		return new Promise((resolve, reject) => {
 			const done = (fn) => (value) => {
 				calls.delete(id)
+				connection.calls.delete(id)
 				signal?.removeEventListener('abort', cancel)
-				onChange()
+				update(connection)
 				fn(value)
 			}
 			const cancel = () => {
 				// The runner is told to stop, but local cancellation never waits for its reply.
 				done(reject)(signal.reason ?? new Error('aborted'))
-				current(name)?.send({ id, op: 'cancel' })
+				if (connection.phase !== 'closed') connection.send({ id, op: 'cancel' })
 			}
 			calls.set(id, {
-				runner: name,
+				connection,
 				op: message.op,
 				what: message.model ?? message.method,
 				onMessage,
 				resolve: done(resolve),
 				reject: done(reject),
 			})
+			connection.calls.add(id)
 			signal?.addEventListener('abort', cancel, { once: true })
-			current(name).send({ id, ...message })
-			onChange()
+			connection.send({ id, ...message })
 		})
 	}
 
-	/** Closes a connection; only the name's current one takes its calls down with it. True when it was current. */
+	/** Closes a connection, taking its calls down with it. True when it was the name's current one. */
 	function disconnect(connection) {
 		const was = connection.phase
 		connection.phase = 'closed'
+		for (const id of connection.calls)
+			calls
+				.get(id)
+				?.reject(
+					new Error(
+						`runner ${connection.name}: connection lost; the command may have run, partly or fully: check its effects before retrying`,
+					),
+				)
 		if (connections.get(connection.name) !== connection) return false
 		connections.delete(connection.name)
-		if (was === 'online')
-			for (const pending of calls.values())
-				if (pending.runner === connection.name)
-					pending.reject(
-						new Error(
-							`runner ${connection.name}: connection lost; the command may have partially run, check its effects before retrying`,
-						),
-					)
+		if (was === 'updating') updated.add(connection.name)
 		return true
 	}
 
@@ -215,24 +228,43 @@ export function createRunners({ onChange }) {
 		tell: (name, message) => current(name)?.send(message),
 		working: (name) =>
 			[...calls.values()]
-				.filter((call) => call.runner === name)
+				.filter((call) => call.connection.name === name)
 				.map(({ op, what }) => ({ op, what })),
-		/** A connection that has yet to show its key; `end` closes its socket, with a code or at once */
-		connection: (name, end) => ({
+		/** Told to update, and gone or going to do it */
+		updating: (name) => updated.has(name) || connections.get(name)?.phase === 'updating',
+		/**
+		 * A connection that has yet to show its key; `end` closes its socket, with a code or at once. `instance` is the
+		 * runner process's own, and `updates` that it can update itself.
+		 */
+		connection: (name, end, { instance = '', updates = false } = {}) => ({
 			name,
+			instance,
+			updates,
 			phase: 'authenticating',
 			end,
+			calls: new Set(),
 		}),
-		/** Its key held: it takes the name, and the name's older connection ends */
+		/**
+		 * Its key held: it takes the name, replacing its own process's older connection or one going to update. While
+		 * another process holds the name it's refused with 4009, which the runner doesn't retry.
+		 */
 		register(connection) {
 			if (connection.phase !== 'authenticating') return false
 			const old = connections.get(connection.name)
-			if (old) {
+			if (
+				old &&
+				(old.phase === 'updating' || (old.instance && old.instance === connection.instance))
+			) {
 				disconnect(old)
 				old.end()
+			} else if (old) {
+				connection.phase = 'closed'
+				connection.end(4009, `${connection.name} is already online`)
+				return false
 			}
 			connection.phase = 'registering'
 			connections.set(connection.name, connection)
+			updated.delete(connection.name)
 			return true
 		},
 		/** Registered and still current: it takes calls from now on */
@@ -244,6 +276,11 @@ export function createRunners({ onChange }) {
 			for (const resolve of waiting.get(connection.name) ?? []) resolve()
 			waiting.delete(connection.name)
 			return true
+		},
+		/** It runs another version than the server's: it's told to update once nothing it's doing would be cut off */
+		outdated(connection) {
+			connection.outdated = true
+			update(connection)
 		},
 		disconnect,
 		/** Cuts off the name's connection at once, whatever its phase, so it never comes online */

@@ -923,8 +923,9 @@ function printed(
 
 // ── State, Pi harness and snapshots ───────────────────────────────────────
 
-/** A runner's calls show in no list; one ending may let an outdated runner update */
-const runners = createRunners({ onChange: () => nudge() })
+const runners = createRunners()
+/** How often the house pings each runner; one that misses a ping is offline, so silence ends within two of these */
+const RUNNER_PING = 15_000
 /** What each running `$ cmd` has printed so far */
 const shells = new Map()
 const bundle = await runnerBundle(import.meta.dirname)
@@ -4217,7 +4218,7 @@ async function runnerList() {
 			busy: new Set(here.filter((job) => job.status === 'working').map((job) => job.thread)).size,
 			outdated: Boolean(runner.version) && runner.version !== bundle.version,
 			/** Told to update, and gone to do it */
-			updating: updating.has(name) && !runners.isOnline(name),
+			updating: runners.updating(name),
 		}
 	})
 }
@@ -4238,21 +4239,6 @@ feed.define('runners', {
 		return false
 	},
 })
-
-/** A launched runner whose version differs is asked to update once per connection, when it has no calls open, so nothing it's doing is cut off */
-const outdated = new Set()
-/** The names of runners told to update, until they connect again */
-const updating = new Set()
-function nudge() {
-	for (const connection of outdated) {
-		if (connection.phase !== 'online') outdated.delete(connection)
-		else if (!runners.working(connection.name).length) {
-			outdated.delete(connection)
-			updating.add(connection.name)
-			runners.tell(connection.name, { op: 'update' })
-		}
-	}
-}
 
 /** Which threads a commit change touches: `true` for all, a list of thread ids, or `false` */
 const threadMatch = (change) => {
@@ -4396,7 +4382,6 @@ harness.observeCommits({
 		}
 		feed.onCommit(publication)
 		movedFamilies = null
-		nudge()
 		for (const threadId of ended)
 			busy(threadId)
 				.then(async (working) => {
@@ -4781,10 +4766,26 @@ async function upgrade(req, raw, head, serve = false) {
 	/** A runner's connection: once closed, by its socket or by a newer one for its name, it stops wherever it is */
 	const connection =
 		name &&
-		runners.connection(name, (code, reason) =>
-			code ? socket.close(code, reason) : socket.terminate(),
+		runners.connection(
+			name,
+			(code, reason) => (code ? socket.close(code, reason) : socket.terminate()),
+			{
+				instance: url.searchParams.get('instance') ?? '',
+				updates: url.searchParams.has('updates'),
+			},
 		)
+	/** A runner that stops answering pings, asleep or cut off without a close, is gone: its calls end as may-have-run */
+	let answered = true
+	const pinging =
+		name &&
+		setInterval(() => {
+			if (!answered) return socket.terminate()
+			answered = false
+			socket.ping()
+		}, RUNNER_PING)
+	if (name) socket.on('pong', () => (answered = true))
 	const close = () => {
+		clearInterval(pinging)
 		feed.disconnect(socket)
 		if (connection && runners.disconnect(connection)) {
 			console.log(`runner ${name} offline`)
@@ -4828,8 +4829,7 @@ async function upgrade(req, raw, head, serve = false) {
 				: `${name} needs a key. On the server's machine run\n  ade key ${name}\nthen run the line it prints here.`,
 		)
 	}
-	runners.register(connection)
-	updating.delete(name)
+	if (!runners.register(connection)) return
 	const query = (param) => url.searchParams.get(param) || ''
 	const resolved = (await known())[name]?.models ?? {}
 	if (connection.phase === 'closed') return
@@ -4874,8 +4874,7 @@ async function upgrade(req, raw, head, serve = false) {
 	for (const hook of runnerHooks) hook(name, true)
 	socket.send(JSON.stringify({ op: 'ready' }))
 	if (runner.version && runner.version !== bundle.version) {
-		outdated.add(connection)
-		nudge()
+		runners.outdated(connection)
 		feed.touch('runners')
 	}
 	console.log(

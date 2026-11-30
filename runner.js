@@ -8,6 +8,7 @@ import {
 	statSync,
 	writeFileSync,
 } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -368,6 +369,8 @@ async function connect() {
 		thinkingLevel: thinkingLevel ?? '',
 		modelError: error ?? '',
 		version,
+		instance,
+		...(process.env.ADE_LAUNCHER === '1' ? { updates: '1' } : {}),
 		...(args['read-only'] ? { readOnly: '1' } : {}),
 	})
 	if (error) {
@@ -384,6 +387,7 @@ async function connect() {
 	for (const folder of folders()) query.append('folder', folder)
 	const socket = new WebSocket(`${server.replace(/^http/, 'ws')}/ws?${query}`, {
 		headers: { authorization: `Bearer ${args.key}` },
+		handshakeTimeout: 10_000,
 	})
 	const runner = serveRunner({
 		name,
@@ -441,9 +445,18 @@ async function connect() {
 			].join('\n'),
 		)
 	}
+	/** The house pings every 15 seconds; silence for longer than two means the connection died, as after sleep */
+	let silence
+	const heard = () => {
+		clearTimeout(silence)
+		silence = setTimeout(() => socket.terminate(), 40_000)
+	}
+	socket.on('open', heard)
+	socket.on('ping', heard)
 	socket.onmessage = ({ data }) =>
 		JSON.parse(String(data)).op === 'ready' ? online() : runner.receive(data)
 	socket.onclose = ({ code, reason }) => {
+		clearTimeout(silence)
 		runner.stopAll()
 		for (const module of modules) module.disconnected?.()
 		if (code === 4001) {
@@ -458,12 +471,19 @@ async function connect() {
 			}
 			stop(String(reason))
 		}
+		// Another process holds the name
+		if (code === 4009)
+			stop(
+				`A runner named ${name} is already online. Give this one its own name:\n  ${again('--name', `${name}-2`)}`,
+			)
 		console.log(`disconnected from ${server}; retrying…`)
 		setTimeout(connect, 2000)
 	}
 	socket.onerror = () => {}
 }
 
+/** This process: its reconnects replace its own connection, never another runner's by the same name */
+const instance = randomUUID()
 let warned = false
 let remade = false
 function update() {
