@@ -2,6 +2,8 @@
 
 ## 0.1.11
 
+- Opens on a calm Starting ade page instead of a browser error, saying what it's waiting for (WSL, the server, your threads), and goes in once your threads have drawn. A warm start goes straight in.
+- The starting page and Can't reach ade look like ade, in the theme you picked.
 - When ade won't start, the window scrolls, and what its log says sits in a small box of its own instead of pushing the page out of sight.
 
 ## 0.1.10
