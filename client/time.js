@@ -71,13 +71,13 @@ export const breakOf = (before, time) =>
 				? 'hour'
 				: undefined
 
-/** A row's time, shown under it while the pointer is on it; the full date and time on its own hover */
+/** A row's time, shown under it while the pointer is on it; the full date and time on its own hover, then `note` */
 export const Stamp = (props) => html`
 	<${Show} when=${() => props.time !== undefined}>
 		<time
 			class="stamp"
 			datetime=${() => new Date(props.time).toISOString()}
-			title=${() => new Date(props.time).toLocaleString()}
+			title=${() => [new Date(props.time).toLocaleString(), props.note].filter(Boolean).join(' · ')}
 			>${() => ago(props.time, minute())}</time
 		>
 	<//>

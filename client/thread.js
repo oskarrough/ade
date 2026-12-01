@@ -1065,9 +1065,9 @@ function Message(props) {
 					</div>
 				<//>
 			<//>
-			<${Show} when=${() => row().picked}>
+			<${Show} when=${() => row().picked && !row().pickedNobody}>
 				<div class="links" title="The director chose whom this asks">
-					${() => (row().pickedNobody ? 'director picked nobody: ' : 'director picked ')}
+					${() => (data().to?.length ? 'director picked ' : 'director picked nobody: ')}
 					<${For} each=${() => data().to ?? []}
 						>${(name) => html`<span style=${() => colorOf(name)}>${() => authorLabel(name)}</span>: `}<//
 					>${() => row().picked}
@@ -1094,7 +1094,10 @@ function Message(props) {
 				</button>
 			<//>
 			<div class="foot">
-				<${Stamp} time=${() => props.time} />
+				<${Stamp}
+					time=${() => props.time}
+					note=${() => (row().pickedNobody ? `Director picked nobody: ${row().picked}` : undefined)}
+				/>
 				<${Show} when=${() => !props.entry.sending && !props.waiting}>
 					<button
 						class="ghost small fork"
