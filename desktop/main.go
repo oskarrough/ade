@@ -35,6 +35,13 @@ import (
 //go:embed preload.js
 var preload string
 
+// updateIcon is the update window's icon, small: the window inlines it in a
+// page that WebView2 refuses past about 1.5 MB, and the full 1.2 MB icon.png
+// left it black on Windows.
+//
+//go:embed update-icon.png
+var updateIcon []byte
+
 var (
 	win     *mygo.Window
 	origin  string // the arbe server, as scheme://host:port
@@ -658,7 +665,7 @@ func main() {
 	mygo.SetFrontend(files)
 	// Its own check, through GitHub's API, an hour after the last: it offers
 	// again a version you put off. watchUpdates opens it as soon as one is out.
-	mygo.Use(updater.New(updater.Options{Interval: time.Hour}))
+	mygo.Use(updater.New(updater.Options{Interval: time.Hour, Icon: updateIcon}))
 
 	mygo.App.WhenReady(func() {
 		updater.OnChange(func() {

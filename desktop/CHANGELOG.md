@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15
+
+- On Windows, Update opens the update window with the release notes and its buttons, instead of a black window that never installed anything.
+
 ## 0.1.14
 
 - Join a friend's house by pasting the invite link they sent: the window comes in under the name they invited you as. On first launch the app asks whether to start your own house or join one, and Join another house… sits in Cmd-K and Settings → Devices.
