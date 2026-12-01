@@ -39,3 +39,9 @@
 - The client is Solid 2 with no build step. Read `CHEATSHEET.md` and `skills/solid-2.0/SKILL.md` in node_modules/solid-js first, and fix `[CODE]` warnings with `skills/reactivity-diagnostics/SKILL.md`. A row looks its thread up with `threadOf` and never scans `threads`; what every row needs is one memo above the list, and a whole-list scan reads `threadRows()`. In templates wrap live values in `() =>`; a handler passed to a component takes a parameter (`onDone=${(_e) => …}`), since a component calls a zero-argument function on every read of it. `For` hands over the plain item unless `keyed=${false}`. An `innerHTML` element takes nothing live after it in the same template. Module-level effects and owned memos need a root; plain signals don't. Every bare import in the import map is a root dependency.
 - A runner message has no `id` of its own. An example needing two models uses a provider other than `echo`; one with its runner in-process calls the CLI with async `execFile`.
 - Resolve packages with `import.meta.resolve`. Delete comments that restate the code. Lint rejects `\n` in a string literal; use `String.raw`.
+
+## House
+
+- Lens reviews yesterday's roughest thread at 9; Dawn briefs at 8.
+- Astra keeps the feature map, in thread 145064, and gets a post each time a change lands.
+- Sharing a house means sharing its runners. Roles are a convenience, not a security line.
