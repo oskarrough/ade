@@ -14,6 +14,7 @@ import { aboutModule } from './markdown.js'
 import { Icon } from './icons.js'
 import { VersionRows, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
+import { joinHouse } from './desktop.js'
 
 let openPage
 /** Opens Settings on What changed, from Jump */
@@ -220,15 +221,22 @@ export function Settings() {
 		{
 			id: 'devices',
 			label: 'Devices',
-			owner: true,
-			find: () => [
-				{
-					id: 'devices',
-					label: 'Your other devices',
-					text: 'device link phone laptop key',
-				},
-			],
-			page: () => html`<${Devices} />`,
+			// In arbe desktop anyone may join another house from here; only the owner has a device link
+			owner: !joinHouse,
+			find: () =>
+				[
+					owns() && {
+						id: 'devices',
+						label: 'Your other devices',
+						text: 'device link phone laptop key',
+					},
+					joinHouse && {
+						id: 'join',
+						label: 'Join another house',
+						text: 'invite link switch server friend desktop',
+					},
+				].filter(Boolean),
+			page: () => html`<${Devices} owns=${owns} />`,
 		},
 		{
 			id: 'bots',

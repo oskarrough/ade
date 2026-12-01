@@ -3911,9 +3911,9 @@ const routes = /** @type {[string, Function][]} */ ([
 			return saved
 		},
 		/** The owner's key as a link, to bring another device in while invites are on */
-		'POST /api/link': (req) => {
+		'POST /api/link': async (req) => {
 			ownerOnly(req, 'Only the owner has the owner link')
-			return { link: `${origin(req)}/#key=${ownerKey}` }
+			return { link: `${(await reachableAt(req)) ?? origin(req)}/#key=${ownerKey}` }
 		},
 		'POST /api/restart': (req) => {
 			ownerOnly(req, 'Only the owner restarts the server')
@@ -3945,12 +3945,21 @@ const routes = /** @type {[string, Function][]} */ ([
 		'GET /api/invites': async (req) => {
 			ownerOnly(req, 'Only the owner sees invites')
 			const all = (await harness.snapshot(Invites, context)) ?? {}
-			return { on: invitesOn, invites: Object.entries(all).map(([name, { at }]) => ({ name, at })) }
+			return {
+				on: invitesOn,
+				address: await reachableAt(req),
+				servePort,
+				invites: Object.entries(all).map(([name, { at }]) => ({ name, at })),
+			}
 		},
 		'POST /api/invites': async (req) => {
 			ownerOnly(req, 'Only the owner invites')
 			const body = await input(req)
-			return invite(String(body.name ?? '').trim(), origin(req), body.key)
+			return invite(
+				String(body.name ?? '').trim(),
+				(await reachableAt(req)) ?? origin(req),
+				body.key,
+			)
 		},
 		'DELETE /api/invites/:name': (req, name, url) => {
 			ownerOnly(req, 'Only the owner takes an invite back')
@@ -4769,6 +4778,45 @@ const newKey = (prefix, requestKey, ...about) =>
 				.digest()
 				.subarray(0, 24)
 	).toString('base64url')}`
+/** A localhost address as another machine dials it while HOST=0.0.0.0 opens the server to the network: this machine's
+ * tailnet IP, or its first other one; null when it isn't one or there's none */
+function onNetwork(server) {
+	if (process.env.HOST !== '0.0.0.0' || !loopback(new URL(server).hostname)) return null
+	const interfaces = os.networkInterfaces()
+	const address = [...(interfaces.tailscale0 ?? []), ...Object.values(interfaces).flat()].find(
+		(net) => net.family === 'IPv4' && !net.internal,
+	)?.address
+	return address ? server.replace(new URL(server).hostname, address) : null
+}
+/** The address `tailscale serve` gives the Serve port, like `https://box.tailnet.ts.net`, asked each time since Serve
+ * changes without us; null without Tailscale or a Serve pointing here */
+const servedAt = () =>
+	new Promise((resolve) => {
+		if (!servePort) return resolve(null)
+		execFile('tailscale', ['serve', 'status', '--json'], { timeout: 3000 }, (error, out) => {
+			if (error) return resolve(null)
+			try {
+				const { TCP = {}, Web = {} } = JSON.parse(out)
+				const here = new RegExp(
+					String.raw`^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])?:?${servePort}/?$`,
+				)
+				const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
+					Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
+				)?.[0]
+				if (!found) return resolve(null)
+				const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
+				const secure = TCP[at]?.HTTPS
+				const plain = (secure && at === '443') || (!secure && at === '80')
+				resolve(`${secure ? 'https' : 'http'}://${host}${plain ? '' : `:${at}`}`)
+			} catch {
+				resolve(null)
+			}
+		})
+	})
+/** The address someone on another machine opens this house at, for the links that bring them in: Serve's, else the one
+ * this request came by unless only this machine reaches it; null when nobody else can */
+const reachableAt = async (req) =>
+	(await servedAt()) ?? (loopbackHost(req) ? onNetwork(origin(req)) : origin(req))
 /**
  * A new key for a runner, replacing its old one, whose runner is cut off. A name is its maker's for good, revoked or
  * not: only they get it a key. A name the owner's runners had before makers were kept, the server's own among them, is
@@ -4777,13 +4825,7 @@ const newKey = (prefix, requestKey, ...about) =>
 async function mintKey(name, server, requestKey, by = owner) {
 	if (!/^[\w.-]+$/.test(name))
 		throw new Error('name the runner: letters, digits, dot, dash or underscore')
-	if (process.env.HOST === '0.0.0.0' && loopback(new URL(server).hostname)) {
-		const interfaces = os.networkInterfaces()
-		const address = [...(interfaces.tailscale0 ?? []), ...Object.values(interfaces).flat()].find(
-			(net) => net.family === 'IPv4' && !net.internal,
-		)?.address
-		if (address) server = server.replace(new URL(server).hostname, address)
-	}
+	server = onNetwork(server) ?? server
 	const key = newKey('air_', requestKey, name, by)
 	const replaced = await commit(async (tx) => {
 		const [all, makers, seen, own] = [

@@ -49,7 +49,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in arbe.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in arbe.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites `address`, null when nobody else can reach the house); keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
@@ -183,7 +183,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
   settings.js            Settings: People, Devices, Bots, Memory, Director, Modules, About arbe and Send feedback as Sections; the unsaved bar
-  people.js              Settings' People and Devices, the owner's: whether only invited people get in, invite links, who's in; the owner link
+  people.js              Settings' People and Devices, the owner's: whether only invited people get in, invite links, who's in; the owner link; Unreachable when no address but localhost; in arbe desktop, Join another house (desktop.js joinHouse) for anyone
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
   system.js, wires.js    the live system diagram and its wires
@@ -241,7 +241,7 @@ Where a feature lives:
 - A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.
 - Releases: scripts/release.sh (`pnpm release`) tags main `v*` with the subjects since the last, signed with the desktop update key (house.sh digest); server.js readRelease/stageNewest/takeStaged (`.release`, `<folder>.next` swapped in on restart); desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.
 - The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted for its error page; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Switch server…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without arbe installed, its own arbe and Node, the newest release, fetched on first start, and newer ones staged hourly in arbe.next by updateHouse, only when signed (verify) and new enough for this app (too_old; house.go tooOld says so); a release that doesn't come up goes back to arbe.old (run), and the store it converted goes back too (server.js unconverted); login, pi in a terminal for Desktop.Login, which the model picker's LogIn in client/runner.js calls; key, the owner key ownerKey puts in the window's cookie).
-- The desktop window: desktop main.go (`Desktop.Menu`, `Desktop.SendFeedback`, `Desktop.CancelSwitch`, `openSwitchServer`), preload.js; releases: release.sh tags, .github/workflows/desktop-release.yml builds and publishes.
+- The desktop window: desktop main.go (`Desktop.Menu`, `Desktop.SendFeedback`, `Desktop.CancelSwitch`, `openSwitchServer`; `Desktop.SetServer` takes an invite link, inviteKey/keyFlag carry its key across the relaunch; `Desktop.JoinHouse` for Cmd-K and Settings; firstLaunch and `Desktop.StartOwn`, the starting page's Start my own or Join a friend's), preload.js; releases: release.sh tags, .github/workflows/desktop-release.yml builds and publishes.
 
 ## UI parts
 

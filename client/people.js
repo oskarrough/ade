@@ -8,13 +8,26 @@ import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
 import { report } from './notice.js'
 import { tidyName } from './runner.js'
+import { joinHouse } from './desktop.js'
 
 export const [invited, setInvited] = createSignal(/** @type {{name: string, at: string}[]} */ ([]))
-/** Who holds an invite, asked again each time Settings opens */
+/** Where someone on another machine reaches the house, null when nobody can, and the port Serve should point at */
+const [reach, setReach] = createSignal({ address: '', servePort: 0 })
+/** Who holds an invite and where the house is reached, asked again each time Settings opens */
 export const loadInvites = () =>
 	api('/api/invites')
-		.then(({ invites }) => setInvited(invites))
+		.then(({ invites, address, servePort }) => {
+			setInvited(invites)
+			setReach({ address, servePort })
+		})
 		.catch(report)
+/** Said instead of a link only this machine opens */
+function Unreachable() {
+	return html`<p class="mute">
+		Nobody else can reach this house: it’s open only on this machine. Run
+		<code>tailscale serve --bg ${() => reach().servePort}</code> here, then come back for the link.
+	</p>`
+}
 /** The last invite made here, {name, link}: an invite's key is shown once, so it's gone when Settings closes */
 const [shown, setShown] = createSignal(null)
 /** The owner's own link, also gone when Settings closes */
@@ -86,7 +99,10 @@ export function People(props) {
 				<li class="wide connect-runner" data-find="invite">
 					<div>
 						<span>Invite someone</span>
-						<small>A link that brings their browser in under the name you give.</small>
+						<small
+							>An invite link brings them in under the name you give. They paste it into arbe
+							desktop’s Join a friend’s, or open it in a browser.</small
+						>
 					</div>
 					<form
 						onSubmit=${(event) => {
@@ -105,19 +121,20 @@ export function People(props) {
 						/>
 						<button
 							type="submit"
-							disabled=${() => add.state() === 'busy'}
+							disabled=${() => add.state() === 'busy' || reach().address === null}
 							aria-busy=${() => add.state() === 'busy'}
 						>
-							<${Busy} state=${add.state}>Copy link<//>
+							<${Busy} state=${add.state}>Copy invite link<//>
 						</button>
 					</form>
+					<${Show} when=${() => reach().address === null}><${Unreachable} /><//>
 					<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
 					<${Show} when=${shown}>
 						<p class="mute">
 							${() =>
 								shown().copied
-									? `Copied ${shown().name}’s link; it brings their browser in as ${shown().name}. It’s shown once.`
-									: `Send ${shown().name} this link; it brings their browser in as ${shown().name}. It’s shown once.`}
+									? `Copied ${shown().name}’s invite link; it brings them in as ${shown().name}. It’s shown once.`
+									: `Send ${shown().name} this invite link; it brings them in as ${shown().name}. It’s shown once.`}
 						</p>
 						<${Show} when=${() => !shown().copied}><${Link} link=${() => shown().link} /><//>
 					<//>
@@ -137,34 +154,47 @@ export function People(props) {
 	`
 }
 
-/** Devices: the owner's own link, which signs a device in as them; nothing like an invite */
-export function Devices() {
+/** Devices: the owner's own link, which signs a device in as them, nothing like an invite; and in arbe desktop, joining
+ * another house with an invite link */
+export function Devices(props) {
 	const ownerLink = busy(async () => setDeviceLink((await api('/api/link', {})).link))
 	return html`
 		<ul class="rows">
-			<li class="wide connect-runner" data-find="devices">
-				<div>
-					<span>Your other devices</span>
-					<small
-						>Through Tailscale they read as you. To write, or while invites are required, a device
-						needs your key: this link brings it in as you.</small
+			<${Show} when=${() => joinHouse}>
+				<li data-find="join">
+					<div>
+						<span>Join another house</span>
+						<small>Paste the invite link a friend sent you, or a house’s address.</small>
+					</div>
+					<button type="button" class="small" onClick=${(_event) => joinHouse()}>Join…</button>
+				</li>
+			<//>
+			<${Show} when=${() => props.owns()}>
+				<li class="wide connect-runner" data-find="devices">
+					<div>
+						<span>Your other devices</span>
+						<small
+							>Through Tailscale they read as you. To write, or while invites are required, a device
+							needs your key: this link brings it in as you.</small
+						>
+					</div>
+					<button
+						type="button"
+						class="small"
+						disabled=${() => ownerLink.state() === 'busy' || reach().address === null}
+						onClick=${(_event) => ownerLink()}
 					>
-				</div>
-				<button
-					type="button"
-					class="small"
-					disabled=${() => ownerLink.state() === 'busy'}
-					onClick=${(_event) => ownerLink()}
-				>
-					<${Busy} state=${ownerLink.state}>Get my device link<//>
-				</button>
-				<${Show} when=${deviceLink}>
-					<p class="mute">
-						Open this on your own phone or laptop. It signs in as you, so never send it to anyone.
-					</p>
-					<${Link} link=${deviceLink} />
-				<//>
-			</li>
+						<${Busy} state=${ownerLink.state}>Get my device link<//>
+					</button>
+					<${Show} when=${() => reach().address === null}><${Unreachable} /><//>
+					<${Show} when=${deviceLink}>
+						<p class="mute">
+							Open this on your own phone or laptop. It signs in as you, so never send it to anyone.
+						</p>
+						<${Link} link=${deviceLink} />
+					<//>
+				</li>
+			<//>
 		</ul>
 	`
 }
