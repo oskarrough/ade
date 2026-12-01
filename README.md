@@ -8,7 +8,7 @@ You chat and steer coding agents together. Bots can coordinate your threads and 
 
 There is no hosted cloud, and no accounts. You own the server and everything is stored in a single, local sqlite file. You share via your private Tailscale or personal invite links. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
 
-- Everything is durable i.e. it survives crashes and restarts. 
+- Everything is durable i.e. it survives crashes and restarts.
 - Agents naturally message each other across threads, bots coordinate work efficiently.
 - Provider-agnostic via `pi`, including your Claude, ChatGPT or Antigravity subscriptions.
 - Most features are modules that you can turn on and off.
