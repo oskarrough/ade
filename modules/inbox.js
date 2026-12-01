@@ -23,7 +23,7 @@ export function server(core) {
 	const askPerson = defineTool({
 		name: 'ask_person',
 		description:
-			'Leave the person a decision only they can make. Returns at once; their reply arrives later as a message.',
+			"Leave the person a decision only they can make. Returns at once; their reply arrives later as a message. The question waits in their inbox and in this thread until someone else next writes here; if it's still undecided after that, call ask_person again instead of saying it's in their inbox.",
 		parameters: obj({
 			body: str({
 				description:
@@ -46,7 +46,7 @@ export function server(core) {
 					output: [
 						{
 							type: 'text',
-							text: 'Asked. Go on with whatever does not depend on the answer, or end your turn; their reply arrives as a message.',
+							text: 'Asked. It waits in their inbox and in this thread until someone else next writes here; if still undecided after that, ask again. Go on with whatever does not depend on the answer, or end your turn; their reply arrives as a message.',
 						},
 					],
 				}
