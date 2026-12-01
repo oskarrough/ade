@@ -44,18 +44,17 @@ if (dropped.size)
 	console.log(
 		`Everyone in the house uses every runner now; drop ${[...dropped].map((flag) => `--${flag}`).join(' and ')}.`,
 	)
+// --server, --dir and --docker have no defaults here: what's left out comes from the key saved for its name, below
 const { values: args } = parseArgs({
 	args: argv,
+	allowNegative: true,
 	options: {
-		server: {
-			type: 'string',
-			default: process.env.ARBE_SERVER || 'http://localhost:3000',
-		},
+		server: { type: 'string' },
 		name: { type: 'string' },
-		dir: { type: 'string', multiple: true, default: [process.cwd()] },
+		dir: { type: 'string', multiple: true },
 		'discover-dirs': { type: 'boolean', default: false },
 		'read-only': { type: 'boolean', default: false },
-		docker: { type: 'boolean', default: false },
+		docker: { type: 'boolean' },
 		login: { type: 'boolean', default: false },
 		key: { type: 'string' },
 		'key-file': { type: 'string' },
@@ -67,13 +66,16 @@ if (args.help) {
 
   On the server's machine, \`arbe runner\` alone connects this folder, named after it.
   Elsewhere, \`arbe key <name>\` on the server's machine prints the line to run here.
+  Once it connects, \`arbe runner --name <name>\` alone starts it again with the same
+  --server, --dir and --docker; a flag you give replaces the one it remembers.
 
   --server url      server to dial (ARBE_SERVER or http://localhost:3000)
   --name name       runner's name, how threads address it (this folder's name)
   --dir folder      folder threads start in (current folder); repeat to suggest more
   --discover-dirs   offer git and jj checkouts beneath the folders
   --read-only       refuse writes and commands
-  --docker          run in a Docker box that sees only these folders, with its own logins
+  --docker          run in a Docker box that sees only these folders, with its own logins;
+                    --no-docker runs it here again
   --login           with --docker, open a shell in the box to sign in to its models
   --key key         runner key (else the one saved for its name, then ARBE_KEY)
   --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
@@ -82,17 +84,10 @@ if (args.help) {
   arbe runner rename <old> <new> calls a runner something else; a connected one keeps working.`)
 	process.exit(0)
 }
-const roots = [...new Set(args.dir.map((dir) => path.resolve(dir)))]
-const dir = roots[0]
-const server = new URL(args.server).origin
-/** The house is on this machine, dialled by its localhost name */
-const local = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(server)
-// What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine
-process.env.ARBE_AGENT_OF = server
 /** Named after its folder, as a runner's name is a word: anything else becomes a dash; a rename in the house wins (below) */
 let name =
 	args.name ||
-	path.basename(dir).replace(/[^\w.-]+/g, '-') ||
+	path.basename(path.resolve(args.dir?.[0] ?? process.cwd())).replace(/[^\w.-]+/g, '-') ||
 	os.hostname().replace(/[^\w.-]+/g, '-')
 /** A word as a shell reads it back: quoted when it holds anything but plain characters */
 const quoted = (word) =>
@@ -133,6 +128,25 @@ const saved = (() => {
 		return undefined
 	}
 })()
+// It starts as it last connected, when named, or in the folder its key was saved in; flags given replace what's kept
+const remembered =
+	!lent &&
+	!args['key-file'] &&
+	(args.name || saved?.dir === path.resolve(args.dir?.[0] ?? process.cwd()))
+		? saved
+		: undefined
+args.docker ??= remembered?.docker ?? false
+const roots = [
+	...new Set((args.dir ?? remembered?.dirs ?? [process.cwd()]).map((dir) => path.resolve(dir))),
+]
+const dir = roots[0]
+const server = new URL(
+	args.server ?? remembered?.server ?? (process.env.ARBE_SERVER || 'http://localhost:3000'),
+).origin
+/** The house is on this machine, dialled by its localhost name */
+const local = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(server)
+// What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine
+process.env.ARBE_AGENT_OF = server
 /**
  * The keys to try, in turn: one given by flag or file alone; else the one saved for this name on this server, then
  * ARBE_KEY. A key saved for another server is never tried, and one saved before keys named their server comes after
@@ -219,11 +233,13 @@ async function mint() {
 	args.key = (await res.json()).key
 	save()
 }
-/** The key that got in, kept for its name and folder, so next time `arbe runner` alone does */
+/** The key that got in, kept with how it started, so next time `arbe runner` alone, or with its name, does the same */
+const kept = () =>
+	JSON.stringify({ key: args.key, server, dir, dirs: roots, docker: args.docker, name })
 const save = () => {
 	if (lent || args['key-file']) return
 	mkdirSync(config, { recursive: true })
-	writeFileSync(keyFile, JSON.stringify({ key: args.key, server, dir, name }), { mode: 0o600 })
+	writeFileSync(keyFile, kept(), { mode: 0o600 })
 }
 // In a box, the runner inside dials the house itself; this one only builds and starts it
 if (args.login && !args.docker)
@@ -274,9 +290,8 @@ function renamed(to) {
 	name = to
 	console.log(`${name} is this runner's name now`)
 	if (lent) return
-	const kept = JSON.stringify({ key: args.key, server, dir, name })
-	writeFileSync(keyFile, kept, { mode: 0o600 })
-	if (!args['key-file']) writeFileSync(path.join(config, `key.${name}`), kept, { mode: 0o600 })
+	writeFileSync(keyFile, kept(), { mode: 0o600 })
+	if (!args['key-file']) writeFileSync(path.join(config, `key.${name}`), kept(), { mode: 0o600 })
 }
 
 /** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */

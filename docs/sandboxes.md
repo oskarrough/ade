@@ -6,7 +6,7 @@ An agent on a runner can do anything that runner's OS user can, and everyone in 
 curl -fsSL https://<machine>.ts.net/connect-runner | ARBE_KEY=air_… sh -s -- --name box --dir ~/code/project --docker
 ```
 
-or, with arbe installed, `arbe runner --docker --server https://<machine>.ts.net --name box --dir ~/code/project`.
+or, with arbe installed, `arbe runner --docker --server https://<machine>.ts.net --name box --dir ~/code/project`. After it first connects, `arbe runner --name box` is enough.
 
 The box sees only the folders you name, at the same paths, and has a home of its own. Agents in it find no `~/.ssh`, no other projects and no Windows drives. It has git, gh, node, pi, Claude Code, Codex and agy. Your pi extensions come along; your logins don't.
 
