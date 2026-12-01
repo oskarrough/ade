@@ -168,7 +168,7 @@ export function Runners(props) {
 					>${(runner) => html`<${RunnerItem} runner=${() => runner} active=${() => active()} />`}<//
 				>
 			</ul>
-			<div data-find="add-runner"><${ConnectRunner} /></div>
+			<div data-find="add-runner"><${ConnectRunner} inRows /></div>
 		</div>
 	`
 }
@@ -226,6 +226,7 @@ function RunnerItem(props) {
 						>${() => (props.runner.updating ? 'Updating' : 'Outdated')}</small
 					>
 				<//>
+				<${Show} when=${() => minted()?.name === props.runner.name}><${Commands} /><//>
 			</div>
 			<${Show} when=${() => me() === server().settings.owner || props.runner.by === me()}>
 				<${Sure}
@@ -289,13 +290,59 @@ export function tidyName(input) {
 	return input.value
 }
 
+/** Whether the next runner's commands put it in a Docker box */
+const [boxed, setBoxed] = createSignal(false)
+
+/** The commands that connect the runner just added, as shown and copied: in a Docker box, they say so */
+function Commands() {
+	const [copied, setCopied] = createSignal('')
+	const line = (which) => `${minted()[which]}${boxed() ? ' --docker' : ''}`
+	const copy = (which) =>
+		navigator.clipboard
+			.writeText(line(which))
+			.then(() => setCopied(which))
+			.catch(report)
+	const unreachable = () => minted().address === null
+	return html`
+		<div>
+			<${Show} when=${() => boxed() && unreachable()}>
+				<p class="mute">
+					A box reaches this house over the network, and nobody can yet. Run
+					<code>tailscale serve --bg ${() => minted().servePort}</code> here, then get the command
+					again.
+				</p>
+			<//>
+			<${Show} when=${() => !(boxed() && unreachable())}>
+				<p class="mute">Run this in the folder agents should use:</p>
+				<div class="command">
+					<pre>${() => line('arbe')}</pre>
+					<button type="button" class="small" onClick=${(_e) => copy('arbe')}>
+						${() => (copied() === 'arbe' ? 'Copied' : 'Copy')}
+					</button>
+				</div>
+				<p class="mute">Without arbe installed there:</p>
+				<div class="command">
+					<pre>${() => line('connect')}</pre>
+					<button type="button" class="small" onClick=${(_e) => copy('connect')}>
+						${() => (copied() === 'connect' ? 'Copied' : 'Copy')}
+					</button>
+				</div>
+				<${Show} when=${unreachable}>
+					<p class="mute">
+						Nobody else can reach this house: it’s open only on this machine, so these commands work
+						only here. Run <code>tailscale serve --bg ${() => minted().servePort}</code> here, then
+						add the runner again for commands that work from another machine.
+					</p>
+				<//>
+			<//>
+		</div>
+	`
+}
+
+/** A name and Get command; the commands show under it, or, with `inRows`, under the new runner's own row */
 export function ConnectRunner(props) {
 	const [name, setName] = createSignal(props.name ?? '')
 	const [error, setError] = createSignal('')
-	const [copied, setCopied] = createSignal('')
-	const [boxed, setBoxed] = createSignal(false)
-	/** A command as shown and copied: in a Docker box, it says so */
-	const line = (which) => `${minted()[which]}${boxed() ? ' --docker' : ''}`
 	// A new key for a runner that has one replaces it, online or not, so the button asks first, in its own words.
 	const [cutting, setCutting] = createSignal(false)
 	const existing = () => runners.find((runner) => runner.name === name().trim())
@@ -304,7 +351,6 @@ export function ConnectRunner(props) {
 			setError('')
 			setMinted(await write('/api/runners', { name: name().trim() }))
 			setName('')
-			setCopied('')
 		},
 		{ onError: (failure) => setError(failure.message) },
 	)
@@ -314,11 +360,6 @@ export function ConnectRunner(props) {
 		setCutting(false)
 		add()
 	}
-	const copy = (which) =>
-		navigator.clipboard
-			.writeText(line(which))
-			.then(() => setCopied(which))
-			.catch(report)
 	return html`
 		<div class="connect-runner">
 			<form onSubmit=${submit}>
@@ -350,14 +391,11 @@ export function ConnectRunner(props) {
 					>
 				</button>
 			</form>
-			<label class="boxed">
+			<label>
 				<input
 					type="checkbox"
 					checked=${() => boxed()}
-					onChange=${(event) => {
-						setBoxed(event.currentTarget.checked)
-						setCopied('')
-					}}
+					onChange=${(event) => setBoxed(event.currentTarget.checked)}
 				/>
 				<span>In a Docker box, so agents see only its folder</span>
 			</label>
@@ -368,39 +406,7 @@ export function ConnectRunner(props) {
 				</p>
 			<//>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
-			<${Show} when=${() => minted() && boxed() && minted().address === null}>
-				<p class="mute">
-					A box reaches this house over the network, and nobody can yet. Run
-					<code>tailscale serve --bg ${() => minted().servePort}</code> here, then get the command
-					again.
-				</p>
-			<//>
-			<${Show} when=${() => minted() && !(boxed() && minted().address === null)}>
-				<${Show} when=${boxed}>
-					<p class="mute">It needs Docker there, and asks for a model login on its first start.</p>
-				<//>
-				<p class="mute">Run this in the folder agents should use:</p>
-				<div class="command">
-					<pre>${() => line('arbe')}</pre>
-					<button type="button" class="small" onClick=${(_e) => copy('arbe')}>
-						${() => (copied() === 'arbe' ? 'Copied' : 'Copy')}
-					</button>
-				</div>
-				<p class="mute">Without arbe installed there:</p>
-				<div class="command">
-					<pre>${() => line('connect')}</pre>
-					<button type="button" class="small" onClick=${(_e) => copy('connect')}>
-						${() => (copied() === 'connect' ? 'Copied' : 'Copy')}
-					</button>
-				</div>
-				<${Show} when=${() => minted().address === null}>
-					<p class="mute">
-						Nobody else can reach this house: it’s open only on this machine, so these commands work
-						only here. Run <code>tailscale serve --bg ${() => minted().servePort}</code> here, then
-						add the runner again for commands that work from another machine.
-					</p>
-				<//>
-			<//>
+			<${Show} when=${() => minted() && !props.inRows}><${Commands} /><//>
 		</div>
 	`
 }

@@ -197,6 +197,38 @@ h2 {
 	margin: 0 0 var(--space-2);
 }
 
+/* A command to copy: its Copy button in the top corner. */
+.command {
+	position: relative;
+	margin-top: var(--space-2);
+
+	pre {
+		margin: 0;
+		padding-right: calc(2 * var(--space-6));
+	}
+
+	button {
+		position: absolute;
+		top: var(--space-2);
+		right: var(--space-2);
+	}
+}
+
+/* A checkbox and its words, on one small line. */
+label:has(> input[type='checkbox']) {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-small);
+	line-height: var(--text-small-line);
+	user-select: none;
+
+	> input {
+		width: auto;
+		margin: 0;
+	}
+}
+
 pre {
 	font-family: var(--font-mono);
 	background: var(--tint);

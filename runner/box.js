@@ -11,6 +11,7 @@ import { getAgentDir } from '@earendil-works/pi-coding-agent'
 const dockerfile = String.raw`FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables \
  && rm -rf /var/lib/apt/lists/* \
+ && npm i -g --no-audit --no-fund npm@latest \
  && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code \
  && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
 COPY --chmod=755 <<'SH' /usr/local/bin/box
@@ -65,14 +66,19 @@ function missingPackages(name) {
 export async function box({ server, name, key, dirs, flags }) {
 	if (docker(['info'], { stdio: 'ignore' }).status !== 0)
 		return say("Docker isn't running here. Start it, then run this again.")
-	console.log(`building the ${image} image…`)
+	console.log(`Building ${name}'s box (a few minutes the first time)…`)
 	const built = docker(['build', '-q', '-t', image, '-'], { input: dockerfile })
-	if (built.status !== 0) return say(`building ${image} failed:\n${built.stderr}`)
+	if (built.status !== 0) return say(`Building the box failed:\n${built.stderr}`)
 
 	const packages = missingPackages(name)
+	if (packages.length)
+		console.log(
+			`Adding your pi extensions: ${packages.map((source) => source.replace(/^npm:/, '').split('/').at(-1)).join(', ')}`,
+		)
 	for (const source of packages) {
-		console.log(`installing ${source} in ${name}'s box…`)
-		docker([...run(name, image), 'pi', 'install', source], { stdio: 'inherit' })
+		const added = docker([...run(name, image), 'pi', 'install', source])
+		if (added.status !== 0)
+			console.log(`  couldn't add ${source}: ${added.stderr.trim().split('\n').at(-1)}`)
 	}
 
 	const logins = docker([
@@ -83,10 +89,18 @@ export async function box({ server, name, key, dirs, flags }) {
 	])
 	if (logins.status !== 0)
 		return say(
-			`${name}'s box has no model login yet. Log it in once, with /login in pi (or \`claude\` for Claude Code):\n  docker ${run(name, '-it', image, 'pi').join(' ')}\nthen run this again. Whoever uses ${name} spends that login.`,
+			[
+				'',
+				`${name}'s box needs a model login. Run this, type /login, pick one, then quit:`,
+				'',
+				`  docker ${['run', '-it', ...run(name, image, 'pi').slice(1)].join(' ')}`,
+				'',
+				`For Claude Code, put claude in place of pi at the end. Then start ${name} again.`,
+				`Anyone using ${name} spends that login.`,
+			].join('\n'),
 		)
 
-	console.log(`starting ${name} in its box…`)
+	console.log(`Starting ${name} in its box…`)
 	const container = `arbe-runner-${name}`
 	const child = spawn(
 		'docker',
@@ -98,10 +112,14 @@ export async function box({ server, name, key, dirs, flags }) {
 			image,
 			'sh',
 			'-c',
-			'server=$1; shift; curl -fsSL "$server/connect-runner" -o /tmp/connect && exec sh /tmp/connect "$@"',
+			// connect-runner's steps, without its advice for a machine you'd run it on by hand
+			String.raw`set -e; server=$1; name=$2; shift 2
+mkdir -p ~/.config/arbe ~/.local/share/arbe
+(umask 077 && printf %s "$ARBE_KEY" > ~/.config/arbe/key.$name)
+curl -fsSL "$server/runner/updater.js" -o ~/.local/share/arbe/runner-updater.js
+exec node ~/.local/share/arbe/runner-updater.js "$server" --name "$name" --key-file ~/.config/arbe/key.$name "$@"`,
 			'box',
 			server,
-			'--name',
 			name,
 			...dirs.flatMap((dir) => ['--dir', dir]),
 			...flags,

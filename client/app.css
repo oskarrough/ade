@@ -2078,8 +2078,13 @@ svg.ring {
 		font-size: var(--text-small);
 	}
 
-	/* Revoke waits at the row's end, like a thread's archive button. */
+	/* Revoke waits at the row's end, like a thread's archive button. The dot sits on the name's centre. */
 	.rows > li {
+		> .dot {
+			align-self: start;
+			margin-top: calc((var(--control) - var(--dot)) / 2);
+		}
+
 		.revoke {
 			flex: none;
 			visibility: hidden;
@@ -2382,22 +2387,6 @@ connect-runner {
 		}
 	}
 
-	.command {
-		position: relative;
-		margin-top: var(--space-2);
-
-		pre {
-			margin: 0;
-			padding-right: calc(2 * var(--space-6));
-		}
-
-		button {
-			position: absolute;
-			top: var(--space-2);
-			right: var(--space-2);
-		}
-	}
-
 	p {
 		margin: var(--space-2) 0 0;
 	}
@@ -2406,19 +2395,8 @@ connect-runner {
 		color: var(--wait);
 	}
 
-	.boxed {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
+	> label {
 		margin-top: var(--space-2);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
-		user-select: none;
-
-		> input {
-			width: auto;
-			margin: 0;
-		}
 	}
 
 	/* Invite someone's steps: what fixes reaching the house, the share link, the message; a step waits greyed */
@@ -3180,18 +3158,7 @@ body.resizing {
 	}
 
 	.feedback-attach {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: var(--text-small);
-		line-height: var(--text-small-line);
 		color: var(--mute);
-		user-select: none;
-
-		> input {
-			width: auto;
-			margin: 0;
-		}
 	}
 
 	.feedback-actions {
