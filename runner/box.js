@@ -4,11 +4,12 @@ import path from 'node:path'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 /**
- * The box: git, gh, node, pi, Claude Code, Codex and agy, and a firewall in front of Docker Desktop's ways back to this machine's
- * localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
+ * The box: git, gh, node, pi, Claude Code, Codex, agy, agent-browser with a headless Chrome, and portless, and a firewall in
+ * front of Docker Desktop's ways back to this machine's localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
  * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as `node` with every
  * capability dropped, so they can't take the firewall down. npm skips install scripts, so Claude Code's, which puts its
- * native binary in place, runs by hand.
+ * native binary in place, runs by hand. agent-browser's Chrome goes in /opt, outside root's home, where `node` can run it;
+ * it and portless have a layer of their own, after the slow ones, so changing the script below still rebuilds in seconds.
  */
 const dockerfile = String.raw`FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables procps \
@@ -21,6 +22,11 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o 
  && echo "deb [signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
  && apt-get update && apt-get install -y --no-install-recommends gh \
  && rm -rf /var/lib/apt/lists/*
+RUN npm i -g --no-audit --no-fund --cache /tmp/npm agent-browser portless \
+ && HOME=/opt/agent-browser agent-browser install --with-deps \
+ && ln -s /opt/agent-browser/.agent-browser/browsers/chrome-*/chrome /usr/local/bin/chrome \
+ && rm -rf /var/lib/apt/lists/* /tmp/npm
+ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/local/bin/chrome
 COPY --chmod=755 <<'SH' /usr/local/bin/box
 #!/bin/sh
 set -e
