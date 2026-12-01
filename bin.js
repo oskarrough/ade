@@ -18,7 +18,7 @@ ade <command> …       talk to a server: post, threads, read, update and the re
 
 Threads and the log live in $XDG_DATA_HOME/ade (default ~/.local/share/ade).
 Settings and runner keys live in $XDG_CONFIG_HOME/ade (default ~/.config/ade).
-PORT, HOST, DB_PATH and MODULES set the server; the README has the rest.`)
+PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
 	} else if (args[0] === 'runner') {
 		process.argv.splice(2, 1)
 		await import('./runner/runner.js')

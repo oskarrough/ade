@@ -1,6 +1,21 @@
 # Running the server
 
-Runners, who gets in, settings, where things live, and the house as SQL.
+Connecting runners, models, who gets in, settings, where things live, the house as SQL, and known gaps.
+
+## Connect a runner
+
+Ade can let agents work on any device. It works by creating a "runner" on that machine. A runner lends a machine's folders and model logins to your server. To let agents work on your laptop too, open "Runners" and follow the command. You get one private line to run on the laptop.
+
+Every runner shows up in the model picker, so `sonnet:low@laptop` is Sonnet working on the laptop. When the server has a newer runner than one connected, that runner updates itself once it's idle; Runners and `ade runners` show each one's machine and version, and whether it's outdated or updating, so one that never updates stands out. A runner that goes quiet, as when its laptop sleeps, counts as offline within half a minute, and whatever it was running then is marked as may have run, never run again by itself. A second runner can't take a name that's online.
+
+## Claude Code and Antigravity in pi
+
+API keys work out of the box (Anthropic, OpenRouter and so on), and so does a ChatGPT subscription. A Claude subscription and Antigravity each need their extension, the ones below.
+
+```sh
+pi install https://github.com/earendil-works/pi-claude-code
+pi install npm:pi-antigravity
+```
 
 ## Runners
 
@@ -12,7 +27,7 @@ An agent works on its own runner, but can run a command on any runner that accep
 
 Agents start in the folder you run ade from. Add shortcuts with `--dir ~/sites --dir ~/notes`; threads start in the first, and the folder picker suggests them all. A thread can start in any folder on the machine, though: type its path in the picker. Ade has no sandbox: doing one properly is hard, and a half-baked one would only make you feel safe.
 
-To update, stop the server and run the same `npx` line: npx fetches the newest commit when there is one, and runners on other machines follow the server on their own. `pnpm dlx` and `bunx` work just as well, or fork/clone the repo and `npm link` (or `pnpm link`) it to get an `ade` command.
+Since npm 12, npx refuses packages from GitHub without `--allow-git=all`; `pnpx` and `bunx` don't need it. To update, stop the server and run the same `npx` line: npx fetches the newest commit when there is one, and runners on other machines follow the server on their own. `pnpm dlx` and `bunx` work just as well, or fork/clone the repo and `npm link` (or `pnpm link`) it to get an `ade` command.
 
 ## Who gets in
 
@@ -101,3 +116,11 @@ order by answer.id desc;
 ```
 
 `GET /api/read` says whether the tables are current, the commit they're true as of and how many rows each has. `GET /api/read?check` compares them with Pi's records, both as one transaction sees them, off the server's own thread, and answers `{seq, differences}`: each difference `{check, table, id, differs}`, none when they agree. It checks two ways: the tables against ones made afresh, every column of every row (`rebuild`), and their facts and links against Pi's records in SQL that shares nothing with the code that wrote them (`pi`). The same check runs a minute after the server starts and once a day, and writes what it finds to `ade.log`. A bot is its home thread here, its name a label; an agent in a thread goes by its key there, `agent` or a bot's home id. `ade_spend` leaves out what compaction cost, which `usage` counts.
+
+## Updates
+
+npx fetches the newest release each time it starts ade. The desktop app checks every hour and gets a newer one ready beside the running one; Update, in the list's foot, restarts into it. From a terminal, the owner's `ade update` does the same. A house running from a checkout updates from its own files, and `ade update` there only tells you to pull.
+
+## Known gaps
+
+- A scheduled task's check (`check`, on by default) calls `post`, `done` and `keep` through Code Mode's `globals`, which pi-durable marks internal. examples/61 pins them: if a pi-durable upgrade breaks them, `pnpm examples` fails there instead of checks going quiet.
