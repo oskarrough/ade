@@ -5391,11 +5391,10 @@ async function upgrade(req, raw, head, serve = false) {
 	if (connection.phase === 'closed') return
 	if (!given || held !== sha256(given)) {
 		console.log(`runner ${name} turned away: ${given ? 'wrong or revoked key' : 'no key'}`)
+		// A close reason holds 123 bytes at most; the runner adds how to get a key
 		return socket.close(
 			4001,
-			given
-				? `${name}'s key is wrong or was revoked. On the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`
-				: `${name} needs a key. On the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`,
+			given ? `${name}'s key is wrong or was revoked` : `${name} needs a key`,
 		)
 	}
 	if (!runners.register(connection)) return

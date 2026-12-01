@@ -572,7 +572,9 @@ async function connect() {
 				remade = true
 				return mint().then(connect)
 			}
-			stop(String(reason))
+			stop(
+				`${reason}. On the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`,
+			)
 		}
 		// Another process holds the name
 		if (code === 4009)
