@@ -7,6 +7,7 @@
 import html from '@solidjs/html'
 import { createSignal, For, onSettled, Show, untrack } from 'solid-js'
 import { Icon } from './icons.js'
+import { PanelToggle } from './panel-toggle.js'
 import { Sections } from './sections.js'
 import { server, titleOf } from './server.js'
 
@@ -140,14 +141,11 @@ export function SidePages(props) {
 
 /** Opens and shuts the column from one spot: the thread's header while it's shut, the column's own once it's open, which line up at the window's edge */
 export const SideToggle = (props) => html`
-	<button
-		type="button"
-		class="ghost small side-toggle"
-		aria-label=${() => (sideOf(props.id) ? 'Hide the side panel' : 'Show the side panel')}
-		title=${() => (sideOf(props.id) ? 'Hide the side panel' : 'Show the side panel')}
-		aria-pressed=${() => String(Boolean(sideOf(props.id)))}
-		onClick=${(_event) => toggleShown(props.id)}
-	>
-		<${Icon} name=${() => (sideOf(props.id) ? 'panel-open' : 'panel')} />
-	</button>
+	<${PanelToggle}
+		side="right"
+		class="side-toggle"
+		open=${() => Boolean(sideOf(props.id))}
+		label=${() => (sideOf(props.id) ? 'Hide the side panel' : 'Show the side panel')}
+		onToggle=${(_event) => toggleShown(props.id)}
+	/>
 `

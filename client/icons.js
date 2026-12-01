@@ -8,9 +8,12 @@ const paths = {
 	download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 	close: 'M6 6l12 12M18 6L6 18',
 	next: 'M9 6l6 6-6 6',
-	// A window with its right column marked, the side panel; open, the column is filled
-	panel: 'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM15 5v14',
-	'panel-open':
+	// A window with a column marked, the thread list on the left and the side panel on the right; open, it's filled
+	'panel-left': 'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 5v14',
+	'panel-left-open':
+		'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM9 5v14M6.5 7v10',
+	'panel-right': 'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM15 5v14',
+	'panel-right-open':
 		'M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM15 5v14M17.5 7v10',
 	check: 'M5 12l5 5 9-10',
 	search: 'M20 20l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',

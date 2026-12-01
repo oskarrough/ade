@@ -15,6 +15,7 @@ import { Trail } from './trail.js'
 import { SidePages, sideOf } from './side.js'
 import { DetailsPage } from './thread-details.js'
 import { ThreadList } from './thread-list.js'
+import { ListToggle } from './panel-toggle.js'
 import { Wires } from './wires.js'
 import { QuoteButton } from './quote.js'
 import { Usage } from './usage.js'
@@ -111,6 +112,7 @@ export function System() {
 				<b><${Dot} state=${() => (connected() ? 'on' : '')} />Server</b>
 				<small><code>${() => url}</code></small>
 				<div class="body">
+					<${ListToggle} />
 					<${ThreadList} />
 					<${ListEdge} />
 					<div class="threads">
@@ -152,18 +154,29 @@ export function System() {
 
 function ListEdge() {
 	const list = (el) => el.parentElement.querySelector('.thread-list')
-	/** As narrow as the list's foot lets it: the gear, Runners and Scheduled on one line, and Update too when `update` */
+	/** How much wider than `row` the list is, plus what the row needs on one line */
+	const fits = (edge, row) => {
+		const room = row.getBoundingClientRect().width
+		row.style.width = 'max-content'
+		const needs = row.getBoundingClientRect().width
+		row.style.width = ''
+		return list(edge).getBoundingClientRect().width - room + needs
+	}
+	/** As narrow as the list's foot and top row let it: the gear, Runners and Scheduled on one line, and Update too
+	 * when `update`; the toggle, New thread and New bot beside a search field still wide enough to type in */
 	const least = (edge, update = false) => {
 		const foot = list(edge).querySelector('.list-foot')
 		if (!foot) return 160
 		const updating = foot.querySelector('.update-toggle')
 		if (updating && !update) updating.style.display = 'none'
-		const room = foot.getBoundingClientRect().width
-		foot.style.width = 'max-content'
-		const needs = foot.getBoundingClientRect().width
-		foot.style.width = ''
+		const footNeeds = fits(edge, foot)
 		if (updating) updating.style.display = ''
-		return Math.ceil(list(edge).getBoundingClientRect().width - room + needs)
+		const top = list(edge).querySelector('ul.top-row')
+		const search = top?.querySelector('li.search')
+		if (search) search.style.flex = '0 0 5rem'
+		const topNeeds = top ? fits(edge, top) : 0
+		if (search) search.style.flex = ''
+		return Math.ceil(Math.max(footNeeds, topNeeds))
 	}
 	const fit = (edge, px) => Math.max(Math.round(Math.min(px, 640, innerWidth / 2)), least(edge))
 	let edge

@@ -1,0 +1,69 @@
+/**
+ * The two panels' toggles, one icon mirrored: a window with its left column marked for the thread list, its right for
+ * the side panel, filled while that panel is open. Each stays in one spot, open or shut.
+ *
+ * The thread list's open or shut is this device's, like its width; Cmd-B on a Mac, Ctrl-B elsewhere, does the same.
+ * A phone keeps its own list, a screen under the thread, so neither applies there.
+ */
+import html from '@solidjs/html'
+import { createSignal } from 'solid-js'
+import { Icon } from './icons.js'
+
+/** A panel's toggle: `side` says which column the icon marks, `open` fills it */
+export const PanelToggle = (props) => html`
+	<button
+		type="button"
+		class=${() => ['ghost', 'small', 'panel-toggle', props.class]}
+		aria-label=${() => props.label}
+		title=${() => props.label}
+		aria-pressed=${() => String(Boolean(props.open))}
+		onClick=${(event) => props.onToggle(event)}
+	>
+		<${Icon} name=${() => `panel-${props.side}${props.open ? '-open' : ''}`} />
+	</button>
+`
+
+const SHUT = 'ade.list-shut'
+const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+export const listKey = mac ? '⌘B' : 'Ctrl+B'
+const readShut = () => {
+	try {
+		return localStorage.getItem(SHUT) === '1'
+	} catch {
+		return false
+	}
+}
+const [listShut, setListShut] = createSignal(readShut())
+document.body.classList.toggle('list-shut', listShut())
+export { listShut }
+export const toggleList = () => {
+	const shut = !listShut()
+	setListShut(shut)
+	document.body.classList.toggle('list-shut', shut)
+	// The list, back, widens to fit its rows as it does when the window resizes
+	dispatchEvent(new Event('resize'))
+	try {
+		if (shut) localStorage.setItem(SHUT, '1')
+		else localStorage.removeItem(SHUT)
+	} catch {}
+}
+export const listLabel = () => (listShut() ? 'Show the sidebar' : 'Hide the sidebar')
+
+addEventListener('keydown', (event) => {
+	if (event.altKey || event.shiftKey || event.key.toLowerCase() !== 'b') return
+	if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return
+	if (matchMedia('(max-width: 700px)').matches) return
+	event.preventDefault()
+	if (!event.repeat) toggleList()
+})
+
+/** The thread list's toggle, at the window's top left over the list's top row, or the first pane's header once it's shut */
+export const ListToggle = () => html`
+	<${PanelToggle}
+		side="left"
+		class="list-toggle"
+		open=${() => !listShut()}
+		label=${() => listLabel()}
+		onToggle=${(_event) => toggleList()}
+	/>
+`

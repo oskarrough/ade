@@ -34,6 +34,7 @@ import { setArchivedPage, setCreatingBot } from './thread-list.js'
 import { openTaskForm } from './schedule.js'
 import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
 import { openFeedback, openVersion } from './settings.js'
+import { listKey, listLabel, toggleList } from './panel-toggle.js'
 
 const RECENT = 'ade.recent'
 const readRecent = () => {
@@ -128,6 +129,7 @@ export function Jump() {
 				note: waiting().length ? String(waiting().length) : '',
 				run: openInbox,
 			},
+			!phone() && { label: listLabel(), note: listKey, run: toggleList },
 			{ label: 'Settings', run: press('.settings-toggle') },
 			{ label: 'Runners', run: press('.runner-toggle') },
 			on('schedule') && { label: 'Scheduled tasks', run: press('.schedule-toggle') },
