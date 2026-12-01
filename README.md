@@ -33,7 +33,7 @@ On a server or a headless box, install the `arbe` command instead:
 npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'
 ```
 
-Then `arbe` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm takes the same line as `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. To update, stop the server and run the line again. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*'`.
+Then `arbe` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm takes the same line as `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. To update, stop the server and run the line again. `bun add -g oskarrough/arbe2` follows main instead of releases, and `bun update -g arbe` updates it. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*'`.
 
 > Note, arbe requires that you have [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) logged in to a model provider (`npm i -g @earendil-works/pi-coding-agent`, `pi`, `/login`). The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 
