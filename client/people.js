@@ -92,23 +92,25 @@ function CopyLink(props) {
 	</button>`
 }
 
-/** The asker's own link, which brings another device of theirs in as them */
+/** The asker's own link, which brings another device of theirs in as them; once shown, it takes the button's place */
 function OwnLink() {
 	const ownLink = busy(async () => setDeviceLink((await api('/api/link', {})).link))
-	return html`<button
+	return html`<${Show}
+		when=${deviceLink}
+		fallback=${html`<button
 			type="button"
 			class="small"
 			disabled=${() => ownLink.state() === 'busy' || !address()}
 			onClick=${(_event) => ownLink()}
 		>
 			<${Busy} state=${ownLink.state}>Open on another device<//>
-		</button>
-		<${Show} when=${deviceLink}>
-			<p class="mute">
-				Open this on your own phone or laptop. It brings it in as you, so never send it to anyone.
-			</p>
-			<${Link} link=${deviceLink} />
-		<//>`
+		</button>`}
+	>
+		<p class="mute">
+			Open this on your own phone or laptop. It brings it in as you, so never send it to anyone.
+		</p>
+		<${Link} link=${deviceLink} />
+	<//>`
 }
 
 export function Sharing() {
