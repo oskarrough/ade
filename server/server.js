@@ -4868,25 +4868,29 @@ function onNetwork(server) {
 	return address ? server.replace(new URL(server).hostname, address) : null
 }
 /** The address `tailscale serve` gives the Serve port, like `https://box.tailnet.ts.net`, asked each time since Serve
- * changes without us; null without Tailscale or a Serve pointing here */
+ * changes without us; a Tailscale Service proxying to it, like `https://arbe.tailnet.ts.net`, comes before the
+ * machine's own name. Null without Tailscale or a Serve pointing here */
 const servedAt = () =>
 	new Promise((resolve) => {
 		if (!servePort) return resolve(null)
 		execFile('tailscale', ['serve', 'status', '--json'], { timeout: 3000 }, (error, out) => {
 			if (error) return resolve(null)
 			try {
-				const { TCP = {}, Web = {} } = JSON.parse(out)
+				const { Services = {}, ...machine } = JSON.parse(out)
 				const here = new RegExp(
 					String.raw`^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])?:?${servePort}/?$`,
 				)
-				const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
-					Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
-				)?.[0]
-				if (!found) return resolve(null)
-				const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
-				const secure = TCP[at]?.HTTPS
-				const plain = (secure && at === '443') || (!secure && at === '80')
-				resolve(`${secure ? 'https' : 'http'}://${host}${plain ? '' : `:${at}`}`)
+				for (const { TCP = {}, Web = {} } of [...Object.values(Services), machine]) {
+					const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
+						Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
+					)?.[0]
+					if (!found) continue
+					const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
+					const secure = TCP[at]?.HTTPS
+					const plain = (secure && at === '443') || (!secure && at === '80')
+					return resolve(`${secure ? 'https' : 'http'}://${host}${plain ? '' : `:${at}`}`)
+				}
+				resolve(null)
 			} catch {
 				resolve(null)
 			}

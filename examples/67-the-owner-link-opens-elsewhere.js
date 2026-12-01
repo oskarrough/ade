@@ -1,5 +1,5 @@
 /** On a machine without a screen, the owner gets in from another device without editing a URL: `arbe link`, and the
- * server as it starts, give the owner link at the address `tailscale serve` gives the house, or the command that
+ * server as it starts, give the owner link at the address `tailscale serve` gives the house, a Tailscale Service's before the machine's, or the command that
  * makes one, with the step before it when Tailscale won't let this user change Serve */
 import { execFile } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -83,11 +83,29 @@ check(
 	'served, `arbe link` gives the link at Serve’s address, then the localhost one',
 )
 
+// A Tailscale Service proxying to the house has a name of its own, which beats the machine's
+const web = (host) => ({
+	TCP: { 443: { HTTPS: true } },
+	Web: { [`${host}:443`]: { Handlers: { '/': { Proxy: `http://127.0.0.1:${servePort}` } } } },
+})
+writeFileSync(
+	path.join(bin, 'serve.json'),
+	JSON.stringify({
+		...web('box.tail1.ts.net'),
+		Services: { 'svc:arbe': web('arbe.tail1.ts.net') },
+	}),
+)
+check(
+	(await link()) ===
+		`https://arbe.tail1.ts.net/#key=${ownerKey}\nOn this machine: ${base}/#key=${ownerKey}\n`,
+	'served through a Tailscale Service, `arbe link` gives the link at the Service’s address',
+)
+
 await kill(srv)
 srv = await server(env)
 const line = await said(srv)
 check(
-	line === `https://box.tail1.ts.net/#key=${ownerKey}`,
+	line === `https://arbe.tail1.ts.net/#key=${ownerKey}`,
 	'and the server prints it as it starts',
 	line,
 )

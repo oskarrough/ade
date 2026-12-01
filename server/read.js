@@ -1202,7 +1202,7 @@ function keep(file) {
 			reader.close()
 		}
 		if (!project) return make()
-		tell({ state: 'current', seq, log: `read: true as of Pi's commit ${seq}; kept as they are` })
+		tell({ state: 'current', seq })
 	}
 
 	/**
