@@ -117,7 +117,7 @@ export function server(core) {
 			const ask = (bots) =>
 				Promise.all([...new Set(bots)].map((bot) => core.whom(undefined, bot, false, signal)))
 			/** A bot that's in the thread speaks there as itself, like a person in the room: no question from home, no answer back */
-			const member = key !== AGENT && Boolean(row?.agents[key])
+			const member = key !== AGENT && Boolean(row?.agents[key]) && !row.agents[key].visiting
 			/**
 			 * A bot that starts a thread for two or more other bots, named by `to` or @mention, is in it from the first
 			 * message, as someone opening a group chat; a side question to one bot, a model or itself still asks from home.
@@ -146,7 +146,12 @@ export function server(core) {
 			const askerKey = asked && (await core.writerKey(row, asked.data))
 			const asker = askerKey && (await agentOf(row.agents[askerKey].conversation, askerKey))
 			/** An answer goes back to its asker; any other post to a thread asks the bots it @mentions there, or with no `to`, whom the director picks */
-			const { to, picked, direct } = opening
+			const {
+				to,
+				picked,
+				direct,
+				visitors = [],
+			} = opening
 				? { to: await ask(named) }
 				: await core.recipients(
 						thread,
@@ -173,6 +178,7 @@ export function server(core) {
 			return core.once(`post ${api.taskId}`, 'post', async (tx) => {
 				signal?.throwIfAborted()
 				const id = thread ?? (await core.startThread(tx, title, from))
+				const before = new Set(Object.keys((await core.threadIn(tx, id)).agents))
 				if (placing) to[placing.at] = await placing.place(tx, id, title)
 				await core.post(
 					tx,
@@ -190,6 +196,7 @@ export function server(core) {
 					// Like a person's Enter, a post joins the run its agent is in, as answers coming back do
 					{ empty: fresh, steer: true, direct, member, opener },
 				)
+				await core.seat(tx, id, before, visitors)
 				// An answer was said here too: its own thread shows it, and its agent never reads it back
 				if (asked)
 					await core.post(tx, from, {

@@ -35,7 +35,7 @@ import { cards, HoverCard } from './hover-card.js'
 
 const botFamily = (bot) => new Set(familyOf(bot.home).map((member) => member.id))
 
-/** Its own threads without the home, and the unarchived threads it joins elsewhere. */
+/** Its own threads without the home, and the unarchived threads it's a member of elsewhere, not those it answered once as a visitor */
 export function botThreads(bot) {
 	const family = botFamily(bot)
 	const own = [...family].filter((id) => id !== bot.home).sort((a, b) => b - a)
@@ -44,7 +44,7 @@ export function botThreads(bot) {
 			(row) =>
 				row.id !== bot.home &&
 				!family.has(row.id) &&
-				row.agents.some((agent) => agent.name === bot.name),
+				row.agents.some((agent) => agent.name === bot.name && !agent.visiting),
 		)
 		.map((row) => row.id)
 	return { own: own.map(threadOf).filter(Boolean), elsewhere: elsewhere.map(threadOf) }

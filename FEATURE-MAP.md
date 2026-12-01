@@ -13,7 +13,8 @@ server/
     botsByName, convertBots           a store whose bots are keyed by name, converted at startup after a backup
     memberKey                         a bot an older message names, by the thread's `aliases`
     address, whom, modelOn, reach     whom a `to` asks, on which runner and model
-    recipients, invited               who a message asks; bots it @mentions that aren't in the thread yet
+    recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
+    seat                              marks those visitors, and makes a bot named in `to` a member
     post, append, postEntry           write a message and hand it to each agent it asks; setPaused
     ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
     TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
@@ -71,7 +72,7 @@ runner/
 cli/
   cli.js                 the API from a terminal; `link`, the owner's browser link; `update` (POST /api/update); `runners`
 lib/
-  util.js                shared helpers: errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, keyOf, speaker, said,
+  util.js                shared helpers: errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/
   talk.js                `post` and `threads` tools; resolveThread, reply, member

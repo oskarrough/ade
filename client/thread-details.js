@@ -51,7 +51,10 @@ export function DetailsPage(props) {
 	// A bot's home is named for it already, so only who else is there; each once, as an ask's line names them
 	const members = () => [
 		...new Map(
-			[...(people[id()] ?? []), ...(here()?.agents ?? []).map((agent) => agent.name)]
+			[
+				...(people[id()] ?? []),
+				...(here()?.agents ?? []).filter((agent) => !agent.visiting).map((agent) => agent.name),
+			]
 				.filter((name) => name !== bot()?.name)
 				.map((name) => [shortLabel(name), name]),
 		).values(),

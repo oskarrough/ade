@@ -66,7 +66,7 @@ import {
 	keyOf,
 	said,
 	byAgent,
-	mentioned,
+	summoned,
 	personName,
 	ownerName,
 	finished,
@@ -113,8 +113,8 @@ const root = path.dirname(import.meta.dirname)
  * @property {true} [error]  The agent gave no answer.
  * @property {true} [stopped]  Its author pressed Stop while the thread was working; the body says `stopped`.
  * @property {{ runner: string, code: number | null, stdout: string, stderr: string, error?: string }} [shell]  What `$ cmd` printed.
- * @typedef {{ name: string, conversation: import("@earendil-works/pi-durable").ConversationId, to: To | null, status: string, contextWindow?: number }} Agent  An agent or bot, as a thread view shows it.
- * @typedef {{ conversation: import("@earendil-works/pi-durable").ConversationId, after: number, earlier?: number[], skip?: number[], admission?: { admit: number, deliver: number }, note?: string }} Recipient
+ * @typedef {{ name: string, conversation: import("@earendil-works/pi-durable").ConversationId, to: To | null, status: string, contextWindow?: number, visiting?: true }} Agent  An agent or bot, as a thread view shows it; `visiting`, a bot an @mention asked that isn't a member.
+ * @typedef {{ conversation: import("@earendil-works/pi-durable").ConversationId, after: number, earlier?: number[], skip?: number[], admission?: { admit: number, deliver: number }, note?: string, visiting?: true }} Recipient
  *   A thread doc's row for its agent, under `agent`, or a bot, under its home's id: its conversation; what it hasn't
  *   seen, as a position, every message for it after `after` but those in `skip`, and the few at or before it in
  *   `earlier`, held back while the director picked or given back by a Stop; its latest input's tasks; and what to tell
@@ -1439,13 +1439,13 @@ async function whoIs(key, names = undefined, tx = undefined) {
 const askable = async (key, conversation) =>
 	(key !== AGENT && (await botAt?.(key))) || agentOf(conversation, key)
 
-/** The agents in a thread as asking them asks them: bots as they are now, by their homes */
+/** A thread's members as asking them asks them: bots as they are now, by their homes; no visitors */
 const agentsHere = async (threadId) =>
 	(
 		await Promise.all(
-			Object.entries((await thread(threadId)).agents).map(([key, agent]) =>
-				askable(key, agent.conversation),
-			),
+			Object.entries((await thread(threadId)).agents)
+				.filter(([, agent]) => !agent.visiting)
+				.map(([key, agent]) => askable(key, agent.conversation)),
 		)
 	).filter(Boolean)
 
@@ -1501,7 +1501,7 @@ const busy = async (threadId) => (await work()).some((job) => job.thread === thr
 async function agentsIn(row, busy, all, facts = undefined, names = undefined) {
 	names ??= { live: (await homesOf?.()) ?? {}, all: (await botLabels?.()) ?? {} }
 	return Promise.all(
-		Object.entries(row.agents).map(async ([key, { conversation }]) => {
+		Object.entries(row.agents).map(async ([key, { conversation, visiting }]) => {
 			const settings = facts?.agents.get(conversation)
 			// No model there means Pi holds none in the agent's own conversation yet, as for a fork's: Pi's read finds it
 			const to = !settings?.model
@@ -1517,6 +1517,7 @@ async function agentsIn(row, busy, all, facts = undefined, names = undefined) {
 				to,
 				status,
 				...(contextWindow && { contextWindow }),
+				...(visiting && { visiting }),
 			}
 		}),
 	)
@@ -2699,12 +2700,17 @@ const once = (requestId, command, work) =>
  * The director first, then an explicit recipient. Only solo chats and commands reuse the last recipient. `direct`
  * means the director picks once the message is saved: post it with `{direct}`.
  */
-async function recipients(
+async function recipients(id, message, options = {}) {
+	const joining = options.director === false ? [] : await invited(id, message.body)
+	return { ...(await decide(id, message, joining, options)), visitors: joining.map(keyed) }
+}
+const keyed = (to) => keyOf(storedTo(to))
+async function decide(
 	id,
 	message,
+	joining,
 	{ explicit, fallback = () => lastAsked(id), director = true } = {},
 ) {
-	const joining = director ? await invited(id, message.body) : []
 	const and = (to) => [...to, ...joining.filter((bot) => !to.some((one) => one.home === bot.home))]
 	const directed = director && (await direct?.(id, message, explicit === undefined))
 	if (directed?.mention) return { ...directed, to: and(directed.to) }
@@ -2715,7 +2721,8 @@ async function recipients(
 	if (directed?.direct) return joining.length ? { to: joining } : { to: [], direct: true }
 	if (directed) return { ...directed, to: and(directed.to) }
 	if (explicit) return { to: and(await explicit()) }
-	if (joining.length) return { to: and(await fallback()) }
+	// Opening @s ask those bots alone, as they would a member
+	if (joining.length) return { to: joining }
 	if (director) {
 		const here = await agentsHere(id)
 		if (here.length > 1) {
@@ -2729,15 +2736,27 @@ async function recipients(
 	return { to: await fallback(), solo: director && !explicit }
 }
 
-/** The known bots a message @mentions that aren't in the thread yet: naming one invites it, as picking it from the
- * mention list does. Never in a bot's home, which is hers alone. */
+/** The known bots a message's opening @s ask that aren't members of the thread: each answers as a visitor, without
+ * joining. Never in a bot's home, which is hers alone. */
 async function invited(id, body) {
 	if (((await homesOf?.()) ?? {})[id]) return []
 	const { agents } = await thread(id)
 	const bots = await Promise.all(
-		mentioned(body, (await botNames?.()) ?? []).map((name) => whom(id, name)),
+		summoned(body, (await botNames?.()) ?? []).map((name) => whom(id, name)),
 	)
-	return bots.filter((bot) => !agents[bot.home])
+	return bots.filter((bot) => !agents[bot.home] || agents[bot.home].visiting)
+}
+
+/**
+ * Inside the commit that asked them, after the message: the `visitors` it asked by @mention and that weren't in the
+ * thread `before` answer there without joining it, and the bots it names in `to` without one (`members`) join, a
+ * visitor included. Only an ask on purpose, by the picker or Details, makes a bot a member.
+ */
+async function seat(tx, id, before, visitors, members = []) {
+	const { agents } = await tx.doc(Thread, id)
+	for (const key of visitors) if (!before.has(key) && agents[key]) agents[key].visiting = true
+	for (const key of members)
+		if (!visitors.includes(key) && agents[key]?.visiting) delete agents[key].visiting
 }
 
 /**
@@ -2758,7 +2777,7 @@ async function postEntry(id, author, input) {
 	if (saved) return answerOf(saved.result)
 	await conversation(id)
 	const { images, body, command } = written(input)
-	const { to, picked, direct, solo } = await recipients(
+	const { to, picked, direct, solo, visitors } = await recipients(
 		id,
 		{ author, body },
 		{
@@ -2770,6 +2789,7 @@ async function postEntry(id, author, input) {
 	const result = await once(requestId, `post ${id}`, async (tx) => {
 		// The draft this message was written in goes with its send, so a reload or another device never brings it back
 		const draft = requestId && (await tx.doc(Draft, draftOf(id, author), null))
+		const before = new Set(Object.keys((await tx.doc(Thread, id)).agents))
 		const result = command
 			? (await tx.createTask(Shell, { author, command, to: to[0] }, { ...own, conversationId: id }),
 				{ command, to: to[0] })
@@ -2786,6 +2806,14 @@ async function postEntry(id, author, input) {
 					},
 					{ steer: input.steer === true, direct, unlessPaused: solo },
 				)
+		if (!command)
+			await seat(
+				tx,
+				id,
+				before,
+				visitors,
+				'to' in input ? to.filter((one) => one.name).map(keyed) : [],
+			)
 		if (draft && draft.key === input.key) {
 			Object.assign(draft, { key: '', text: '', images: [], pick: null, sent: input.key })
 			delete draft.page
@@ -3025,16 +3053,16 @@ async function createThread(
 		if (saved) return saved.result
 	}
 	const message = ('body' in first || 'images' in first) && person && written(first)
+	const visitors =
+		message && !message.command
+			? await Promise.all(
+					summoned(message.body, (await botNames?.()) ?? []).map((name) => whom(undefined, name)),
+				)
+			: []
 	const to = message
 		? [
 				...(await addresses(first.to ?? null, Boolean(message.command), undefined)),
-				...(message.command
-					? []
-					: await Promise.all(
-							mentioned(message.body, (await botNames?.()) ?? []).map((name) =>
-								whom(undefined, name),
-							),
-						)),
+				...visitors,
 			].filter(
 				(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
 			)
@@ -3066,6 +3094,7 @@ async function createThread(
 					},
 					{ steer: first.steer === true },
 				)
+		if (!command) await seat(tx, id, new Set(), visitors.map(keyed))
 		if (draft && draft.key === key) {
 			Object.assign(draft, { key: '', text: '', images: [], sent: key })
 			delete draft.page
@@ -3327,6 +3356,9 @@ async function forkThread(id, { at, title }, person) {
 					)
 					await setUp(tx, row[key].conversation, forkId, to)
 				}
+				// A visitor is still only visiting in the fork
+				for (const key of Object.keys(row))
+					if (source.agents[key]?.visiting) row[key].visiting = true
 				Object.assign(await tx.doc(Thread, forkId), {
 					title: forkTitle,
 					createdAt: now(),
@@ -3536,6 +3568,7 @@ const core = {
 	openQuestion: (id, row, tx) => openQuestion?.(id, row, tx),
 	lastAsked,
 	recipients,
+	seat,
 	/** A bot's instructions, by its home */
 	instructionsOf: (home) => instructionsOf?.(home),
 	botAgent: (name) => botAgent?.(name),

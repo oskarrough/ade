@@ -4,7 +4,7 @@
  * Send posts under the draft's key, which empties it there in the same step. A new thread's draft goes into the thread
  * its Send creates, under the same key.
  * Asking a thread's agent as another model switches it. A pick is one model plus any bots; in a bot's home, it is the bot's model.
- * The bots the text @mentions, as it reads now, are asked too: alone without a pick, and alone when one is already here.
+ * The bots the text's opening @s name, as it reads now, are asked too: alone without a pick, and alone when one is already here.
  * In a group thread, a message whose sender chose no one goes without `to`, and a choice holds for one message.
  * The inbox mounts the same composer under each question (`inbox`): it sends as the thread's own would, without opening it.
  */
@@ -158,7 +158,9 @@ export function Composer(props) {
 	// Read by the textarea's placeholder, which reruns on every keystroke along with the rest of its bindings;
 	// memoized so typing doesn't redo this lookup each time, only when who's in the thread actually changes.
 	const members = createMemo(() => {
-		const agents = here(props.thread).map((agent) => shortLabel(agent.name))
+		const agents = here(props.thread)
+			.filter((agent) => !agent.visiting)
+			.map((agent) => shortLabel(agent.name))
 		const others = (people[props.thread] ?? [])
 			.filter((name) => name !== me())
 			.map((name) => shortLabel(name))
@@ -651,7 +653,7 @@ export function Composer(props) {
 										option().bot
 											? isHere(option().bot, props.thread)
 												? formatAgent(option().bot.to)
-												: 'not in this thread yet'
+												: 'not in this thread'
 											: option().kind,
 								})}
 						<//>
@@ -982,22 +984,25 @@ const skillsFor = (query, thread) => {
 			description: skill.description,
 		}))
 }
-/** A thread with at least two agents/bots: a message whose sender chose no one goes without `to` */
-const directing = (thread) => Boolean(thread && here(thread).filter((agent) => agent.to).length > 1)
-/** The bots a thread's draft @mentions; none in a bot's home, which is hers alone */
+/** A thread with at least two members, agent or bots: a message whose sender chose no one goes without `to` */
+const directing = (thread) =>
+	Boolean(thread && here(thread).filter((agent) => agent.to && !agent.visiting).length > 1)
+/** The bots a thread's draft asks by its opening @s; none in a bot's home, which is hers alone */
 const mentionedBots = (thread) => {
 	const text = compose.drafts[thread ?? 'new']?.text
 	return text && !homeBot(thread)
 		? bots.filter((bot) => mentions(text, bot.name)).map(botAgent)
 		: []
 }
-/** Whether the draft's mentions overrule what you picked: the server lets a mention of a bot already here win */
+/** Whether the draft's mentions overrule what you picked: the server lets a mention of a member win */
 const overruled = (thread) => {
 	const chosen = pick(thread)
 	return Boolean(
 		chosen &&
 		!chosen.held &&
-		mentionedBots(thread).some((to) => here(thread).some((agent) => agent.to?.name === to.name)),
+		mentionedBots(thread).some((to) =>
+			here(thread).some((agent) => !agent.visiting && agent.to?.name === to.name),
+		),
 	)
 }
 /** Whom the message asks: the bots it @mentions, beside the model and bots you picked unless they overrule it, else the pick or the thread's */
@@ -1070,9 +1075,9 @@ const putPick = (thread, next) => {
 	})
 	changeDraftFor(thread ?? 'new', () => {}, ['pick'])
 }
-/** Whether a text @mentions this name, as the server reads mentions: ignoring case and trailing dots */
+/** Whether a text's opening @s ask this name, as the server reads them: ignoring case and trailing dots; an @ further in only refers to it */
 const mentions = (text, name) =>
-	[...text.matchAll(/@([\w.-]+)/g)].some(
+	[...text.match(/^\s*(?:@[\w.-]+[\s,:;]*)*/)[0].matchAll(/@([\w.-]+)/g)].some(
 		([, word]) => word.replace(/\.+$/, '').toLowerCase() === name.toLowerCase(),
 	)
 /** `held` marks a pick made only to keep the label still while you type, not one you chose */

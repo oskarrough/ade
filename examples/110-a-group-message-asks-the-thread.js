@@ -1,4 +1,4 @@
-/** A mention asks a bot once, and one not in the thread yet joins as if picked from the @ list; the next group message
+/** A mention asks a bot once, and one not in the thread answers without joining it; the next group message
  * asks the director, including the thread's own agent. Failed picks never stick to the last bot. */
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -92,7 +92,7 @@ for (const failure of ['unknown', 'error', 'timeout']) {
 			JSON.stringify(data),
 		)
 }
-// Typing a bot's name that isn't in the thread yet, without picking it from the list, invites it all the same
+// Typing a bot's name that isn't in the thread asks it all the same
 const picks = choosing
 await post(id, '@Bot1 can you join?')
 await answered(id, 11)
@@ -102,8 +102,8 @@ check(
 	JSON.stringify(await message(id, '@Bot1 can you join?')),
 )
 check(
-	(await view(id)).agents.some((agent) => agent.name === 'Bot1'),
-	'and she is in the thread from then on',
+	(await view(id)).agents.find((agent) => agent.name === 'Bot1')?.visiting === true,
+	'but she visits: she is no member of the thread',
 )
 const bots = await createThread('bots only')
 await post(bots, 'hello', ['Jeroen', 'Bot1'])

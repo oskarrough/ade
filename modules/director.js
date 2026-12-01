@@ -1,5 +1,5 @@
 /**
- * @mentions ask bots once, in mention order. In a group (the thread's agent plus bots, at least two), an unaddressed
+ * A message's opening @mentions ask those bots once, in mention order; a bot's answer hands over with an @ anywhere. In a group (the thread's agent plus bots, at least two), an unaddressed
  * message asks whom a model picks, or nobody; so does one agent with two or more people writing, so people talking
  * to each other are left alone. On by default; MODULES=-director turns it off. A bot's answer can @mention another
  * bot, resting after three answers in a row until someone else writes. A paused thread (server.js) answers only
@@ -30,6 +30,7 @@ import {
 	agentTo,
 	writtenTo,
 	mentioned,
+	summoned,
 	smallModel,
 	directorTimes,
 	finished,
@@ -502,10 +503,11 @@ export function server(core) {
 	 */
 	async function direct(threadId, message, free) {
 		const { participants, here } = await agentsOf(threadId, message.author)
-		const named = mentioned(
-			message.body,
-			here.filter((agent) => agent.name).map((agent) => agent.name),
-		).map((name) => here.find((agent) => agent.name === name))
+		const names = here.filter((agent) => agent.name).map((agent) => agent.name)
+		// A bot's answer hands over with an @ anywhere in it; anyone else's message asks only by its opening @s
+		const named = (message.answer ? mentioned : summoned)(message.body, names).map((name) =>
+			here.find((agent) => agent.name === name),
+		)
 		if (message.answer)
 			return named.length && (await botTurns(threadId)) + 1 < REST ? { to: named } : undefined
 		if (named.length) return { to: named, mention: true }
