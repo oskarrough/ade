@@ -648,6 +648,15 @@ button.list-toggle {
 				}
 			}
 
+			/* Another person's message: a bubble like yours, on the left, their name at its top, as group chats do */
+			&.person {
+				width: fit-content;
+				max-width: min(85%, 32rem);
+				padding: var(--space-3) var(--space-4);
+				border-radius: var(--radius-large);
+				background: var(--tint);
+			}
+
 			&.failed {
 				box-shadow: inset 2px 0 var(--danger);
 				color: var(--danger);

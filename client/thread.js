@@ -25,6 +25,8 @@ import {
 	closeColumn,
 	colorOf,
 	homeOf,
+	isPerson,
+	people,
 	tintOf,
 	archivedThreads,
 	columns,
@@ -50,7 +52,7 @@ import {
 	subscribeView,
 	threadOf,
 } from './server.js'
-import { authorLabel, doing, setDoing, shortLabel } from './agent.js'
+import { authorLabel, doing, setDoing, shortLabel, unmarked } from './agent.js'
 import {
 	answersIn,
 	askedThread,
@@ -985,10 +987,12 @@ export function Thread(props) {
 	`
 }
 
-/** A message's or run's author, above it, in the colour of `home`, their bot; with `to`, whom it answers */
+/** A message's or run's author, above it, in the colour of `home`, their bot, or a person's own; with `to`, whom it answers */
 export const Name = (props) => html`
 	<small title=${() => props.author}
-		><span style=${() => tintOf(props.home)}>${() => authorLabel(props.author)}</span
+		><span
+			style=${() => tintOf(props.home) || (isPerson(props.author) ? colorOf(props.author) : '')}
+			>${() => authorLabel(props.author)}</span
 		><${Show} when=${() => props.to}
 			>${' to '}<span style=${() => colorOf(props.to)}>${() => shortLabel(props.to)}</span><//
 		></small
@@ -1040,6 +1044,7 @@ function Message(props) {
 				elsewhere: crossed(),
 				failed: row().failed,
 				mine: row().voice === 'mine',
+				person: row().voice === 'said' && isPerson(row().speaker),
 				waiting: props.waiting,
 				same: row().voice === 'said' && !row().name,
 			})}
@@ -1214,10 +1219,16 @@ const threadLink = (title) => {
 	return thread && { href: hrefOf(thread.id), id: thread.id, title }
 }
 
-/** A bot a message @mentions, in its colour; mentions match names ignoring case, as `mentioned` does */
+/** A bot or person a message @mentions, in their colour; mentions match names ignoring case, as `mentioned` does */
 const botColor = (name) => {
-	const bot = bots.find((bot) => bot.name.toLowerCase() === name.toLowerCase())
-	return bot ? tintOf(bot.home) : ''
+	const lower = name.toLowerCase()
+	const bot = bots.find((bot) => bot.name.toLowerCase() === lower)
+	if (bot) return tintOf(bot.home)
+	if (server().settings?.owner?.toLowerCase() === lower) return colorOf(server().settings.owner)
+	const person = Object.values(people)
+		.flat()
+		.find((one) => one.startsWith('~') && unmarked(one).toLowerCase() === lower)
+	return person ? colorOf(person) : ''
 }
 
 /** What message markdown links: threads by title, bots by name */

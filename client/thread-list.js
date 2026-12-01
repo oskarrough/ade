@@ -7,6 +7,7 @@ import {
 	archiveThread,
 	pauseThread,
 	bots,
+	colorOf,
 	current,
 	feedView,
 	followThread,
@@ -435,7 +436,9 @@ function ThreadCard(props) {
 		<${Show} when=${last}>
 			<div class="said">
 				<p>
-					<span class="who">${() => shortLabel(last().author)}</span>
+					<span class="who" style=${() => colorOf(last().author)}
+						>${() => shortLabel(last().author)}</span
+					>
 					<${Show} when=${() => props.thread.status !== 'working'}>
 						<time>${() => agoNow(Date.parse(last().createdAt))}</time>
 					<//>
