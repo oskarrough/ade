@@ -2123,6 +2123,11 @@ svg.ring {
 			}
 		}
 
+		/* Off, its name reads as quiet as what it does. */
+		&:has(> [aria-checked='false']) > div > button {
+			color: var(--mute);
+		}
+
 		&:has([aria-expanded='true']) > div {
 			flex-direction: column;
 			gap: 0;
