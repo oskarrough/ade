@@ -2,7 +2,7 @@
  * options, every module on or off, and About arbe. Saving restarts the server. */
 import html from '@solidjs/html'
 import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
-import { me, openUsage, restart, restarting, server, setChat } from './server.js'
+import { me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
 import { Devices, forgetLink, invited, loadInvites, People } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
@@ -14,11 +14,14 @@ import { aboutModule } from './markdown.js'
 import { Icon } from './icons.js'
 import { VersionRows, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
+import { Runners } from './runner.js'
 import { joinHouse } from './desktop.js'
 
 let openPage
 /** Opens Settings on What changed, from Jump */
 export const openVersion = () => openPage?.('changes')
+/** Opens Settings on Runners, from the list's foot and Jump */
+export const openRunners = () => openPage?.('runners')
 /** Opens Settings on Send feedback, from Jump */
 export const openFeedback = () => openPage?.('feedback')
 
@@ -31,7 +34,7 @@ export function Settings() {
 	const [open, setOpen] = createSignal('')
 	openPage = (page) => {
 		setOpen(page)
-		panel.showPopover()
+		if (!panel.matches(':popover-open')) panel.showPopover()
 	}
 	// One module open at a time: its whole description
 	const [expanded, setExpanded] = createSignal('')
@@ -237,6 +240,20 @@ export function Settings() {
 					},
 				].filter(Boolean),
 			page: () => html`<${Devices} owns=${owns} />`,
+		},
+		{
+			id: 'runners',
+			label: 'Runners',
+			find: () => [
+				{ id: 'add-runner', label: 'Add a runner', text: 'key command machine lend connect' },
+				...runners.map((runner) => ({
+					id: `runner-${runner.name}`,
+					label: runner.name,
+					text: 'runner revoke version outdated',
+				})),
+			],
+			page: () =>
+				html`<${Runners} onPeople=${() => (owns() ? () => setOpen('people') : undefined)} />`,
 		},
 		{
 			id: 'bots',
@@ -596,3 +613,18 @@ const changes = () =>
 	Object.keys(draft.modules).length +
 	Number(draft.invites !== undefined) +
 	SECTIONS.reduce((count, section) => count + Object.keys(changesIn(section)).length, 0)
+
+/** The list's foot's Runners, with how many are online, opening Settings on them */
+export function RunnersButton() {
+	const online = () => runners.filter((runner) => runner.online).length
+	return html`<button
+		class="ghost small foot-toggle runner-toggle"
+		type="button"
+		aria-label=${() => `Runners, ${online()} online`}
+		title=${() => `${online()} runner${online() === 1 ? '' : 's'} online`}
+		onClick=${(_event) => openRunners()}
+	>
+		<span>Runners</span>
+		<small class="count" aria-hidden="true">${() => online()}</small>
+	</button>`
+}

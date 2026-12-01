@@ -35,7 +35,7 @@ import { marked, showMessage } from '../modules/search/client.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openTaskForm } from './schedule.js'
 import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
-import { openFeedback, openVersion } from './settings.js'
+import { openFeedback, openRunners, openVersion } from './settings.js'
 import { listKey, listLabel, toggleList } from './panel-toggle.js'
 
 const RECENT = 'arbe.recent'
@@ -156,7 +156,7 @@ export function Jump() {
 			},
 			!phone() && { label: listLabel(), note: listKey, run: toggleList },
 			{ label: 'Settings', run: press('.settings-toggle') },
-			{ label: 'Runners', run: press('.runner-toggle') },
+			{ label: 'Runners', run: openRunners },
 			on('schedule') && {
 				label: 'Scheduled tasks',
 				run: press('.schedule-toggle'),

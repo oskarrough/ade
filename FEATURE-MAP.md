@@ -49,7 +49,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in arbe.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites `address`, null when nobody else can reach the house); keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in arbe.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
@@ -159,7 +159,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     PickerBot            bots in the picker
   agent.js               agent labels and live work: doing, agentTo, formatAgent, lastToolCall, liveOf, modelsOf
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered
-  runner.js              runner list, ConnectRunner; Stranded, runnersWith
+  runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one); Stranded, runnersWith
   bot.js                 BotSettings, ForgetBot, new bot, botThreads, botMenu, BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
@@ -182,7 +182,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            Settings: People, Devices, Bots, Memory, Director, Modules, About arbe and Send feedback as Sections; the unsaved bar
+  settings.js            Settings: People, Devices, Runners, Bots, Memory, Director, Modules, About arbe and Send feedback as Sections; the unsaved bar
   people.js              Settings' People and Devices, the owner's: whether only invited people get in, invite links, who's in; the owner link; Unreachable when no address but localhost; in arbe desktop, Join another house (desktop.js joinHouse) for anyone
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
@@ -238,7 +238,7 @@ Where a feature lives:
 - Right-click menus: desktop.js nativeMenu, thread-list.js threadMenu, thread.js messageMenu, bot.js botMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
 - The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts, messageIds and `close`, which has read.stop tell the tables of every commit, docs/server.md.
-- A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.
+- A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings, `openRunners` (the foot's `RunnersButton` and Jump) its Runners; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.
 - Releases: scripts/release.sh (`pnpm release`) tags main `v*` with the subjects since the last, signed with the desktop update key (house.sh digest); server.js readRelease/stageNewest/takeStaged (`.release`, `<folder>.next` swapped in on restart); desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.
 - The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted for its error page; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Switch server…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without arbe installed, its own arbe and Node, the newest release, fetched on first start, and newer ones staged in arbe.next by updateHouse, found by newest_release from git's tag list, only when signed (verify) and new enough for this app (too_old; house.go tooOld says so); a release that doesn't come up goes back to arbe.old (run), and the store it converted goes back too (server.js unconverted); login, pi in a terminal for Desktop.Login, which the model picker's LogIn in client/runner.js calls; key, the owner key ownerKey puts in the window's cookie).
 - Desktop update checks: desktop updates.go watchUpdates (10 seconds after launch, every 10 minutes, on window focus at most every 5), lookForApp (the latest release's manifest, then the updater plugin's window), updateHouse.
@@ -249,7 +249,7 @@ Where a feature lives:
 Build from these; a new panel, row or button takes its sibling's markup and class and adds no CSS of its own. A control gets its look only in base.css; a rule for a place sets layout only. Quoted names are the CSS files' section comments.
 
 - Buttons ("Three buttons"): plain `button` (bordered), `button.ghost`, `button.primary`; `data-danger`, `.small`; `.send` and `.row` look their own. Fields: `input`, `textarea`, `select`, `.bare`, `.draft`.
-- Popover: `Popover` (popover.js) takes a button and opens `div.popover[popover]` from it, placed by `placePopover` and again as it resizes, a sheet on phones; `modal` (Settings) centres it larger over a dimmed page, the whole screen on phones; jump.js and the @mentions place theirs by hand; panes.js `Panes` (`.panes .pane`, "A detail covers") gives header, back and actions, or with `beside` both pages side by side (`.panes.beside`); sections.js `Sections` builds on it. Used by settings, runners, context; the model picker and @mentions are the frame without panes.
+- Popover: `Popover` (popover.js) takes a button and opens `div.popover[popover]` from it, placed by `placePopover` and again as it resizes, a sheet on phones; `modal` (Settings) centres it larger over a dimmed page, the whole screen on phones; jump.js and the @mentions place theirs by hand; panes.js `Panes` (`.panes .pane`, "A detail covers") gives header, back and actions, or with `beside` both pages side by side (`.panes.beside`); sections.js `Sections` builds on it. Used by settings, context; the model picker and @mentions are the frame without panes.
 - Popover rows: `ul.rows > li` ("One row across"); a row you press holds one `button.row`.
 - Model controls: model-picker.js `ModelPicker`, `.model-controls`: `.search`, `.list`, `.models`, `.foot`, `.thinking`. Cmd-K, the @ and / list and the model picker share one `.list` and one keyboard, list-keys.js `listKeys`.
 - Left aside: thread-list.js `ThreadList`, `.thread-list`, panel-toggle.js `ListToggle` (`button.list-toggle`, `body.list-shut`), `ul.top-row`, `ul.inbox-row`, `li > .row`, `.thread-family`, `.list-foot`, `.foot-toggle`.

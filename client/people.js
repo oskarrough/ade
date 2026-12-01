@@ -101,7 +101,13 @@ export function People(props) {
 						<span>Invite someone</span>
 						<small
 							>An invite link brings them in under the name you give. They paste it into arbe
-							desktop’s Join a friend’s, or open it in a browser.</small
+							desktop’s Join a friend’s, or open it in a browser. Someone outside your tailnet first
+							needs this machine
+							<a href="https://tailscale.com/kb/1084/sharing" target="_blank" rel="noopener"
+								>shared with them</a
+							>
+							in Tailscale. A runner isn’t a way in: it only lends their own machine to the
+							house.</small
 						>
 					</div>
 					<form

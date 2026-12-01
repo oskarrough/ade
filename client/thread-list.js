@@ -32,9 +32,8 @@ import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
 import { copyText, nativeMenu } from './desktop.js'
 import { openSide } from './side.js'
-import { RunnerList } from './runner.js'
 import { openTaskForm, ScheduledTaskList } from './schedule.js'
-import { Settings } from './settings.js'
+import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
 import { SearchField } from '../modules/search/client.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
@@ -142,7 +141,7 @@ export function ThreadList() {
 			<${GetApp} />
 			<footer class="list-foot">
 				<${Settings} />
-				<${RunnerList} />
+				<${RunnersButton} />
 				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledTaskList} /><//>
 				<${FootUpdate} />
 			</footer>

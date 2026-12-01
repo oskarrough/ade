@@ -16,7 +16,6 @@ import {
 import { rowOf, lastToolCall, modelsOf, thinkingWord } from './agent.js'
 import { choose, configure, recipients, toFor } from './composer.js'
 import { Popover } from './popover.js'
-import { Panes } from './panes.js'
 import { report } from './notice.js'
 import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
@@ -129,9 +128,9 @@ function AgentRow(props) {
 	`
 }
 
-export function RunnerList() {
-	let panel
-	const online = () => runners.filter((runner) => runner.online).length
+/** Settings' Runners: what a runner is for, every runner with its state, and the form that adds one. `onPeople` opens
+ * People, for the owner, who invites a person there instead. */
+export function Runners(props) {
 	/** Agents working or waiting, read once for every row: a thread's status turns with its agents', so idle threads are skipped whole */
 	const active = createMemo(() =>
 		threadRows()
@@ -147,29 +146,28 @@ export function RunnerList() {
 			),
 	)
 	return html`
-		<${Popover}
-			class="runner-list"
-			button=${() =>
-				html`<button
-					class="ghost small foot-toggle runner-toggle"
-					type="button"
-					aria-label=${() => `Runners, ${online()} online`}
-					title=${() => `${online()} runner${online() === 1 ? '' : 's'} online`}
+		<div class="runner-page">
+			<p class="mute">
+				A runner lends a machine to this house, so agents can work on it.
+				<${Show} when=${() => props.onPeople}>
+					To bring a person in instead, invite them from
+					<a
+						href="#people"
+						onClick=${(event) => {
+							event.preventDefault()
+							props.onPeople()
+						}}
+						>People</a
+					>.
+				<//>
+			</p>
+			<ul class="rows">
+				<${For} each=${() => runners}
+					>${(runner) => html`<${RunnerItem} runner=${() => runner} active=${() => active()} />`}<//
 				>
-					<span>Runners</span>
-					<small class="count" aria-hidden="true">${() => online()}</small>
-				</button>`}
-			ref=${(el) => (panel = el)}
-		>
-			<${Panes} title="Runners" open=${() => false} onClose=${(_event) => panel.hidePopover()}>
-				<ul class="rows">
-					<${For} each=${() => runners}
-						>${(runner) => html`<${RunnerItem} runner=${() => runner} active=${() => active()} />`}<//
-					>
-				</ul>
-				<${ConnectRunner} />
-			<//>
-		<//>
+			</ul>
+			<div data-find="add-runner"><${ConnectRunner} /></div>
+		</div>
 	`
 }
 
@@ -193,7 +191,7 @@ function RunnerItem(props) {
 		if (minted()?.name === name) setMinted(null)
 	})
 	return html`
-		<li>
+		<li data-find=${() => `runner-${props.runner.name}`}>
 			<${Dot} state=${() => dotOf(props.runner)} />
 			<div>
 				<span>${() => props.runner.name}</span>
@@ -363,15 +361,11 @@ export function ConnectRunner(props) {
 						${() => (copied() === 'connect' ? 'Copied' : 'Copy')}
 					</button>
 				</div>
-				<${Show}
-					when=${() =>
-						/^curl -fsSL https?:\/\/(localhost|127(?:\.\d+){3}|\[::1\])[:/]/i.test(
-							minted().connect,
-						)}
-				>
+				<${Show} when=${() => minted().address === null}>
 					<p class="mute">
-						Other machines can't reach this server. Run <code>tailscale serve</code> on its port to
-						reach it from one.
+						Nobody else can reach this house: it’s open only on this machine, so these commands work
+						only here. Run <code>tailscale serve --bg ${() => minted().servePort}</code> here, then
+						add the runner again for commands that work from another machine.
 					</p>
 				<//>
 			<//>

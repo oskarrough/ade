@@ -3938,7 +3938,12 @@ const routes = /** @type {[string, Function][]} */ ([
 		// runner, only its maker gets. Its maker or the owner revokes it.
 		'POST /api/runners': async (req) => {
 			const body = await input(req)
-			return mintKey(String(body.name ?? ''), origin(req), body.key, user(req))
+			const address = await reachableAt(req)
+			return {
+				...(await mintKey(String(body.name ?? ''), address ?? origin(req), body.key, user(req))),
+				address,
+				servePort,
+			}
 		},
 		'DELETE /api/runners/:name': (req, name, url) =>
 			revoke(name, url.searchParams.get('key') ?? undefined, user(req)),
@@ -4818,14 +4823,13 @@ const servedAt = () =>
 const reachableAt = async (req) =>
 	(await servedAt()) ?? (loopbackHost(req) ? onNetwork(origin(req)) : origin(req))
 /**
- * A new key for a runner, replacing its old one, whose runner is cut off. A name is its maker's for good, revoked or
- * not: only they get it a key. A name the owner's runners had before makers were kept, the server's own among them, is
+ * A new key for a runner, replacing its old one, whose runner is cut off, and the commands that connect it to `server`.
+ * A name is its maker's for good, revoked or not: only they get it a key. A name the owner's runners had before makers were kept, the server's own among them, is
  * the owner's.
  */
 async function mintKey(name, server, requestKey, by = owner) {
 	if (!/^[\w.-]+$/.test(name))
 		throw new Error('name the runner: letters, digits, dot, dash or underscore')
-	server = onNetwork(server) ?? server
 	const key = newKey('air_', requestKey, name, by)
 	const replaced = await commit(async (tx) => {
 		const [all, makers, seen, own] = [
