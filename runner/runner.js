@@ -555,7 +555,7 @@ async function connect() {
 			file.startsWith(os.homedir()) ? `~${file.slice(os.homedir().length)}` : file
 		console.log(
 			[
-				`${name} is online${args['read-only'] ? ', read-only' : ''}`,
+				`${name} is online${process.env.ARBE_BOX ? ' in a box' : ''}${args['read-only'] ? ', read-only' : ''}`,
 				`  server  ${server}`,
 				...roots.map((root, index) => `  ${index ? '      ' : 'folder'}  ${home(root)}`),
 				`  log     ${home(logFile)}`,

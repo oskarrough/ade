@@ -131,7 +131,8 @@ function ready(name) {
 		say("Docker isn't running here. Start it, then run this again.")
 		return false
 	}
-	console.log(`Building ${name}'s box (a few minutes the first time)…`)
+	const first = docker(['image', 'inspect', image], { stdio: 'ignore' }).status !== 0
+	console.log(first ? 'Building the box, a few minutes the first time…' : 'Building the box…')
 	const built = docker(['build', '-q', '-t', image, '-'], { input: dockerfile })
 	if (built.status !== 0) {
 		say(`Building the box failed:\n${built.stderr}`)
@@ -173,8 +174,8 @@ export async function boxLogin({ name }) {
 			'  git config --global user.name "Your Name"',
 			'  git config --global user.email you@example.com',
 			'',
-			`Type exit when you're done, and start ${name} again without --login.`,
-			`Anyone using ${name} spends these logins, and pushes as that GitHub login.`,
+			"Type exit when you're done, and start the box again without --login.",
+			'Anyone using it spends these logins, and pushes as that GitHub login.',
 			'',
 		].join('\n'),
 	)
@@ -197,7 +198,7 @@ export async function box({ server, name, key, dirs, flags, loginLine }) {
 			`\n${name}'s box needs a model login. Sign in to one in its shell, then start ${name} again:\n\n  ${loginLine}\n`,
 		)
 
-	console.log(`Starting ${name} in its box…`)
+	console.log('Starting the box…')
 	const container = `arbe-runner-${name}`
 	const child = spawn(
 		'docker',
