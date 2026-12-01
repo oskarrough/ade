@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16
+
+- The app icon file is 60 KB instead of 1.2 MB, so the installer and the update window carry less.
+
 ## 0.1.15
 
 - On Windows, Update opens the update window with the release notes and its buttons, instead of a black window that never installed anything.
