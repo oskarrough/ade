@@ -2401,7 +2401,8 @@ button.foot-toggle {
 			text-overflow: ellipsis;
 			white-space: nowrap;
 
-			&[aria-hidden='true'] {
+			/* Solid writes a true boolean attribute as present-but-empty, not the string 'true'. */
+			&[aria-hidden] {
 				visibility: hidden;
 			}
 		}
