@@ -2340,6 +2340,36 @@ connect-runner {
 	.bad {
 		color: var(--wait);
 	}
+
+	/* Invite someone's steps: what fixes reaching the house, the share link, the message; a step waits greyed */
+	.invite-steps {
+		margin: var(--space-3) 0 0;
+		padding-left: var(--space-5);
+
+		> li + li {
+			margin-top: var(--space-3);
+		}
+
+		form {
+			margin-top: var(--space-2);
+		}
+
+		[aria-disabled='true'] {
+			opacity: 0.5;
+		}
+
+		/* The message wraps across the whole width, its copy under it */
+		.command {
+			pre {
+				padding-right: var(--space-2);
+			}
+
+			button {
+				position: static;
+				margin-top: var(--space-2);
+			}
+		}
+	}
 }
 
 /* The list's foot: settings, runners, scheduled and What's new (or Update) in one quiet line. */

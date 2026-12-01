@@ -40,8 +40,10 @@ const usage = `arbe [--server url] <command>
   revoke <runner>  take its key away: it goes offline and leaves the list
   stop <thread>    stop its agents and commands
   link             on the house's machine: a link that brings a browser on another device in as the owner
-  invite <name>    a key with their name on it, as a link that brings their browser in as them;
-                   inviting again replaces it. Invites are the only way in besides your own key
+  invite <name>    a key with their name on it, and the message to send them: join this machine on
+                   Tailscale, then open the link that brings their browser in as them. --share <link>
+                   keeps the Tailscale share link for every invite after. Inviting again replaces the
+                   key. Invites are the only way in besides your own key
   uninvite <name>  take the invite back: its key opens nothing from the next request
   invites          who holds an invite
   import <runner> [session]
@@ -81,6 +83,7 @@ const {
 	all: { type: 'boolean' },
 	after: { type: 'string' },
 	message: { type: 'string' },
+	share: { type: 'string' },
 	help: { type: 'boolean', short: 'h' },
 })
 
@@ -351,15 +354,27 @@ const commands = {
 		if (fix) console.log(unreachable(fix, servePort))
 		else if (local !== link) console.log(`On this machine: ${local}`)
 	},
-	/** A key with a name on it, as a link that brings their browser in */
+	/** The message the owner sends a friend: join the machine on Tailscale, then open the invite link; `--share` keeps
+	 * the Tailscale share link for every invite after. Unreachable, the step that fixes it instead. */
 	async invite() {
 		const name = rest[0]
 		if (!name)
 			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
-		const { link } = await api('POST', '/api/invites', { name })
+		const { message, fix, servePort, share, machine } = await api('POST', '/api/invites', {
+			name,
+			...(flags.share !== undefined && { share: flags.share }),
+		})
+		if (!message) {
+			console.log(`${unreachable(fix, servePort)}\nThen run \`arbe invite ${name}\` again.`)
+			return
+		}
 		console.log(
-			`${name} can use every runner in this house, yours included, and their agents run as you there.\n\nSend ${name} this link; it brings their browser in as ${name}:\n  ${link}\nIf they reach this house at another address, put the same #key=… after that one.`,
+			`${name} can use every runner in this house, yours included, and their agents run as you there. Send ${name} this:\n\n${message}`,
 		)
+		if (!share)
+			console.log(
+				`\nSo they can reach this machine, share it in Tailscale at ${machine}, then add its reusable link once with \`arbe invite ${name} --share <link>\`.`,
+			)
 	},
 	async uninvite() {
 		await api('DELETE', `/api/invites/${encodeURIComponent(rest[0] ?? '')}`)

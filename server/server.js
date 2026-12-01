@@ -3928,24 +3928,40 @@ const routes = /** @type {[string, Function][]} */ ([
 				address,
 				servePort,
 				fix: address === null ? await serveFix() : null,
+				share: settings.config.share ?? '',
+				machine: await tailscaleMachine(),
 				invites: Object.entries(all).map(([name, invited]) => {
 					const key = invited.seed && inviteKey(name, invited.seed)
+					const link = key && sha256(key) === invited.key ? `${server}/#key=${key}` : null
 					return {
 						name,
 						at: invited.at,
-						link: key && sha256(key) === invited.key ? `${server}/#key=${key}` : null,
+						link,
+						message: link && address !== null ? inviteMessage(link) : null,
 					}
 				}),
 			}
 		},
+		/** Invites someone; `share`, the Tailscale share link, is kept for every invite after, and empty forgets it */
 		'POST /api/invites': async (req) => {
 			ownerOnly(req, 'Only the owner invites')
 			const body = await input(req)
-			return invite(
-				String(body.name ?? '').trim(),
-				(await reachableAt(req)) ?? origin(req),
-				body.key,
-			)
+			if (body.share !== undefined) await saveShare(body.share)
+			const address = await reachableAt(req)
+			const invited = await invite(String(body.name ?? '').trim(), address ?? origin(req), body.key)
+			return {
+				...invited,
+				message: address === null ? null : inviteMessage(invited.link),
+				fix: address === null ? await serveFix() : null,
+				servePort,
+				share: settings.config.share ?? '',
+				machine: await tailscaleMachine(),
+			}
+		},
+		/** Keeps the Tailscale share link that every invite's message starts with; empty forgets it */
+		'POST /api/share': async (req) => {
+			ownerOnly(req, 'Only the owner shares the house')
+			return { share: await saveShare((await input(req)).share) }
 		},
 		'DELETE /api/invites/:name': (req, name, url) => {
 			ownerOnly(req, 'Only the owner takes an invite back')
@@ -4894,6 +4910,37 @@ async function revoke(name, requestKey, by = owner) {
 }
 
 // ── Invites ───────────────────────────────────────────────────────────────
+
+/** What the owner sends a friend: join the machine on Tailscale, when there's a share link, then open the invite */
+const inviteMessage = (link) =>
+	settings.config.share
+		? `1. Join my machine on Tailscale: ${settings.config.share}\n2. Then open arbe: ${link}`
+		: `Open arbe: ${link}`
+/** Keeps the Tailscale share link in arbe.json, taken up at once without a restart; empty forgets it */
+async function saveShare(given) {
+	const share = typeof given === 'string' ? given.trim() : ''
+	if (share && !/^https:\/\/\S+$/.test(share))
+		throw new Error('a Tailscale share link starts with https://')
+	const { config: onDisk } = await readConfig()
+	for (const config of [onDisk, settings.config])
+		if (share) config.share = share
+		else delete config.share
+	writeFileSync(settings.file, `${JSON.stringify(onDisk, null, '\t')}\n`)
+	return share
+}
+/** This machine's page in Tailscale's admin console, where its Share button is; the machines list without Tailscale */
+const tailscaleMachine = () =>
+	new Promise((resolve) => {
+		const machines = 'https://login.tailscale.com/admin/machines'
+		execFile('tailscale', ['status', '--json'], { timeout: 3000 }, (error, out) => {
+			try {
+				const ip = JSON.parse(out).Self?.TailscaleIPs?.find((one) => one.includes('.'))
+				resolve(!error && ip ? `${machines}/${ip}` : machines)
+			} catch {
+				resolve(machines)
+			}
+		})
+	})
 
 /** An invite's key, from its seed and the owner key, so its link can be shown again while the store holds no key */
 const inviteKey = (name, seed) => newKey('aik_', seed, name)
