@@ -3,7 +3,7 @@
 Where things live, so you open the right file first. The README says what each thing is; this says where it is.
 
 ```
-bin.js                   the `ade` executable: server, CLI commands or runner
+bin.js                   the `arbe` executable: server, CLI commands or runner
 server/
   server.js              the server: Pi Durable store, tasks, HTTP API, /ws, runners, settings
     Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
@@ -11,6 +11,8 @@ server/
     person                            whether a person wrote a message
     ownAnswer, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
     botsByName, convertBots           a store whose bots are keyed by name, converted at startup after a backup
+    fromAde, convertFromAde           a store with ade's kinds and read tables, renamed to arbe's at startup after a backup
+    adeCookie                         a browser's key under ade's cookie name, kept again under arbe's
     memberKey                         a bot an older message names, by the thread's `aliases`
     address, whom, modelOn, reach     whom a `to` asks, on which runner and model
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
@@ -36,7 +38,7 @@ server/
     finishShell                       a shell's output and outcome, committed together
     work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
     threadIds, threadList, threadRows, threadRow, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares
-    listFacts, placedTo               what a whole list reads of messages and agents, from the `ade_` tables while they're current
+    listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables while they're current
     factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
@@ -47,23 +49,24 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in ade.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in arbe.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
-    fromAgent, agentPeer              an agent's command on this machine (runner.js sets ADE_AGENT_OF) writes nothing
+    fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
     exampleShed                       the walkthrough's example thread (POST /api/threads/shed)
     routes                            every HTTP route
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
     mintKey, revoke, Makers, upgrade  runner keys, who made a guest's runner, and sockets; a module's `connect` socket
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
-  read.js                the `ade_` tables, the house as SQL in ade's database: SCHEMA, projector (one function per kind of
+  read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf, fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
                          and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   version.js             watchVersion: the client version and whether server code changed since startup
-  modules.js             builtIn, dataDir, ade.json, MODULES; loads each module's server and runner half;
+  modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
+                         moveFromAde, moveBack: a machine's ade folders and files moved to arbe's once, and back
                          leftovers: an off module's `off(core)` settles the tasks it left
 runner/
   runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine
@@ -94,7 +97,7 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
     agent/               canvas_act's action schema from tldraw's agent starter kit
     tldraw.js            the one place tldraw's version is named
-  inbox.js               `ask_person`, openQuestion, openQuestions (from the `ade_` tables), itemOf, list, the `inbox` feed a thread at a time; serve (GET /api/inbox, dismissals)
+  inbox.js               `ask_person`, openQuestion, openQuestions (from the `arbe_` tables), itemOf, list, the `inbox` feed a thread at a time; serve (GET /api/inbox, dismissals)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,
                          entryStored, pending, taskForChange, cancel, control, checker, checkOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `checked` phase; serve
@@ -120,6 +123,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the walkthrough and the app's page; the promises every change serves
   client.js              root: the chat, or the live system around it
+  from-ade.js            this device's `ade.…` localStorage keys moved to `arbe.…` before anything reads them
   server.js              the server as the client sees it: api, write, the one socket, restart and restarting (reload once it's back), in-memory feed store (`subscribeView` with its `heard`, `feedView`, `feedItem`, `caughtUp`),
                          actions (`archiveThread`, `renameThread`, `dismiss`, `forgetBot`, `revokeRunner`), threadOf, familyOf, forksIn, current, page, openThread, fork, earlier, loadEarlier, sending, me
   thread.js              one thread on screen
@@ -159,7 +163,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   bot.js                 BotSettings, ForgetBot, new bot, botThreads, botMenu, BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
-  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionRows (About ade's version and Update)
+  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionRows (About arbe's version and Update)
   feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
@@ -178,7 +182,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            Settings: People, Devices, Bots, Memory, Director, Modules, About ade and Send feedback as Sections; the unsaved bar
+  settings.js            Settings: People, Devices, Bots, Memory, Director, Modules, About arbe and Send feedback as Sections; the unsaved bar
   people.js              Settings' People and Devices, the owner's: whether only invited people get in, invite links, who's in; the owner link
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
@@ -234,9 +238,9 @@ Where a feature lives:
 - Right-click menus: desktop.js nativeMenu, thread-list.js threadMenu, thread.js messageMenu, bot.js botMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
 - The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts, messageIds and `close`, which has read.stop tell the tables of every commit, docs/server.md.
-- A page behind its ade: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.
+- A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.
 - Releases: scripts/release.sh (`pnpm release`) tags main `v*` with the subjects since the last, signed with the desktop update key (house.sh digest); server.js readRelease/stageNewest/takeStaged (`.release`, `<folder>.next` swapped in on restart); desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.
-- The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted for its error page; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Switch server…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without ade installed, its own ade and Node, the newest release, fetched on first start, and newer ones staged hourly in ade.next by updateHouse, only when signed (verify) and new enough for this app (too_old; house.go tooOld says so); a release that doesn't come up goes back to ade.old (run), and the store it converted goes back too (server.js unconverted); login, pi in a terminal for Desktop.Login, which the model picker's LogIn in client/runner.js calls; key, the owner key ownerKey puts in the window's cookie).
+- The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted for its error page; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Switch server…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without arbe installed, its own arbe and Node, the newest release, fetched on first start, and newer ones staged hourly in arbe.next by updateHouse, only when signed (verify) and new enough for this app (too_old; house.go tooOld says so); a release that doesn't come up goes back to arbe.old (run), and the store it converted goes back too (server.js unconverted); login, pi in a terminal for Desktop.Login, which the model picker's LogIn in client/runner.js calls; key, the owner key ownerKey puts in the window's cookie).
 - The desktop window: desktop main.go (`Desktop.Menu`, `Desktop.SendFeedback`, `Desktop.CancelSwitch`, `openSwitchServer`), preload.js; releases: release.sh tags, .github/workflows/desktop-release.yml builds and publishes.
 
 ## UI parts

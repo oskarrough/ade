@@ -6,7 +6,7 @@
  * writes) and their cost as pi prices the model. Compaction summaries are what Pi's own ledger of each conversation's
  * spend (`pi.usage`) holds beyond its turns, dated by the compactions it wrote. Calls modules make for themselves
  * (titles, memory lines and merges, the director's picks, recaps) go through util's `complete`, which hands what each
- * spent to `spent`; that is kept on the thread's `ade.usage` doc, an hour's calls of one purpose and model together.
+ * spent to `spent`; that is kept on the thread's `arbe.usage` doc, an hour's calls of one purpose and model together.
  * With the module off, nothing is kept.
  *
  * The cost is the list price, which a subscription login (Claude Code, ChatGPT) never bills, so it's `billed` only
@@ -37,7 +37,7 @@ const HOUR = 3_600_000
 
 /** A thread's module calls, an hour's calls of one purpose and model in each bucket */
 const Spent = defineDoc({
-	kind: 'ade.usage',
+	kind: 'arbe.usage',
 	version: 1,
 	scope: 'conversation',
 	history: 'latest',
@@ -413,7 +413,7 @@ export function server(core) {
 		match: (change) => {
 			if (change.type === 'entry') return change.value.kind === 'pi.assistant'
 			if (change.type === 'document')
-				return ['pi.usage', 'ade.usage', 'ade.thread'].includes(change.record.kind)
+				return ['pi.usage', 'arbe.usage', 'arbe.thread'].includes(change.record.kind)
 			return false
 		},
 	})
@@ -428,7 +428,7 @@ export function server(core) {
 			if (change.type === 'document')
 				return (
 					change.record.kind === 'pi.usage' ||
-					(change.record.kind === 'ade.usage' && change.conversationId === id)
+					(change.record.kind === 'arbe.usage' && change.conversationId === id)
 				)
 			return false
 		},

@@ -51,5 +51,5 @@ export function server() {
 			return { output: [{ type: 'text', text: text || 'Nothing found.' }] }
 		},
 	})
-	return { extension: defineExtension({ name: 'ade.web-search', tools: [search] }) }
+	return { extension: defineExtension({ name: 'arbe.web-search', tools: [search] }) }
 }

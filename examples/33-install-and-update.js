@@ -26,7 +26,7 @@ import {
 const tmp = path.dirname(db)
 const HOME = path.join(tmp, 'installed-home')
 mkdirSync(HOME)
-const installed = path.join(HOME, '.local', 'share', 'ade', 'runner')
+const installed = path.join(HOME, '.local', 'share', 'arbe', 'runner')
 const runnerOf = async (name) =>
 	(await api('GET', '/api/runners')).json.find((r) => r.name === name)
 const ask = async (id, n) => {
@@ -39,7 +39,7 @@ let srv = await server()
 const port = new URL(base).port
 const key = await keyFor('fresh')
 command('sh', ['-c', `curl -fsSL ${base}/connect-runner | sh -s -- --dir ${dir} --name fresh`], {
-	env: { ...process.env, HOME, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '', ADE_KEY: key },
+	env: { ...process.env, HOME, XDG_CONFIG_HOME: '', XDG_DATA_HOME: '', ARBE_KEY: key },
 })
 check(
 	await until(async () => (await runnerOf('fresh'))?.online, 60000),
@@ -48,10 +48,10 @@ check(
 const before = readFileSync(path.join(installed, 'version'), 'utf8')
 check(!(await runnerOf('fresh')).outdated, "it runs the server's own runner")
 check(
-	readdirSync(path.join(HOME, '.config', 'ade')).some(
-		(file) => readFileSync(path.join(HOME, '.config', 'ade', file), 'utf8') === key,
+	readdirSync(path.join(HOME, '.config', 'arbe')).some(
+		(file) => readFileSync(path.join(HOME, '.config', 'arbe', file), 'utf8') === key,
 	),
-	'and keeps its key in ~/.config/ade, for starts without curl',
+	'and keeps its key in ~/.config/arbe, for starts without curl',
 )
 const id = await createThread('installed')
 check((await ask(id, 1)).includes('echo@fresh heard'), 'an agent on it answers')
@@ -102,8 +102,8 @@ const checkout = await runnerOf('checkout')
 check(checkout?.outdated && checkout.online, 'a runner from a checkout is outdated, and stays up')
 const stoppable = start('runner/runner-updater.js', [base, '--name', 'stoppable', '--dir', dir], {
 	HOME,
-	ADE_HOME: installed,
-	ADE_KEY: await keyFor('stoppable'),
+	ARBE_HOME: installed,
+	ARBE_KEY: await keyFor('stoppable'),
 })
 check(await online('stoppable'), 'an updater starts its runner')
 await kill(stoppable)

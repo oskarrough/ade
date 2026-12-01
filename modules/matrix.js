@@ -1,4 +1,4 @@
-// Matrix rooms as ade threads. Every message posts once into its room's thread, or its Matrix thread's, even
+// Matrix rooms as arbe threads. Every message posts once into its room's thread, or its Matrix thread's, even
 // across restarts. Only MATRIX_USERS ask anyone: a mention asks MATRIX_AGENT and starts a Matrix thread, anything else
 // asks whom the thread last asked. Answers go back to the room in order, and a fork sends nothing.
 //
@@ -17,7 +17,7 @@ import { agentTo, speaker, errorLine, finished, background } from '../lib/util.j
 
 // `threads` keys a room by its id and a Matrix thread by its root event; `last` is each room's newest send.
 const MatrixBridge = defineDoc({
-	kind: 'ade.matrix.bridge',
+	kind: 'arbe.matrix.bridge',
 	version: 1,
 	scope: 'session',
 	checkpointWhen: () => true,
@@ -70,7 +70,7 @@ export function server(core) {
 	const roomPath = (room) => `/v3/rooms/${encodeURIComponent(room)}`
 
 	const MatrixSend = defineTask({
-		name: 'ade.matrix.send',
+		name: 'arbe.matrix.send',
 		version: 1,
 		initial:
 			/** @returns {{ phase: 'wait', wait?: number } | { phase: 'send', wait?: number }} */
@@ -150,7 +150,7 @@ export function server(core) {
 			{
 				room,
 				root,
-				txn: `ade-${bridge.salt}-${threadId}-${id}`,
+				txn: `arbe-${bridge.salt}-${threadId}-${id}`,
 				entry: id,
 				body: data.body,
 				after: bridge.last[room],
@@ -343,5 +343,5 @@ export function server(core) {
 	}
 	sync()
 
-	return { extension: defineExtension({ name: 'ade.matrix', tasks: [MatrixSend] }), posted }
+	return { extension: defineExtension({ name: 'arbe.matrix', tasks: [MatrixSend] }), posted }
 }

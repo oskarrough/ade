@@ -6,7 +6,7 @@ export const on = false
 export function server() {
 	return {
 		extension: defineExtension({
-			name: 'ade.mermaid',
+			name: 'arbe.mermaid',
 			sections: [
 				{
 					key: 'mermaid',

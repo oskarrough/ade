@@ -38,7 +38,7 @@ const GENERATION = 3
  * (`raw`); the agent reads all of it as data
  */
 export const Hooked = defineSignal({
-	name: 'ade.hooked',
+	name: 'arbe.hooked',
 	version: GENERATION,
 	schema: obj({
 		from: str(),
@@ -62,7 +62,7 @@ export const Hooked = defineSignal({
 /** A hook task's secret, the generation it was issued under, how many events it took, and whether the owner lets its
  * sender's text through; the task's own doc */
 const Hook = defineDoc({
-	kind: 'ade.hook',
+	kind: 'arbe.hook',
 	version: 1,
 	scope: 'task',
 	checkpointWhen: () => true,
@@ -87,7 +87,7 @@ export async function issue(tx, taskId) {
 }
 /** A hook issued under another generation, or none */
 const stale = (doc) => !doc.secret || doc.generation !== GENERATION
-const STALE = 'This hook is from an older ade; cancel it and schedule a new task'
+const STALE = 'This hook is from an older arbe; cancel it and schedule a new task'
 
 const sha256 = (text) => createHash('sha256').update(text).digest()
 const same = (given, secret) => timingSafeEqual(sha256(given), sha256(secret))
@@ -183,7 +183,7 @@ export function server(core) {
 	async function live(taskId, threadId = undefined) {
 		const record = await core.task(taskId)
 		if (
-			record?.kind !== 'ade.scheduled-task' ||
+			record?.kind !== 'arbe.scheduled-task' ||
 			record.input.schedule.on === undefined ||
 			record.state.status === 'terminal' ||
 			record.abortRequested ||

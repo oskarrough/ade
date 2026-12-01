@@ -214,7 +214,7 @@ const atHome = (await api('GET', `/api/threads/${home}`)).json.agents[0]
 await postEntry(home, 'where are you now?', { runner: 'desk', model: 'echo/echo', name: 'bot1' })
 v = await answered(home, 6)
 const own = (await api('GET', `/api/conversations/${atHome.conversation}`)).json.entries
-const told = text(own.filter((e) => e.kind === 'ade.delivery').at(-1)?.model[0])
+const told = text(own.filter((e) => e.kind === 'arbe.delivery').at(-1)?.model[0])
 check(
 	atHome.to.runner === 'laptop' &&
 		v.agents.length === 1 &&
@@ -273,7 +273,7 @@ await postEntry(shed, 'what did bot1 say?', 'echo/echo@desk')
 v = await answered(shed, 4)
 const plain = v.agents.find((a) => !a.to.name)
 const handed = (await api('GET', `/api/conversations/${plain?.conversation}`)).json.entries
-	?.filter((e) => e.kind === 'ade.delivery')
+	?.filter((e) => e.kind === 'arbe.delivery')
 	.map((e) => text(e.model[0]))
 check(
 	v.agents.map((a) => a.name).join() === 'bot1,echo@desk' &&
@@ -323,7 +323,7 @@ check(
 // A name changes hands: answers under it before were another bot's, so whoever takes it reads them
 const heldFor = async (thread, name) =>
 	(await conversationOf(await view(thread), name)).entries
-		.filter((entry) => entry.kind === 'ade.delivery')
+		.filter((entry) => entry.kind === 'arbe.delivery')
 		.flatMap((entry) => entry.data.held)
 for (const name of ['maple', 'pine'])
 	await api('POST', '/api/bots', { name, to: 'echo/echo@laptop' })

@@ -1,5 +1,5 @@
 /**
- * Every thread, archived ones included, as files a person can read without ade installed: one Markdown file and one
+ * Every thread, archived ones included, as files a person can read without arbe installed: one Markdown file and one
  * JSON file each.
  */
 import { byAgent } from '../lib/util.js'

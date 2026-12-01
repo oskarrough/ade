@@ -123,7 +123,7 @@ async function compaction(
 		`${runner}: the conversation is compacted with memory as its summary`,
 	)
 	const kept = (await conversation()).entries.find(
-		(entry) => entry.kind === 'ade.delivery' && entry.id >= compaction.head,
+		(entry) => entry.kind === 'arbe.delivery' && entry.id >= compaction.head,
 	)
 	const cut = await firstCut(id, view.agents[0].conversation)
 	check(
@@ -193,7 +193,7 @@ await Promise.all([
 // Past 70% of compactAt, but short of it, the messages the agent has seen get their lines, and nothing is merged
 await kill(srv)
 writeFileSync(
-	path.join(configDir, 'ade.json'),
+	path.join(configDir, 'arbe.json'),
 	JSON.stringify({ memory: { compactAt: COMPACT_AT } }),
 )
 srv = await server({ MODULES: '+memory' })

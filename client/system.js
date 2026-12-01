@@ -332,12 +332,12 @@ function width(key, property) {
 		},
 	}
 }
-const listWidth = width('ade.list-width', '--list-width')
-const sideWidth = width('ade.side-width', '--side-width')
+const listWidth = width('arbe.list-width', '--list-width')
+const sideWidth = width('arbe.side-width', '--side-width')
 
 /** Each thread's dragged width, by id, here on this device */
 const columnWidths = {
-	key: 'ade.column-widths',
+	key: 'arbe.column-widths',
 	all() {
 		try {
 			return JSON.parse(localStorage.getItem(this.key) ?? '{}')

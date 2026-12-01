@@ -1,4 +1,4 @@
-/** MODULES=+bots,+export: every thread, archived ones and forks included, exports as Markdown and JSON read without ade */
+/** MODULES=+bots,+export: every thread, archived ones and forks included, exports as Markdown and JSON read without arbe */
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import os from 'node:os'
@@ -105,7 +105,7 @@ check(
 )
 
 // The CLI fetches the same files over HTTP and writes them locally
-const outDir = mkdtempSync(path.join(os.tmpdir(), 'ade-export-'))
+const outDir = mkdtempSync(path.join(os.tmpdir(), 'arbe-export-'))
 const cli = await promisify(execFile)(
 	process.execPath,
 	['cli/cli.js', '--server', base, 'export', outDir],

@@ -18,7 +18,7 @@ import {
 	view,
 } from './lib.js'
 
-/** The `ade` command as installed, which hands every command to the CLI */
+/** The `arbe` command as installed, which hands every command to the CLI */
 const output = (...args) =>
 	promisify(execFile)(process.execPath, ['bin.js', '--server', base, ...args], {
 		cwd: repo,

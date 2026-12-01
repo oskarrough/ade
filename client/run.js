@@ -347,7 +347,7 @@ export function turnsOf(conversation) {
 	const turns = []
 	for (const entry of conversations[conversation] ?? []) {
 		const message = entry.model?.[0]
-		if (entry.kind === 'ade.delivery') {
+		if (entry.kind === 'arbe.delivery') {
 			turns.push({
 				key: `${conversation}:${entry.id}`,
 				delivery: entry.id,
@@ -416,7 +416,7 @@ export function timesOf(conversation) {
 		const time = entry.model?.[0]?.timestamp
 		if (time === undefined) continue
 		said.set(entry.id, time)
-		const held = entry.kind === 'ade.delivery' ? (entry.data?.held ?? []) : []
+		const held = entry.kind === 'arbe.delivery' ? (entry.data?.held ?? []) : []
 		if (!held.length) continue
 		const upTo = Math.max(...held)
 		asked.set(upTo, Math.min(asked.get(upTo) ?? Infinity, time))

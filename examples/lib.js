@@ -20,17 +20,17 @@ import {
 } from '@earendil-works/pi-ai/providers/faux'
 import { messageText as text, serveRunner } from '../runner/protocol.js'
 
-/** The shell's ade settings stay out of every server and runner an example starts: a dev shell's MODULES=+director routes posts with no `to` to nobody, and its TYPESAFE_API_KEY would send every pick to Jev. `shellEnv` keeps what was there, so a script like try.js can still layer its own MODULES on top. */
+/** The shell's arbe settings stay out of every server and runner an example starts: a dev shell's MODULES=+director routes posts with no `to` to nobody, and its TYPESAFE_API_KEY would send every pick to Jev. `shellEnv` keeps what was there, so a script like try.js can still layer its own MODULES on top. */
 export const shellEnv = {}
 for (const name of [
 	'MODULES',
 	'MEMORY_MODEL',
 	'SEARCH_URL',
 	'STATUS',
-	'ADE_KEY',
-	'ADE_LENT',
-	'ADE_AGENT_OF',
-	'ADE_SERVER',
+	'ARBE_KEY',
+	'ARBE_LENT',
+	'ARBE_AGENT_OF',
+	'ARBE_SERVER',
 	'SERVE_PORT',
 	'TYPESAFE_API_KEY',
 	'DIRECTOR_MODEL',
@@ -69,8 +69,8 @@ export let owner
 export const person = (name) => `~${name}+github`
 
 /** Its on-disk path, case as stored, since a shell's `pwd` prints that and macOS's temp folder sits behind a symlink */
-const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'ade-example-')))
-export const configDir = path.join(tmp, 'ade')
+const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'arbe-example-')))
+export const configDir = path.join(tmp, 'arbe')
 mkdirSync(configDir)
 export const db = path.join(tmp, 'store.sqlite')
 export const dir = path.join(tmp, 'folder')
@@ -160,7 +160,7 @@ export async function server(env = {}, { cwd, args = ['--no-runner'] } = {}) {
 		child.stdout.on('data', read)
 		child.once('exit', exited)
 	})
-	const listening = Number(/ade +http:\/\/127\.0\.0\.1:(\d+)/.exec(printed)?.[1])
+	const listening = Number(/arbe +http:\/\/127\.0\.0\.1:(\d+)/.exec(printed)?.[1])
 	if (port && listening !== port)
 		throw new Error(
 			`the server came back on ${listening}, not ${port}: something took its port meanwhile`,
@@ -179,7 +179,7 @@ export async function runner(name, { args = [], env = {}, wait = true, dir: fold
 		['--server', base, '--name', name, '--dir', folder, ...args],
 		{
 			HOME: home,
-			ADE_KEY: await keyFor(name),
+			ARBE_KEY: await keyFor(name),
 			...env,
 		},
 	)
@@ -233,7 +233,7 @@ export const conversationOf = async (thread, name) =>
 /** A thread's memory lines, from its raw Pi conversation */
 export const linesOf = async (id) =>
 	(await api('GET', `/api/conversations/${id}`)).json.entries
-		.filter((entry) => entry.kind === 'ade.line')
+		.filter((entry) => entry.kind === 'arbe.line')
 		.map((entry) => ({ id: entry.id, ...entry.data }))
 export const answers = (thread) => thread.entries.filter((entry) => entry.data.answer)
 export const brief = (thread) =>

@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import WebSocket from 'ws'
 import { api, base, check, configDir, db, done, owner, runner, server, until } from './lib.js'
 
-writeFileSync(path.join(configDir, 'ade.json'), JSON.stringify({}))
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({}))
 await server()
 await runner('laptop')
 const ownerKey = readFileSync(path.join(path.dirname(db), 'owner.key'), 'utf8').trim()
@@ -196,7 +196,7 @@ check(
 )
 
 // An invite whose name the owner later takes for their own is nobody, not the owner
-writeFileSync(path.join(configDir, 'ade.json'), JSON.stringify({ invites: true, owner: 'kim' }))
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ invites: true, owner: 'kim' }))
 await as(ownerKey, 'POST', '/api/restart')
 await until(async () => (await as(ownerKey, 'GET', '/api/server')).json.me === 'kim', 15000)
 const kimNow = await as(kim.key, 'GET', '/api/server')

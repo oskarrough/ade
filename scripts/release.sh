@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cuts a release of ade: tags origin's main as the next v<major>.<minor>.<patch>, with the subjects of the commits since
+# Cuts a release of arbe: tags origin's main as the next v<major>.<minor>.<patch>, with the subjects of the commits since
 # the previous release as its message, and pushes the tag. Installed houses, arbe desktop's and npx's, update only to
 # these. `pnpm release` takes the next patch; `pnpm release 0.3.0` names the version. The tag's last line signs its
 # files with arbe desktop's update key (desktop/README.md says where it lives), and installs take nothing unsigned.

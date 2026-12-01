@@ -21,7 +21,7 @@ import {
 	resolveModelScopeWithDiagnostics,
 	SettingsManager,
 } from '@earendil-works/pi-coding-agent'
-import { dataDir, load, ownerKeyHere } from '../server/modules.js'
+import { dataDir, load, moveFromAde, ownerKeyHere } from '../server/modules.js'
 import { runnerBundle, serveRunner } from './protocol.js'
 
 // Prefer the installed pi's default; an internal path change must not stop the runner.
@@ -33,7 +33,7 @@ const { values: args } = parseArgs({
 	options: {
 		server: {
 			type: 'string',
-			default: process.env.ADE_SERVER || 'http://localhost:3000',
+			default: process.env.ARBE_SERVER || 'http://localhost:3000',
 		},
 		name: { type: 'string' },
 		dir: { type: 'string', multiple: true, default: [process.cwd()] },
@@ -47,12 +47,12 @@ const { values: args } = parseArgs({
 	},
 })
 if (args.help) {
-	console.log(`ade runner [options]
+	console.log(`arbe runner [options]
 
-  On the server's machine, \`ade runner\` alone connects this folder, named after it.
-  Elsewhere, \`ade key <name>\` on the server's machine prints the line to run here.
+  On the server's machine, \`arbe runner\` alone connects this folder, named after it.
+  Elsewhere, \`arbe key <name>\` on the server's machine prints the line to run here.
 
-  --server url      server to dial (ADE_SERVER or http://localhost:3000)
+  --server url      server to dial (ARBE_SERVER or http://localhost:3000)
   --name name       runner's name, how threads address it (this folder's name)
   --dir folder      folder threads start in (current folder); repeat to suggest more
   --discover-dirs   offer git and jj checkouts beneath the folders
@@ -60,8 +60,8 @@ if (args.help) {
                     login on the server's machine, a friend by their tailnet login
   --allow name      also take work from this person or @runner; repeat for more
   --read-only       refuse writes and commands
-  --key key         runner key (else the one saved for its name, then ADE_KEY)
-  --key-file file   read the saved key here instead of ~/.config/ade/key.<name>
+  --key key         runner key (else the one saved for its name, then ARBE_KEY)
+  --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
   -h, --help        print these options`)
 	process.exit(0)
 }
@@ -69,7 +69,7 @@ const roots = [...new Set(args.dir.map((dir) => path.resolve(dir)))]
 const dir = roots[0]
 const server = new URL(args.server).origin
 // What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine
-process.env.ADE_AGENT_OF = server
+process.env.ARBE_AGENT_OF = server
 /** Named after its folder, as a runner's name is a word: anything else becomes a dash */
 const name =
 	args.name ||
@@ -78,7 +78,7 @@ const name =
 /** A word as a shell reads it back: quoted when it holds anything but plain characters */
 const quoted = (word) =>
 	/^[\w@%+=:,./~-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`
-/** The `ade runner` that starts this one again, with its flags but never its key, `more` in place of those it names */
+/** The `arbe runner` that starts this one again, with its flags but never its key, `more` in place of those it names */
 const again = (...more) => {
 	const kept = []
 	const flags = process.argv.slice(2)
@@ -87,21 +87,24 @@ const again = (...more) => {
 		if (![...more, '--key'].includes(flag)) kept.push(flags[index])
 		else if (value === undefined) index++
 	}
-	return ['ade runner', ...[...kept, ...more].map(quoted)].join(' ')
+	return ['arbe runner', ...[...kept, ...more].map(quoted)].join(' ')
 }
 const stop = (message) => {
 	console.log(message.replace(/\n\s*/g, ' '))
 	process.exit(1)
 }
-const config = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'ade')
+moveFromAde()
+const config = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'arbe')
 const keyFile = args['key-file'] || path.join(config, `key.${name}`)
-const lent = Boolean(process.env.ADE_LENT)
-const inherited = process.env.ADE_KEY
-const ownerKeyGiven = process.env.ADE_OWNER_KEY
+const lent = Boolean(process.env.ARBE_LENT)
+/** Started by an updater that can update it: an updater from before the rename, which never updates itself, says so as ADE_LAUNCHER */
+const launched = (process.env.ARBE_LAUNCHER || process.env.ADE_LAUNCHER) === '1'
+const inherited = process.env.ARBE_KEY
+const ownerKeyGiven = process.env.ARBE_OWNER_KEY
 // Agents' commands inherit this process's environment: they get neither key nor the mark of the server's own runner
-delete process.env.ADE_KEY
-delete process.env.ADE_OWNER_KEY
-delete process.env.ADE_LENT
+delete process.env.ARBE_KEY
+delete process.env.ARBE_OWNER_KEY
+delete process.env.ARBE_LENT
 /** A saved key, with the folder it was saved for; the connect-runner script saves the key alone */
 const saved = (() => {
 	try {
@@ -112,7 +115,7 @@ const saved = (() => {
 	}
 })()
 /**
- * The keys to try, in turn: one given by flag or file alone; else the one saved for this name, then ADE_KEY, which an
+ * The keys to try, in turn: one given by flag or file alone; else the one saved for this name, then ARBE_KEY, which an
  * agent's shell inherits from its own runner. The server's own runner has only the key the server gave it.
  */
 const keys = lent
@@ -151,7 +154,7 @@ async function ready() {
 		.then(async (res) => ({ ok: res.ok, json: await res.json().catch(() => []) }))
 		.catch(() =>
 			stop(
-				`No ade server answers at ${server}. Start one with \`ade\`, or name yours:\n  ${again('--server', 'http://<host>:3000')}`,
+				`No arbe server answers at ${server}. Start one with \`arbe\`, or name yours:\n  ${again('--server', 'http://<host>:3000')}`,
 			),
 		)
 	const holder = list.ok && list.json.find((runner) => runner.name === name)
@@ -188,12 +191,12 @@ async function mint() {
 	}).catch(() => undefined)
 	if (!res?.ok)
 		stop(
-			`${name} needs a key. Add it under Runners on the house's page, or on the server's machine run\n  ade key ${name}\nthen run the line it prints here.`,
+			`${name} needs a key. Add it under Runners on the house's page, or on the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`,
 		)
 	args.key = (await res.json()).key
 	save()
 }
-/** The key that got in, kept for its name and folder, so next time `ade runner` alone does */
+/** The key that got in, kept for its name and folder, so next time `arbe runner` alone does */
 const save = () => {
 	if (lent || args['key-file']) return
 	mkdirSync(config, { recursive: true })
@@ -372,7 +375,7 @@ async function connect() {
 		modelError: error ?? '',
 		version,
 		instance,
-		...(process.env.ADE_LAUNCHER === '1' ? { updates: '1' } : {}),
+		...(launched ? { updates: '1' } : {}),
 		...(args['read-only'] ? { readOnly: '1' } : {}),
 	})
 	if (error) {
@@ -489,7 +492,7 @@ const instance = randomUUID()
 let warned = false
 let remade = false
 function update() {
-	if (process.env.ADE_LAUNCHER === '1') {
+	if (launched) {
 		console.log(`${name}: the server runs a newer runner; updating…`)
 		process.exit(75)
 	}

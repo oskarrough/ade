@@ -1,5 +1,5 @@
 /**
- * What `pnpm fuzz` holds ade to while Bombadil clicks, types and reloads its way around a scratch server: no errors,
+ * What `pnpm fuzz` holds arbe to while Bombadil clicks, types and reloads its way around a scratch server: no errors,
  * drafts that survive leaving and reloading, sends that land or come back, and a sidebar that lists each thread once.
  * Each export is a property or an action Bombadil picks from; https://antithesishq.github.io/bombadil/ has the language.
  */

@@ -4,15 +4,15 @@
 		<meta charset="utf-8" />
 		<title>arbe desktop</title>
 		<script>
-			// The theme you pinned in ade, which the app remembers for this page; none follows the system
+			// The theme you pinned in arbe, which the app remembers for this page; none follows the system
 			const params = new URLSearchParams(location.search)
 			const theme = params.get('theme')
 			if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
 			const switchMode = params.get('switch') === '1'
 		</script>
 		<style>
-			/* ade's own type, colours, button and disclosure, from client/base.css, with the fonts beside this page,
-			   since nothing of ade's loads while it's down */
+			/* arbe's own type, colours, button and disclosure, from client/base.css, with the fonts beside this page,
+			   since nothing of arbe's loads while it's down */
 			@font-face {
 				font-family: 'Inter Variable';
 				src: url('fonts/InterVariable.woff2') format('woff2');
@@ -335,7 +335,7 @@
 	<body>
 		<main>
 			<div class="starting">
-				<h1>Starting ade</h1>
+				<h1>Starting arbe</h1>
 				<p class="step"></p>
 				<p class="detail"></p>
 				<details>
@@ -348,14 +348,14 @@
 				</details>
 			</div>
 			<div class="failed">
-				<h1 class="stopped-copy">Couldn’t start ade</h1>
-				<h1 class="waiting-copy">Can’t reach ade</h1>
+				<h1 class="stopped-copy">Couldn’t start arbe</h1>
+				<h1 class="waiting-copy">Can’t reach arbe</h1>
 				<p class="stopped-copy">
-					ade couldn’t finish starting on this computer. Try again, or tell the devs.
+					arbe couldn’t finish starting on this computer. Try again, or tell the devs.
 				</p>
 				<p class="waiting-copy">
-					Nothing answers at <code class="server"></code>. Checking every few seconds — ade opens by
-					itself once it’s up.
+					Nothing answers at <code class="server"></code>. Checking every few seconds — arbe opens
+					by itself once it’s up.
 				</p>
 				<p class="house"></p>
 				<p class="actions">
@@ -370,8 +370,8 @@
 							<span>Attach the startup log and server address</span>
 						</label>
 						<p class="public">
-							Feedback becomes a public issue on GitHub, at oskarrough/ade, with this app’s version
-							and your OS. Anyone can read it.
+							Feedback becomes a public issue on GitHub, at oskarrough/arbe2, with this app’s
+							version and your OS. Anyone can read it.
 						</p>
 						<div class="row">
 							<button type="submit" class="primary" id="feedback-send">Send</button>
@@ -393,7 +393,7 @@
 			<div class="switching-view">
 				<h1>Use another server</h1>
 				<p>
-					Enter an ade server’s address, like <code>http://localhost:3000</code> or a Tailscale
+					Enter an arbe server’s address, like <code>http://localhost:3000</code> or a Tailscale
 					address.
 				</p>
 				<form class="server-form">
@@ -440,7 +440,7 @@
 			}
 
 			$('#try').addEventListener('click', () => {
-				// Flip immediately into Starting ade so the click feels instant even before the poll ticks
+				// Flip immediately into Starting arbe so the click feels instant even before the poll ticks
 				document.body.classList.add('instant')
 				document.body.classList.remove('failed', 'stopped')
 				show($('.step'), 'Starting the server')

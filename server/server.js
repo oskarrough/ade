@@ -51,7 +51,17 @@ import {
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
 import { CodemodeSandbox } from '@earendil-works/pi-codemode'
-import { about, builtIn, dataDir, leftovers, load, loadEnvFile, readConfig } from './modules.js'
+import {
+	about,
+	builtIn,
+	dataDir,
+	leftovers,
+	load,
+	loadEnvFile,
+	moveBack,
+	moveFromAde,
+	readConfig,
+} from './modules.js'
 import { DEFAULT_VOICE } from '../modules/bots.js'
 import { WebSocketServer } from 'ws'
 import {
@@ -88,7 +98,7 @@ import {
 	runnerProvider,
 } from '../runner/protocol.js'
 
-/** The folder ade is in, with bin.js at its top */
+/** The folder arbe is in, with bin.js at its top */
 const root = path.dirname(import.meta.dirname)
 
 /**
@@ -123,11 +133,20 @@ const root = path.dirname(import.meta.dirname)
 
 // ── Start-up: store lock and port ─────────────────────────────────────────
 
+/** The files a machine from before the rename had under ade's names, moved first so everything below finds them */
+const movedFromAde = moveFromAde()
 /** Secrets like TYPESAFE_API_KEY and MATRIX_TOKEN, if set there; a shell var still wins */
 const envFile = loadEnvFile()
 
 /** One store, whatever the port */
-const file = process.env.DB_PATH || path.join(dataDir(), 'ade.sqlite')
+const file = process.env.DB_PATH || path.join(dataDir(), 'arbe.sqlite')
+const adeStore = path.join(path.dirname(dataDir()), 'ade', 'ade.sqlite')
+if (!process.env.DB_PATH && existsSync(adeStore) && !existsSync(file)) {
+	console.error(
+		`${adeStore} is still served by an older server; stop it, then start arbe to move it over`,
+	)
+	process.exit(1)
+}
 const lock = `${file}.lock`
 const alive = (pid) => {
 	try {
@@ -145,7 +164,7 @@ if (holder && holder !== process.pid && alive(holder)) {
 }
 writeFileSync(lock, String(process.pid))
 
-/** Everything the server prints, with the time, plus how it ended, next to its store: ade.sqlite logs to ade.log */
+/** Everything the server prints, with the time, plus how it ended, next to its store: arbe.sqlite logs to arbe.log */
 const logFile = `${file.replace(/\.sqlite$/, '')}.log`
 const logged = (text) => {
 	const time = new Date().toISOString()
@@ -178,10 +197,58 @@ process.on('exit', () => {
 	if (!unconverted || !existsSync(`${root}.old/bin.js`)) return
 	for (const suffix of ['-wal', '-shm']) rmSync(`${file}${suffix}`, { force: true })
 	renameSync(unconverted, file)
+	moveBack(movedFromAde)
 	console.log(
 		'stopped before it came up; the store is back as it was before this release converted it',
 	)
 })
+
+/**
+ * A store from before the rename keeps its records under ade's names, `ade.message` and the rest, and its read tables
+ * as `ade_threads` and the like. The server converts it before it opens it, under its lock and in one transaction, after
+ * a copy of the store goes beside it: each kind, task and signal named `ade.…` is named `arbe.…`, wherever a record
+ * holds it as a whole string, and the old read tables go, for the read model to make again under arbe's names.
+ */
+const fromAde = (() => {
+	if (!existsSync(file)) return false
+	const db = new DatabaseSync(file, { readOnly: true })
+	try {
+		return Boolean(
+			db
+				.prepare(
+					String.raw`select 1 from documents where kind like '"ade.%' union all select 1 from tasks where kind like '"ade.%' union all select 1 from sqlite_master where name like 'ade\_%' escape '\' limit 1`,
+				)
+				.get(),
+		)
+	} catch (error) {
+		if (/no such table/.test(error.message)) return false
+		throw error
+	} finally {
+		db.close()
+	}
+})()
+if (fromAde) {
+	const backup = [`${file}.before-arbe`, `${file}.before-arbe-${Date.now()}`].find(
+		(name) => !existsSync(name),
+	)
+	const db = new DatabaseSync(file)
+	try {
+		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
+		unconverted ??= backup
+		// The old read tables refer to each other; Pi's own tables have no foreign keys
+		db.exec('pragma foreign_keys = off; begin immediate')
+		try {
+			convertFromAde(db)
+			db.exec('commit')
+		} catch (error) {
+			db.exec('rollback')
+			throw error
+		}
+	} finally {
+		db.close()
+	}
+	console.log(`converted ade's names to arbe's; the store as it was is in ${backup}`)
+}
 
 /**
  * A store from before members kept a place in the thread: each still holds the list of every message it hadn't been
@@ -189,7 +256,7 @@ process.on('exit', () => {
  * under its lock and in one transaction, after a copy of the store goes beside it: every member's place at the newest
  * entry, its old list kept as `earlier`.
  */
-const oldThreads = String.raw`document_id in (select id from documents where kind = '"ade.thread"') and exists (select 1 from json_each(content, '$.agents') agent where agent.value -> '$.unseen' is not null)`
+const oldThreads = String.raw`document_id in (select id from documents where kind = '"arbe.thread"') and exists (select 1 from json_each(content, '$.agents') agent where agent.value -> '$.unseen' is not null)`
 const oldMembers = (() => {
 	if (!existsSync(file)) return false
 	const db = new DatabaseSync(file, { readOnly: true })
@@ -224,7 +291,7 @@ if (oldMembers) {
  * rename moved it everywhere. Bots are keyed by their home thread's id now. The server converts such a store before it
  * opens it, under its lock and in one transaction, after a copy of the store goes beside it (`convertBots`).
  */
-const oldBots = String.raw`select 1 from documents d join document_revisions r on r.document_id = d.id, json_each(r.content) where d.kind = '"ade.bots"' and value -> '$.home' is not null union all select 1 from documents d join document_revisions r on r.document_id = d.id, json_each(r.content, '$.agents') where d.kind = '"ade.thread"' and value -> '$.named' is not null limit 1`
+const oldBots = String.raw`select 1 from documents d join document_revisions r on r.document_id = d.id, json_each(r.content) where d.kind = '"arbe.bots"' and value -> '$.home' is not null union all select 1 from documents d join document_revisions r on r.document_id = d.id, json_each(r.content, '$.agents') where d.kind = '"arbe.thread"' and value -> '$.named' is not null limit 1`
 const botsByName = (() => {
 	if (!existsSync(file)) return false
 	const db = new DatabaseSync(file, { readOnly: true })
@@ -261,6 +328,37 @@ if (botsByName) {
 	)
 }
 
+function convertFromAde(db) {
+	const named = /"ade\.([a-z][a-z.-]*)"/g
+	for (const [table, column] of [
+		['entries', 'record'],
+		['tasks', 'record'],
+		['documents', 'record'],
+		['document_revisions', 'content'],
+	]) {
+		const key = table === 'document_revisions' ? 'rowid' : 'id'
+		const write = db.prepare(`update ${table} set ${column} = ? where ${key} = ?`)
+		for (const row of db
+			.prepare(
+				`select ${key} as at, ${column} as text from ${table} where instr(${column}, '"ade.')`,
+			)
+			.all()) {
+			const text = String(row.text).replace(named, '"arbe.$1"')
+			if (text !== row.text) write.run(text, row.at)
+		}
+	}
+	for (const table of ['tasks', 'documents'])
+		db.exec(`update ${table} set kind = '"arbe.' || substr(kind, 6) where kind like '"ade.%'`)
+	db.exec('drop view if exists ade_unread')
+	db.exec('drop table if exists ade_messages_fts')
+	for (const { name } of db
+		.prepare(
+			String.raw`select name from sqlite_master where type = 'table' and name like 'ade\_%' escape '\'`,
+		)
+		.all())
+		db.exec(`drop table "${name}"`)
+}
+
 /**
  * Each bot goes under its home with its name as a field. A thread's member keyed by a name goes under the home of the
  * bot that had that name when the member joined: the live bot of that name, from its home on, or one forgotten under it,
@@ -281,7 +379,7 @@ function convertBots(db) {
 	const write = db.prepare(
 		'update document_revisions set content = ? where document_id = ? and seq = ?',
 	)
-	const bots = revisionsOf('ade.bots')
+	const bots = revisionsOf('arbe.bots')
 	/** Each name's spans: a live bot's from its home on, a forgotten one's until it was forgotten */
 	const spans = new Map()
 	const span = (name, home, until) => spans.set(name, [...(spans.get(name) ?? []), { home, until }])
@@ -289,7 +387,7 @@ function convertBots(db) {
 		for (const [name, bot] of Object.entries(JSON.parse(content)))
 			if (bot.home) span(name, bot.home, Infinity)
 	for (const step of all(
-		`select id, record ->> '$.data.thread' as home, record ->> '$.data.bot' as name from entries where record ->> '$.kind' = 'ade.trail' and record ->> '$.data.kind' = 'bot-forgotten'`,
+		`select id, record ->> '$.data.thread' as home, record ->> '$.data.bot' as name from entries where record ->> '$.kind' = 'arbe.trail' and record ->> '$.data.kind' = 'bot-forgotten'`,
 	))
 		span(step.name, step.home, step.id)
 	const homeOf = (name, conversation) => {
@@ -302,12 +400,12 @@ function convertBots(db) {
 	/** Each thread's keys, old to new, for its tasks */
 	const keysIn = new Map()
 	const ownUnread = db.prepare(
-		`select id, record -> '$.data' as data from entries where conversation_id = ? and id > ? and record ->> '$.kind' = 'ade.message'`,
+		`select id, record -> '$.data' as data from entries where conversation_id = ? and id > ? and record ->> '$.kind' = 'arbe.message'`,
 	)
 	const instructions = db.prepare(
 		`select r.document_id, r.seq, r.content from document_revisions r join documents d on d.id = r.document_id where d.kind = '"pi.agent"' and d.owner_id = ?`,
 	)
-	for (const { document_id, seq, content, owner_id: thread } of revisionsOf('ade.thread')) {
+	for (const { document_id, seq, content, owner_id: thread } of revisionsOf('arbe.thread')) {
 		const doc = JSON.parse(content)
 		const agents = {}
 		const aliases = { ...doc.aliases }
@@ -353,7 +451,7 @@ function convertBots(db) {
 		)
 	}
 	const tasks = all(
-		`select id, conversation_id as thread, record from tasks where kind = '"ade.scheduled-task"'`,
+		`select id, conversation_id as thread, record from tasks where kind = '"arbe.scheduled-task"'`,
 	)
 	const writeTask = db.prepare('update tasks set record = ? where id = ?')
 	for (const { id, thread, record } of tasks) {
@@ -410,7 +508,7 @@ if (!existsSync(ownerKeyFile))
 	writeFileSync(ownerKeyFile, `aok_${randomBytes(24).toString('base64url')}\n`, { mode: 0o600 })
 const ownerKey = readFileSync(ownerKeyFile, 'utf8').trim()
 /** The cookie a browser keeps its key in, the owner's or an invite's; per port, since cookies ignore ports */
-const keyCookie = () => `ade_key_${port}`
+const keyCookie = () => `arbe_key_${port}`
 const isOwnerKey = (given) =>
 	timingSafeEqual(
 		createHash('sha256').update(given).digest(),
@@ -431,12 +529,15 @@ function answersTo(req, serve) {
 	if (serve) return /\.ts\.net(:\d+)?$/.test(String(req.headers.host))
 	return Boolean(process.env.HOST) && !loopback(process.env.HOST)
 }
-/** The key a browser keeps as the cookie */
-const cookieKey = (req) =>
+const cookie = (req, name) =>
 	String(req.headers.cookie ?? '')
 		.split(/;\s*/)
-		.find((pair) => pair.startsWith(`${keyCookie()}=`))
-		?.slice(keyCookie().length + 1)
+		.find((pair) => pair.startsWith(`${name}=`))
+		?.slice(name.length + 1)
+/** A browser's key from before arbe was called ade, under ade's name; `handleRequest` keeps it under arbe's */
+const adeCookie = () => `ade_key_${port}`
+/** The key a browser keeps as the cookie */
+const cookieKey = (req) => cookie(req, keyCookie()) ?? cookie(req, adeCookie())
 /** The key a request shows, as a bearer or the cookie */
 const keyIn = (req) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? cookieKey(req)
 /**
@@ -465,7 +566,7 @@ function whoSent(req, serve) {
 }
 /**
  * Whether a request comes from an agent's command, on this machine, working for this server: a runner marks what its
- * agents run with ADE_AGENT_OF, the server they work for. Such a request reads but writes nothing, with the owner's key
+ * agents run with ARBE_AGENT_OF, the server they work for. Such a request reads but writes nothing, with the owner's key
  * or without, so an agent never speaks as a person. Asked once per connection; only Linux says whose a connection is.
  */
 const agentConnections = new WeakMap()
@@ -499,8 +600,8 @@ function agentPeer(socket) {
 		try {
 			const marked = readFileSync(`/proc/${pid}/environ`, 'utf8')
 				.split('\0')
-				.find((pair) => pair.startsWith('ADE_AGENT_OF='))
-				?.slice('ADE_AGENT_OF='.length)
+				.find((pair) => pair.startsWith('ARBE_AGENT_OF='))
+				?.slice('ARBE_AGENT_OF='.length)
 			if (!marked || ![port, servePort].includes(Number(new URL(marked).port || 80))) return false
 			return readdirSync(`/proc/${pid}/fd`).some((fd) => {
 				try {
@@ -524,7 +625,7 @@ function ownerByLogin(req, serve) {
 	const given = keyIn(req)
 	return serve && !invitesOn && !(given && isOwnerKey(given)) && whoSent(req, serve) === owner
 }
-const loginRefused = `Through Tailscale your login only reads as the owner, since an agent on your device comes in with it too. To write, bring this device in once with the owner link, from Settings' Devices on a device that has it or \`ade link\` on the server's machine; the CLI takes ADE_OWNER_KEY. ${agentRefused}`
+const loginRefused = `Through Tailscale your login only reads as the owner, since an agent on your device comes in with it too. To write, bring this device in once with the owner link, from Settings' Devices on a device that has it or \`arbe link\` on the server's machine; the CLI takes ARBE_OWNER_KEY. ${agentRefused}`
 /** Tailnet logins as `name@provider`, as Tailscale-User-Login gives them, compared without case; anything else throws */
 function loginList(logins) {
 	if (
@@ -541,26 +642,26 @@ const nobody = (serve, req) =>
 		? // Only a key that once opened the house becomes the cookie
 			'Your invite to this house was taken back'
 		: invitesOn
-			? 'This house lets in only people with a key: open the invite link you were given, or, as its owner, the one `ade link` prints'
+			? 'This house lets in only people with a key: open the invite link you were given, or, as its owner, the one `arbe link` prints'
 			: serve
 				? 'Tailscale Serve named nobody: open it from a device logged in to the tailnet'
-				: 'Who are you? Open the link `ade link` prints on the server, or send its owner key as a bearer'
+				: 'Who are you? Open the link `arbe link` prints on the server, or send its owner key as a bearer'
 // ── Docs and tasks ────────────────────────────────────────────────────────
 
-const KIND = 'ade.message'
+const KIND = 'arbe.message'
 /** Whom the director picked for a message saved before it chose: `{message, to, picked}`, read as that message's own */
-const ROUTE = 'ade.route'
+const ROUTE = 'arbe.route'
 /** A message its author took back before any agent read it: `{message}`; the message reads as `withdrawn` from then on */
-const WITHDRAWAL = 'ade.withdrawal'
+const WITHDRAWAL = 'arbe.withdrawal'
 const WITHDRAWN = 'withdrawn'
 /**
  * One step of a message's story, written in the commit that takes it: `{thread, entry, at, kind, …}`, `entry` the
  * message it's about. They go in a conversation of the thread's own, its `trail`, so reading messages never reads them;
  * the thread's trail reads them back (GET /api/threads/:id/trail).
  */
-const TRAIL = 'ade.trail'
+const TRAIL = 'arbe.trail'
 /** An agent's input in its conversation; `held` names the thread messages it gave */
-const DELIVERY = 'ade.delivery'
+const DELIVERY = 'arbe.delivery'
 /** How much of a `$ cmd`'s stdout and of its stderr is kept, from the end */
 const TAIL = 20000
 /** Our docs are small, so every change stores the whole doc and a read replays nothing */
@@ -572,17 +673,17 @@ const base = () => true
  */
 const sessionDoc = (kind, initial) =>
 	defineDoc({ kind, version: 1, scope: 'session', checkpointWhen: base, initial })
-const Runners = sessionDoc('ade.runners', () => ({}))
-const Keys = sessionDoc('ade.keys', () => ({}))
+const Runners = sessionDoc('arbe.runners', () => ({}))
+const Keys = sessionDoc('arbe.keys', () => ({}))
 /** Who made each runner a guest made, by its name, kept after its key is revoked; one made by the owner isn't here */
-const Makers = sessionDoc('ade.makers', () => ({}))
+const Makers = sessionDoc('arbe.makers', () => ({}))
 /** Each invite, by the name on it: `{key, at}`, `key` the SHA-256 of the key it gave */
-const Invites = sessionDoc('ade.invites', () => ({}))
+const Invites = sessionDoc('arbe.invites', () => ({}))
 /** The name the server's own runner got the first time, kept so a new hostname doesn't make it another runner */
-const Lent = sessionDoc('ade.lent', () => ({ name: '' }))
+const Lent = sessionDoc('arbe.lent', () => ({ name: '' }))
 /** `agents` holds a {@link Recipient} for the thread's one agent, at `AGENT`, and for each bot, by name */
 const Thread = defineDoc({
-	kind: 'ade.thread',
+	kind: 'arbe.thread',
 	version: 1,
 	scope: 'conversation',
 	history: 'latest',
@@ -613,7 +714,7 @@ const Thread = defineDoc({
 	}),
 })
 const Receipts = defineDocFamily({
-	kind: 'ade.receipt',
+	kind: 'arbe.receipt',
 	version: 1,
 	scope: 'session',
 	family: true,
@@ -625,7 +726,7 @@ const Receipts = defineDocFamily({
  * message will be posted with. Saved as they type, so a change stores only what changed and a checkpoint now and then.
  */
 const Draft = defineDocFamily({
-	kind: 'ade.draft',
+	kind: 'arbe.draft',
 	version: 1,
 	scope: 'session',
 	family: true,
@@ -666,7 +767,7 @@ const waiting = (on, phase) => ({
 
 /** Owns an agent's conversation, so stopping the thread stops the agent */
 const Anchor = defineTask({
-	name: 'ade.anchor',
+	name: 'arbe.anchor',
 	version: 1,
 	initial: () => ({ phase: 'own' }),
 	phases: { own: (task, rt, ctx) => rt.commit(() => finished(), ctx) },
@@ -681,7 +782,7 @@ const Anchor = defineTask({
  * asks on its own.
  */
 const Admit = defineTask({
-	name: 'ade.admit',
+	name: 'arbe.admit',
 	version: 1,
 	initial: ({ after, turn }) => ({ phase: after || turn ? 'wait' : 'ask' }),
 	phases: {
@@ -799,7 +900,7 @@ const ANSWERED = 'answered'
  * until Pi signals the submission settled, so crashes meanwhile don't count against it, however long the answer takes.
  */
 const Deliver = defineTask({
-	name: 'ade.deliver',
+	name: 'arbe.deliver',
 	version: 1,
 	initial: () => ({ phase: 'wait' }),
 	phases: {
@@ -854,7 +955,7 @@ const Deliver = defineTask({
 
 /** `$ cmd` as an effect sandwich: commit, run, post. It waits for its runner first, so until then a restart keeps it queued. */
 const Shell = defineTask({
-	name: 'ade.shell',
+	name: 'arbe.shell',
 	version: 1,
 	initial: () => ({ phase: 'run' }),
 	phases: {
@@ -1001,7 +1102,7 @@ registry.install(
 		sandbox: new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 }),
 	}),
 )
-registry.install(defineExtension({ name: 'ade', tasks: [Anchor, Admit, Deliver, Shell] }))
+registry.install(defineExtension({ name: 'arbe', tasks: [Anchor, Admit, Deliver, Shell] }))
 function mayRun(own, name, all) {
 	try {
 		return Boolean(all[name]) && (reach([{ runner: name }], `@${own}`, all), true)
@@ -1405,7 +1506,7 @@ async function agentOf(id, key, tx, all) {
 	}
 	return placedTo(settings, runners, await whoIs(key ?? (await home(id))?.key, undefined, tx))
 }
-/** An agent as the page shows it, from its `settings` as `ade_agents` has them: its folder relative to its runner's
+/** An agent as the page shows it, from its `settings` as `arbe_agents` has them: its folder relative to its runner's
  * first, among the `runners` as known, and `who` it is, a bot's `name` and `home`, as `whoIs` tells */
 function placedTo({ runner, model, thinking, folder }, runners, who) {
 	const rel = runners[runner] && folder ? path.relative(runners[runner].dir, folder) : ''
@@ -2364,22 +2465,22 @@ const threadList = async (reader, archived = false) =>
  */
 function listFacts(all, archived) {
 	const agents = new Map(
-		all('select conversation_id, runner, model, thinking, folder from ade_agents').map(
+		all('select conversation_id, runner, model, thinking, folder from arbe_agents').map(
 			({ conversation_id, ...settings }) => [conversation_id, settings],
 		),
 	)
 	const waiting = new Set(openQuestions?.(all))
 	const rows = all(
 		`with facts as (select threads.id,
-			(select max(id) from ade_messages where thread_id = threads.id) as latest,
+			(select max(id) from arbe_messages where thread_id = threads.id) as latest,
 			max(
-				coalesce((select max(id) from ade_messages where thread_id = threads.id and kind in ('answer', 'error')), 0),
-				coalesce((select max(id) from ade_messages where thread_id = threads.id and command in ('ran', 'failed')), 0)
+				coalesce((select max(id) from arbe_messages where thread_id = threads.id and kind in ('answer', 'error')), 0),
+				coalesce((select max(id) from arbe_messages where thread_id = threads.id and command in ('ran', 'failed')), 0)
 			) as said,
-			(select json_group_array(distinct author) from ade_messages
+			(select json_group_array(distinct author) from arbe_messages
 				where thread_id = threads.id and kind in ('said', 'scheduled', 'stopped')) as writers
-		from ade_threads threads where forked_from_id is null and archived = ?)
-		select facts.*, (select kind = 'error' or command = 'failed' from ade_messages where id = facts.said) as failed from facts`,
+		from arbe_threads threads where forked_from_id is null and archived = ?)
+		select facts.*, (select kind = 'error' or command = 'failed' from arbe_messages where id = facts.said) as failed from facts`,
 		archived ? 1 : 0,
 	)
 	return new Map(
@@ -3520,7 +3621,7 @@ const touchThread = (threadId) => {
 // ── Modules ───────────────────────────────────────────────────────────────
 
 const core = {
-	/** ade's database: the SQLite file everything is kept in */
+	/** arbe's database: the SQLite file everything is kept in */
 	file,
 	/** A thread's doc inside a commit, where a snapshot would wait for the commit itself */
 	threadIn: (tx, id) => tx.doc(Thread, id),
@@ -3618,16 +3719,16 @@ const core = {
 	receipt,
 }
 const defaults = await builtIn()
-/** ade.json, as it started; the page changes it, and a restart takes it up */
+/** arbe.json, as it started; the page changes it, and a restart takes it up */
 const settings = await readConfig()
 core.config = settings.config
-/** The owner's name, as their messages are signed: `owner` in ade.json, else their login on this machine. Set it to
+/** The owner's name, as their messages are signed: `owner` in arbe.json, else their login on this machine. Set it to
  * the name their history has, and it stays theirs. */
 const owner = ownerName(settings.config.owner ?? os.userInfo().username)
 core.owner = owner
-/** Tailnet logins that are the owner through Serve, `ownerLogins` in ade.json: the owner's own devices */
+/** Tailnet logins that are the owner through Serve, `ownerLogins` in arbe.json: the owner's own devices */
 const ownerLogins = loginList(settings.config.ownerLogins ?? [])
-/** `invites` in ade.json: only the owner key and invites' keys get in, the owner's own machine and tailnet logins not */
+/** `invites` in arbe.json: only the owner key and invites' keys get in, the owner's own machine and tailnet logins not */
 const invitesOn = settings.config.invites === true
 /** Each invite's name by its key's SHA-256, kept here so a request asks no commit, and changed with the doc */
 const guests = new Map()
@@ -3785,7 +3886,7 @@ async function serverInfo(viewer) {
 			...Object.fromEntries(
 				modules.filter((module) => module.settings).map((module) => [module.name, module.settings]),
 			),
-			/** Set in the environment, these win over ade.json */
+			/** Set in the environment, these win over arbe.json */
 			overrides: ['MODULES', 'MEMORY_MODEL', 'DIRECTOR_MODEL'].filter((name) => process.env[name]),
 			restarts: typeof process.execve === 'function',
 		},
@@ -3988,7 +4089,7 @@ const git = (...args) =>
 	)
 
 /**
- * An installed ade, as arbe desktop keeps one, runs a release: a tag, named with its commit and notes in `.release`
+ * An installed arbe, as arbe desktop keeps one, runs a release: a tag, named with its commit and notes in `.release`
  * beside bin.js. A newer one staged in the folder beside it, `<folder>.next`, takes over at the next restart, and the
  * one it replaced waits in `<folder>.old` until this one listens, for arbe desktop to go back to if it never does. A
  * checkout has neither and updates from its own files.
@@ -4018,8 +4119,8 @@ if (release) {
 	}).unref()
 }
 /**
- * The newest release into `<folder>.next`, through the house.sh this release came with: arbe desktop keeps its own ade
- * in `<data>/arbe-desktop/ade`, and the same script checks the signature and whether the app is new enough
+ * The newest release into `<folder>.next`, through the house.sh this release came with: arbe desktop keeps its own arbe
+ * in `<data>/arbe-desktop/arbe`, and the same script checks the signature and whether the app is new enough
  */
 const stageNewest = () =>
 	new Promise((resolve, reject) =>
@@ -4105,13 +4206,13 @@ async function servePackage(res, pathname, head = false) {
 	return send(res, 404, { error: 'Not found' })
 }
 
-/** Keeps a key as this browser's cookie, one its scripts can't read */
+/** Keeps a key as this browser's cookie, one its scripts can't read, and drops one kept under ade's name */
 function keepKey(req, res, key) {
 	const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''
-	res.setHeader(
-		'Set-Cookie',
+	res.setHeader('Set-Cookie', [
 		`${keyCookie()}=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`,
-	)
+		...(cookie(req, adeCookie()) ? [`${adeCookie()}=; Path=/; Max-Age=0`] : []),
+	])
 }
 
 function send(res, status, value) {
@@ -4121,6 +4222,8 @@ function send(res, status, value) {
 
 async function handleRequest(req, res, serve = false) {
 	const url = new URL(req.url, 'http://localhost')
+	const adeKey = !cookie(req, keyCookie()) && cookie(req, adeCookie())
+	if (adeKey) keepKey(req, res, adeKey)
 	if (!answersTo(req, serve))
 		return send(res, 421, { error: `This server doesn't answer to ${req.headers.host}` })
 	if (
@@ -4205,18 +4308,18 @@ async function handleRequest(req, res, serve = false) {
 }
 
 /** Finds bun or Node, then hands over to the updater, which keeps the runner up to date with this server */
-/** Its first two lines are how arbe desktop knows ade, before it sends the owner key (desktop main.go adeSays) */
+/** Its first two lines are how arbe desktop knows arbe, before it sends the owner key (desktop main.go arbeSays) */
 const runnerScript = (server) => `#!/bin/sh
-# Connects a machine without ade to the ade server at ${server}, with a key from \`ade key laptop\` there:
-#   curl -fsSL ${server}/connect-runner | ADE_KEY=air_… sh -s -- --dir ~/code [--name laptop] [--read-only] [--no-update]
+# Connects a machine without arbe to the arbe server at ${server}, with a key from \`arbe key laptop\` there:
+#   curl -fsSL ${server}/connect-runner | ARBE_KEY=air_… sh -s -- --dir ~/code [--name laptop] [--read-only] [--no-update]
 set -e
 if command -v bun >/dev/null 2>&1; then run=bun; elif command -v node >/dev/null 2>&1; then run=node; else
-  echo "ade's runner needs Node.js 24 or newer"; exit 1
+  echo "arbe's runner needs Node.js 24 or newer"; exit 1
 fi
-data="\${XDG_DATA_HOME:-$HOME/.local/share}/ade"
+data="\${XDG_DATA_HOME:-$HOME/.local/share}/arbe"
 mkdir -p "$data"
-if [ -n "$ADE_KEY" ]; then
-  config="\${XDG_CONFIG_HOME:-$HOME/.config}/ade"
+if [ -n "$ARBE_KEY" ]; then
+  config="\${XDG_CONFIG_HOME:-$HOME/.config}/arbe"
   name=$("$run" -e "process.stdout.write(require('node:os').hostname())")
   next_name=
   for arg do
@@ -4226,7 +4329,7 @@ if [ -n "$ADE_KEY" ]; then
   case "$name" in ''|*[!a-zA-Z0-9._-]*) echo 'Invalid runner name' >&2; exit 1 ;; esac
   mkdir -p "$config"
   keyfile="$config/key.$name"
-  (umask 077 && printf %s "$ADE_KEY" > "$keyfile")
+  (umask 077 && printf %s "$ARBE_KEY" > "$keyfile")
   set -- "$@" --name "$name" --key-file "$keyfile"
 fi
 curl -fsSL "${server}/runner/updater.js" -o "$data/runner-updater.js"
@@ -4285,10 +4388,10 @@ feed.define('runners', {
 		if (change.type === 'task') return isWork(change.value.kind) && runsOnRunner(change.value.kind)
 		if (change.type === 'document')
 			return [
-				'ade.runners',
-				'ade.keys',
-				'ade.makers',
-				'ade.lent',
+				'arbe.runners',
+				'arbe.keys',
+				'arbe.makers',
+				'arbe.lent',
 				AgentDoc.definition.kind,
 			].includes(change.record.kind)
 		return false
@@ -4306,12 +4409,12 @@ const threadMatch = (change) => {
 				? [agentThreads.get(change.value.id)]
 				: false
 	if (change.type === 'entry')
-		return change.value.kind.startsWith('ade.') ? [change.value.conversationId] : false
+		return change.value.kind.startsWith('arbe.') ? [change.value.conversationId] : false
 	if (change.type === 'task')
 		return isWork(change.value.kind) ? [change.value.conversationId] : false
 	if (change.type === 'document') {
 		const { kind } = change.record
-		if (kind === 'ade.thread')
+		if (kind === 'arbe.thread')
 			return movedFamilies?.size
 				? [...new Set([change.conversationId, ...movedFamilies])]
 				: [change.conversationId]
@@ -4319,7 +4422,7 @@ const threadMatch = (change) => {
 			const tid = change.conversationId && agentThreads.get(change.conversationId)
 			return tid ? [tid] : true
 		}
-		if (kind === 'ade.bots' || kind === 'ade.runners') return true
+		if (kind === 'arbe.bots' || kind === 'arbe.runners') return true
 	}
 	return false
 }
@@ -4374,7 +4477,7 @@ feed.define('draft/', {
 	},
 	match: (change, param, state) =>
 		change.type === 'document' &&
-		change.record.kind === 'ade.draft' &&
+		change.record.kind === 'arbe.draft' &&
 		change.record.key === draftOf(param, state.viewer),
 })
 
@@ -4393,7 +4496,7 @@ feed.define('server', {
 	all: async (viewer) => [{ key: 'server', ...(await serverInfo(viewer)) }],
 	match: (change) =>
 		(change.type === 'conversation' && !change.value.owner) ||
-		(change.type === 'document' && change.record.kind === 'ade.keys'),
+		(change.type === 'document' && change.record.kind === 'arbe.keys'),
 })
 
 const committed = modules.flatMap((module) => module.committed ?? [])
@@ -4418,7 +4521,7 @@ harness.observeCommits({
 			if (
 				change.type === 'document' &&
 				change.kind === 'change' &&
-				change.record.kind === 'ade.thread'
+				change.record.kind === 'arbe.thread'
 			)
 				place(change.conversationId, change.value)
 			else if (change.type === 'task') {
@@ -4616,7 +4719,7 @@ feed.define('agents/', {
 	rows: (keys, _viewer, _param, _query, state) =>
 		Promise.all(keys.map(async (key) => [key, await agentRow(key, state.lives)])),
 	match: (change, param, state) => {
-		if (change.type === 'document' && change.record.kind === 'ade.thread')
+		if (change.type === 'document' && change.record.kind === 'arbe.thread')
 			return (
 				change.conversationId === Number(param) &&
 				Object.values(change.value?.agents ?? {}).some(
@@ -4707,8 +4810,8 @@ async function mintKey(name, server, requestKey, by = owner) {
 	return {
 		name,
 		key,
-		ade: `ADE_KEY=${key} ade runner --server ${server} --name ${name}`,
-		connect: `curl -fsSL ${server}/connect-runner | ADE_KEY=${key} sh -s -- --name ${name} --dir .`,
+		arbe: `ARBE_KEY=${key} arbe runner --server ${server} --name ${name}`,
+		connect: `curl -fsSL ${server}/connect-runner | ARBE_KEY=${key} sh -s -- --name ${name} --dir .`,
 	}
 }
 async function revoke(name, requestKey, by = owner) {
@@ -4880,8 +4983,8 @@ async function upgrade(req, raw, head, serve = false) {
 		return socket.close(
 			4001,
 			given
-				? `${name}'s key is wrong or was revoked. On the server's machine run\n  ade key ${name}\nthen run the line it prints here.`
-				: `${name} needs a key. On the server's machine run\n  ade key ${name}\nthen run the line it prints here.`,
+				? `${name}'s key is wrong or was revoked. On the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`
+				: `${name} needs a key. On the server's machine run\n  arbe key ${name}\nthen run the line it prints here.`,
 		)
 	}
 	if (!runners.register(connection)) return
@@ -4945,10 +5048,10 @@ async function upgrade(req, raw, head, serve = false) {
 // ── Settings and lifecycle ─────────────────────────────────────────────
 
 /**
- * Writes ade.json and restarts to take it up: in place where the runtime can (same terminal, same process),
+ * Writes arbe.json and restarts to take it up: in place where the runtime can (same terminal, same process),
  * else it stops and says so. `modules` maps a name to on or off; memory's `model` empty means each thread's agent, and
  * the director's a small model on each thread's runner. `bots.voice` empty means no shared instruction; equal to
- * DEFAULT_VOICE it's left out of ade.json, since that's what every bot reads without one.
+ * DEFAULT_VOICE it's left out of arbe.json, since that's what every bot reads without one.
  */
 async function saveSettings({
 	modules: wanted = {},
@@ -4985,7 +5088,7 @@ async function saveSettings({
 		next.modules = list
 	}
 	if (!next.modules?.length) delete next.modules
-	/** Sets one setting in a section of ade.json, or with `unset`, leaves it out, and the section once it's empty */
+	/** Sets one setting in a section of arbe.json, or with `unset`, leaves it out, and the section once it's empty */
 	const put = (section, key, value, unset) => {
 		if (unset) delete next[section]?.[key]
 		else next[section] = { ...next[section], [key]: value }
@@ -5006,7 +5109,7 @@ async function saveSettings({
 	}
 	if (director?.model !== undefined)
 		put('director', 'model', trimmed(director.model), !trimmed(director.model))
-	/** Each number as given, checked as the director reads it; a default is left out of ade.json */
+	/** Each number as given, checked as the director reads it; a default is left out of arbe.json */
 	for (const [field, fallback] of Object.entries({ context: 20, timeout: 60, burst: 1.5 })) {
 		if (director?.[field] === undefined) continue
 		const value = Number(director[field])
@@ -5122,7 +5225,7 @@ async function connectSelf(url) {
 		// Its online line would repeat the server's runner row
 		{
 			stdio: ['inherit', 'pipe', 'pipe'],
-			env: { ...process.env, ADE_KEY: key, ADE_LENT: '1' },
+			env: { ...process.env, ARBE_KEY: key, ARBE_LENT: '1' },
 		},
 	)
 	lent.name = name
@@ -5259,7 +5362,7 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 		// Keep listening on IPv6 localhost without printing a second local URL.
 		if (process.env.HOST || host !== '::1') {
 			const urls = addresses.map((address) => `http://${address}:${listening.port}`)
-			console.log(`ade  ${urls.join('\n     ')}`)
+			console.log(`arbe  ${urls.join('\n     ')}`)
 			console.log()
 			say('config', tilde(settings.file))
 			say('data', tilde(file))

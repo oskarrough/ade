@@ -71,7 +71,7 @@ export function runner({ name, server }) {
 	const heard = new Map()
 	function show(root, threads = []) {
 		const next = new Map([
-			['', report({ state: root.state, app: 'ade', msg: text(root.msg, 2048) })],
+			['', report({ state: root.state, app: 'arbe', msg: text(root.msg, 2048) })],
 		])
 		for (const thread of threads)
 			next.set(

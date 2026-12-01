@@ -1,6 +1,6 @@
 /**
  * Updates and what they bring: the sidebar foot's Update, which restarts straight away, and What changed, a page in
- * Settings' About ade.
+ * Settings' About arbe.
  */
 import html from '@solidjs/html'
 import { createSignal, For, onSettled, Show } from 'solid-js'
@@ -10,9 +10,9 @@ import { busy, Busy } from './busy.js'
 import { desktopVersion, installShellUpdate, shellUpdate } from './desktop.js'
 import { Icon } from './icons.js'
 
-const REPO = 'https://github.com/oskarrough/ade'
+const REPO = 'https://github.com/oskarrough/arbe2'
 /** This browser's newest version seen: a device's state, like the sidebar width, not a person's */
-const SEEN_VERSION = 'ade.seenVersion'
+const SEEN_VERSION = 'arbe.seenVersion'
 /** A commit that changes nothing a person would notice says so; those fold into one line per group */
 const INTERNAL = /nothing changes for you/i
 
@@ -87,9 +87,9 @@ function restartUpdate() {
  * newer app */
 const updateHead = () => {
 	if (!restarts()) return `arbe desktop ${shellUpdate()} is out`
-	if (server().staged) return `ade ${server().staged} is ready`
+	if (server().staged) return `arbe ${server().staged} is ready`
 	const count = changes().length
-	if (!count) return 'ade changed since it started'
+	if (!count) return 'arbe changed since it started'
 	return `${count} change${count === 1 ? '' : 's'} since you restarted`
 }
 
@@ -179,14 +179,14 @@ export function WhatChanged() {
 	</div>`
 }
 
-/** About ade's first rows: ade's version, the desktop's if there is one, with Update when one is waiting; and What
+/** About arbe's first rows: arbe's version, the desktop's if there is one, with Update when one is waiting; and What
  * changed, which opens its page */
 export function VersionRows(props) {
 	const update = restartUpdate()
 	return html`<li data-find="version">
 			<div>
 				<span
-					>${() => (version() ? 'ade ' : 'ade')}<${Show} when=${version}
+					>${() => (version() ? 'arbe ' : 'arbe')}<${Show} when=${version}
 						><a href=${sourceHref} target="_blank" rel="noopener noreferrer">${shortVersion}</a><//
 					></span
 				>

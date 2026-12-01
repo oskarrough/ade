@@ -175,7 +175,7 @@ const payload = JSON.stringify({
 	before: '76fdebe',
 	after: 'b070ac8',
 	commits: [{}],
-	repository: { full_name: 'oskarrough/ade' },
+	repository: { full_name: 'oskarrough/arbe2' },
 	pusher: { name: 'oskar' },
 	head_commit: { message: 'Hooks run scheduled tasks' },
 })
@@ -199,7 +199,7 @@ check(
 			JSON.stringify({
 				from: 'GitHub push',
 				facts: {
-					repo: 'oskarrough/ade',
+					repo: 'oskarrough/arbe2',
 					branch: 'main',
 					before: '76fdebe',
 					after: 'b070ac8',

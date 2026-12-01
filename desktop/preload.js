@@ -1,4 +1,4 @@
-// Runs in the ade page before its own scripts. ade has no notifications of its
+// Runs in the arbe page before its own scripts. arbe has no notifications of its
 // own, so this watches the thread list the page fetches anyway and tells the
 // app when a thread finishes or starts waiting for you.
 ;(() => {
@@ -24,13 +24,13 @@
 			},
 		})
 	/**
-	 * The theme you pinned in ade, applied before the page paints, and kept by the app for its starting page, which ade
+	 * The theme you pinned in arbe, applied before the page paints, and kept by the app for its starting page, which arbe
 	 * can't reach while it's down
 	 */
 	function rememberTheme(root) {
 		let pinned = null
 		try {
-			pinned = localStorage.getItem('ade.theme')
+			pinned = localStorage.getItem('arbe.theme')
 		} catch {}
 		if (pinned === 'light' || pinned === 'dark') root.dataset.theme = pinned
 		const tell = () => mygo.call('Desktop.Theme', root.dataset.theme || '').catch(() => {})

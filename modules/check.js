@@ -41,7 +41,7 @@ const OUTPUT = 2000
 
 /** What a check said: its post, whether it's done, and the state it kept; the CheckRun's own doc */
 const Said = defineDoc({
-	kind: 'ade.check-said',
+	kind: 'arbe.check-said',
 	version: 1,
 	scope: 'task',
 	checkpointWhen: () => false,
@@ -76,9 +76,9 @@ const source = (code, input) =>
 		`// @options: ${JSON.stringify({ timeout_ms: DEADLINE })}`,
 		`const input = ${JSON.stringify(input)}`,
 		'const said = []',
-		'const post = (text) => void said.push(ade_post(text))',
-		'const done = () => void said.push(ade_done())',
-		'const keep = (value) => void said.push(ade_keep(value))',
+		'const post = (text) => void said.push(arbe_post(text))',
+		'const done = () => void said.push(arbe_done())',
+		'const keep = (value) => void said.push(arbe_keep(value))',
 		'const result = await (async () => {',
 		code,
 		'})()',
@@ -91,7 +91,7 @@ const source = (code, input) =>
  * done?, state?, output}`, or `{failed, output}`
  */
 export const CheckRun = defineTask({
-	name: 'ade.check',
+	name: 'arbe.check',
 	version: 1,
 	initial: () => ({ phase: 'start' }),
 	phases: {
@@ -161,15 +161,15 @@ export function server(core) {
 	const codemode = createCodemodeTool({
 		sandbox: new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 }),
 		globals: [
-			global('ade_post', (doc, text) => {
+			global('arbe_post', (doc, text) => {
 				const said = String(text ?? '').trim()
 				if (!said) throw new Error('post takes the text this run asks with')
 				doc.post = sized(said, 'post')
 			}),
-			global('ade_done', (doc) => {
+			global('arbe_done', (doc) => {
 				doc.done = true
 			}),
-			global('ade_keep', (doc, value) => {
+			global('arbe_keep', (doc, value) => {
 				doc.state = sized(json(value), 'keep')
 			}),
 		],
@@ -184,7 +184,7 @@ export function server(core) {
 	})
 	return {
 		extension: defineExtension({
-			name: 'ade.check',
+			name: 'arbe.check',
 			tools: [check],
 			tasks: [CheckRun],
 			hooks: [

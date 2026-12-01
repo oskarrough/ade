@@ -1,37 +1,37 @@
 # arbe desktop
 
-ade in its own window: the page an ade server serves, in the system's webview (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS), with its own name and icon. It's a small Go app on [mygo](https://mygo.run); the client stays as it is, with no build step.
+arbe in its own window: the page an arbe server serves, in the system's webview (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS), with its own name and icon. It's a small Go app on [mygo](https://mygo.run); the client stays as it is, with no build step.
 
-- It opens any ade address, localhost or a Tailscale one, and remembers it, with the window's size and place and the thread you closed it on.
+- It opens any arbe address, localhost or a Tailscale one, and remembers it, with the window's size and place and the thread you closed it on.
 - Links to other sites open in the browser.
-- It opens on a quiet "Starting ade" page of its own, never the webview's error, and goes into ade once your threads load, where ade's own page says "Starting ade" too until it has drawn them, so the handover shows nothing. Its words wait a moment, so a quick start shows none, and once they show they stay long enough not to blink. Under it, one line says what it's waiting for: WSL waking, ade starting, your threads loading, with "Use another server" underneath if you'd rather connect elsewhere. It turns into "Couldn't start ade" when local startup stops (with "Try again" and "Send feedback", which posts your note as a public GitHub issue, with the startup log and server address only if you tick them), or "Can't reach ade" when a server elsewhere doesn't answer within 2 seconds or local startup times out (5 minutes, 15 while setting up the first time, or 30 seconds for threads to load). Both carry ade's fonts and styles, which ship with the app (`starting/`), and the theme you last pinned in ade.
+- It opens on a quiet "Starting arbe" page of its own, never the webview's error, and goes into arbe once your threads load, where arbe's own page says "Starting arbe" too until it has drawn them, so the handover shows nothing. Its words wait a moment, so a quick start shows none, and once they show they stay long enough not to blink. Under it, one line says what it's waiting for: WSL waking, arbe starting, your threads loading, with "Use another server" underneath if you'd rather connect elsewhere. It turns into "Couldn't start arbe" when local startup stops (with "Try again" and "Send feedback", which posts your note as a public GitHub issue, with the startup log and server address only if you tick them), or "Can't reach arbe" when a server elsewhere doesn't answer within 2 seconds or local startup times out (5 minutes, 15 while setting up the first time, or 30 seconds for threads to load). Both carry arbe's fonts and styles, which ship with the app (`starting/`), and the theme you last pinned in arbe.
 - While the window is in the background, a thread that finishes or waits for you shows a notification; clicking it opens the thread. On Windows these are the notification area's toasts.
 - Right-click a thread in the sidebar, or a message, for a real menu: Rename, Fork, Archive; Quote, Copy. The menus are the client's (client/desktop.js), so a browser keeps its own.
 - On plain http over Tailscale, where the page gets no clipboard, copying goes through the app.
 - It updates itself: 10 seconds after launch and every hour, it checks this repo's `desktop-v*` releases and shows the update window when there's a newer one.
 
-Changes to ade itself need none of this: the window loads the client from the server, and ade has releases of its own (`pnpm release`). A new desktop release is only for changes in this folder. The update window is the updater's own: it can't check quietly without installing unasked, so a newer app still opens it, and if you put it off, the page's Update opens it again.
+Changes to arbe itself need none of this: the window loads the client from the server, and arbe has releases of its own (`pnpm release`). A new desktop release is only for changes in this folder. The update window is the updater's own: it can't check quietly without installing unasked, so a newer app still opens it, and if you put it off, the page's Update opens it again.
 
 ## The house
 
-When the window's address is on this machine (localhost) and nothing answers, arbe desktop starts ade itself by default: on Windows inside WSL, elsewhere directly, in a login shell, so it finds node and ade as your terminal does. You can turn that off or switch to another server in the House menu.
+When the window's address is on this machine (localhost) and nothing answers, arbe desktop starts arbe itself by default: on Windows inside WSL, elsewhere directly, in a login shell, so it finds node and arbe as your terminal does. You can turn that off or switch to another server in the House menu.
 
-On Windows it wakes WSL first and gives it two minutes to boot. When WSL can't start, Couldn't start ade says why in words you can act on: WSL isn't installed (`wsl --install`), it has no Linux yet (`wsl --install -d Ubuntu`), or virtualization is off; anything else shows what WSL said. A start that runs out of time says so, rather than a bare exit status.
+On Windows it wakes WSL first and gives it two minutes to boot. When WSL can't start, Couldn't start arbe says why in words you can act on: WSL isn't installed (`wsl --install`), it has no Linux yet (`wsl --install -d Ubuntu`), or virtualization is off; anything else shows what WSL said. A start that runs out of time says so, rather than a bare exit status.
 
-If ade isn't installed there, the app keeps its own: the first start fetches ade's newest release (a `v*` tag, never main) and its packages into `~/.local/share/arbe-desktop/ade`, and Node into `~/.local/share/arbe-desktop/node` when the shell has no Node 24 or newer. That takes a minute or so, and the waiting page shows each step. Every hour after, the app looks for a newer release and readies it in `ade.next` beside that copy; the page offers Update, and the restart, or the house's next start, swaps it in. Nothing needs installing first.
+If arbe isn't installed there, the app keeps its own: the first start fetches arbe's newest release (a `v*` tag, never main) and its packages into `~/.local/share/arbe-desktop/arbe`, and Node into `~/.local/share/arbe-desktop/node` when the shell has no Node 24 or newer. That takes a minute or so, and the waiting page shows each step. Every hour after, the app looks for a newer release and readies it in `arbe.next` beside that copy; the page offers Update, and the restart, or the house's next start, swaps it in. Nothing needs installing first.
 
-A release goes in only if its files match the signature in its tag, made with the update key below, so neither GitHub nor anyone between can hand the app other code. It also has to fit: a release names the oldest arbe desktop it works in, `engines["arbe-desktop"]` in its package.json, and an older app keeps the release it has and says it needs updating, with a button that opens its update window. The release it replaced stays in `ade.old` until the new one is listening; if it stops before that, the house goes back to `ade.old` and passes that release over until there's a newer one. Settings shows both versions, ade's and the app's.
+A release goes in only if its files match the signature in its tag, made with the update key below, so neither GitHub nor anyone between can hand the app other code. It also has to fit: a release names the oldest arbe desktop it works in, `engines["arbe-desktop"]` in its package.json, and an older app keeps the release it has and says it needs updating, with a button that opens its update window. The release it replaced stays in `arbe.old` until the new one is listening; if it stops before that, the house goes back to `arbe.old` and passes that release over until there's a newer one. Settings shows both versions, arbe's and the app's.
 
-Models are pi's: the runner uses the logins pi keeps in `~/.pi/agent/auth.json`. While the house's runner has only echo, the model picker offers "Log in to a model", which opens pi in a terminal (your own pi, or the one that came with ade); type `/login` there, and the picker lists the models once you're back in the window. The server keeps running when you close the window, so agents finish their work. It starts ade on the server's own port. If ade already answers there, it starts nothing; anything else answering there gets the error page, never the window.
+Models are pi's: the runner uses the logins pi keeps in `~/.pi/agent/auth.json`. While the house's runner has only echo, the model picker offers "Log in to a model", which opens pi in a terminal (your own pi, or the one that came with arbe); type `/login` there, and the picker lists the models once you're back in the window. The server keeps running when you close the window, so agents finish their work. It starts arbe on the server's own port. If arbe already answers there, it starts nothing; anything else answering there gets the error page, never the window.
 
-The window comes in as the house's owner on this machine, as the CLI does: at launch it reads `owner.key` beside the store (`DB_PATH`'s folder, else `~/.local/share/ade`) and keeps it as the cookie the server reads, which no script on the page can read and which goes only to localhost, until the app quits. With `"invites": true` in ade.json that's the only way in; with invites off, localhost was enough anyway. A server elsewhere, on a tailnet, gets no key; open the link `ade link` prints there.
+The window comes in as the house's owner on this machine, as the CLI does: at launch it reads `owner.key` beside the store (`DB_PATH`'s folder, else `~/.local/share/arbe`) and keeps it as the cookie the server reads, which no script on the page can read and which goes only to localhost, until the app quits. With `"invites": true` in arbe.json that's the only way in; with invites off, localhost was enough anyway. A server elsewhere, on a tailnet, gets no key; open the link `arbe link` prints there.
 
-To update, the page's Update button restarts the server in place when its code changed or a newer release is ready, wherever it was started, and reloads once it's back. The House menu (in the menu bar on macOS, beside the usual Edit and View; Alt or F10 on Windows) holds Start ade when it's down (on by default, and turning it back on starts it at once if nothing answers), Switch server…, and Open house log, with startup crashes: `~/.local/state/arbe-desktop/house.log` (in WSL on Windows). `house.sh` keeps the house's process group, a token and its port in `~/.local/state/arbe-desktop/house.pid`; to stop it, `kill -TERM -- -<pid>` with that file's first word.
+To update, the page's Update button restarts the server in place when its code changed or a newer release is ready, wherever it was started, and reloads once it's back. The House menu (in the menu bar on macOS, beside the usual Edit and View; Alt or F10 on Windows) holds Start arbe when it's down (on by default, and turning it back on starts it at once if nothing answers), Switch server…, and Open house log, with startup crashes: `~/.local/state/arbe-desktop/house.log` (in WSL on Windows). `house.sh` keeps the house's process group, a token and its port in `~/.local/state/arbe-desktop/house.pid`; to stop it, `kill -TERM -- -<pid>` with that file's first word.
 
-What it runs lives in `house.json` beside the app's settings (`%AppData%\arbe desktop` on Windows): `start`, `dir` (default `~`) and `command` (default `ade`). Or set it once from a terminal:
+What it runs lives in `house.json` beside the app's settings (`%AppData%\arbe desktop` on Windows): `start`, `dir` (default `~`) and `command`. Without a command it runs arbe by its path, never whatever `arbe` comes first on the shell's PATH: the arbe checkout in `dir`, if it is one, else its own copy. Or set it once from a terminal:
 
 ```
-"arbe desktop.exe" -house ~/sites/arbe2 -house-command "SERVE_PORT=3001 ade"
+"arbe desktop.exe" -house ~/sites/arbe2 -house-command "SERVE_PORT=3001 arbe"
 "arbe desktop.exe" -house off
 ```
 
@@ -61,15 +61,15 @@ That tags main `desktop-v0.1.7` and pushes the tag. GitHub Actions ([desktop-rel
 
 Each release also carries copies under names without the version, so these links always get the newest:
 
-- https://github.com/oskarrough/ade/releases/latest/download/arbe-desktop-windows.exe
-- https://github.com/oskarrough/ade/releases/latest/download/arbe-desktop-mac.dmg (one app for Apple silicon and Intel)
-- https://github.com/oskarrough/ade/releases/latest/download/arbe-desktop-linux.tar.gz, or `curl -fsSL https://github.com/oskarrough/ade/releases/latest/download/install.sh | sh`, which installs it in `~/.local`
+- https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe
+- https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg (one app for Apple silicon and Intel)
+- https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz, or `curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh`, which installs it in `~/.local`
 
 The versioned files beside them are what updates use: apps look for the newest `desktop-v*` release and its `update-<platform>.json`, so renaming those would strand installs.
 
 ## The update key
 
-Releases are signed with a key pair, the app's and ade's (`pnpm release` signs those too). The public half is in `mygo.config.ts`; the secret half is the repo's Actions secret `MYGO_UPDATER_PRIVATE_KEY`, and at
+Releases are signed with a key pair, the app's and arbe's (`pnpm release` signs those too). The public half is in `mygo.config.ts`; the secret half is the repo's Actions secret `MYGO_UPDATER_PRIVATE_KEY`, and at
 
 ```
 ~/.config/mygo/update-keys/mygo-update.key   (WSL, Oskar's machine)

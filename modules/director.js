@@ -13,7 +13,7 @@
  * model. How it chose (`chose`: model, choice, confidence, the wait, the call's time, the candidates and the ids of
  * the messages it read) is a step in the thread's trail, written with the route.
  *
- * The chooser is `director.model` in ade.json, `provider/model:thinking`, optionally @runner (else the thread's), with
+ * The chooser is `director.model` in arbe.json, `provider/model:thinking`, optionally @runner (else the thread's), with
  * DIRECTOR_MODEL winning over it. Left empty, it's Haiku or Luna with thinking off when the thread agent's runner lists
  * them (the first bot's in a bot-only group), else that agent's own model. With that runner offline, it's Haiku or Luna
  * on any runner that's online and offers one. `director.context` is how many recent
@@ -65,7 +65,7 @@ Answer with JSON and nothing else: {"choice": "<a candidate's name, all, or nobo
 {"choice": "all", "confidence": 0.9, "reason": "they asked everyone"}
 {"choice": "nobody", "confidence": 0.9, "reason": "they're talking to each other"}`
 
-const PICK = { name: 'ade.pick', version: 1 }
+const PICK = { name: 'arbe.pick', version: 1 }
 const STOPPED = 'Stopped before the director picked.'
 
 /** A pick that ends asking no one, `picked` saying why, unless the author's newer message took it over: then quietly */
@@ -90,7 +90,7 @@ export function off(core) {
 		phases: { wait: left, call: left },
 		abort: settle(core, STOPPED, 'aborted'),
 	})
-	return defineExtension({ name: 'ade.director', tasks: [Pick] })
+	return defineExtension({ name: 'arbe.director', tasks: [Pick] })
 }
 
 export function server(core) {
@@ -323,7 +323,7 @@ export function server(core) {
 	}
 
 	/** Wakes a sleeping pick to look again: its author wrote again, or someone stopped typing */
-	const Nudge = defineSignal({ name: 'ade.nudge', version: 1, schema: obj({}) })
+	const Nudge = defineSignal({ name: 'arbe.nudge', version: 1, schema: obj({}) })
 
 	/** Wakes a pick if it sleeps, on the key it sleeps on; before the commit's first table write */
 	async function nudge(tx, pick) {
@@ -559,6 +559,6 @@ export function server(core) {
 			timeout: timeoutMs / 1000,
 			burst: burstMs / 1000,
 		},
-		extension: defineExtension({ name: 'ade.director', sections: [section], tasks: [Pick] }),
+		extension: defineExtension({ name: 'arbe.director', sections: [section], tasks: [Pick] }),
 	}
 }

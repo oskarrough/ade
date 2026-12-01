@@ -1,6 +1,6 @@
-/** `pnpm perf`: how fast ade reads Oskar's real store, numbers only, to run before and after a change.
- * It copies ~/.local/share/ade/ade.sqlite (or DB_PATH) into .work/perf/, never touching the live one, starts a scratch
- * server on the copy once to make its SQL tables, then restarts it, with --no-runner and its own config (the live ade.json's modules plus inbox and search), and prints three tables:
+/** `pnpm perf`: how fast arbe reads Oskar's real store, numbers only, to run before and after a change.
+ * It copies ~/.local/share/arbe/arbe.sqlite (or DB_PATH) into .work/perf/, never touching the live one, starts a scratch
+ * server on the copy once to make its SQL tables, then restarts it, with --no-runner and its own config (the live arbe.json's modules plus inbox and search), and prints three tables:
  *   server  each read the client makes, timed cold and warm, with the SQLite rows and statements it took and its size; a post to the
  *           biggest thread while scripted runs, list reads and typing there go on: its draft saved ten times a second, as a
  *           page saves it after each pause, which the line under it times
@@ -10,10 +10,10 @@
  *           (HUGE_FAN_IN apart), and the JS heap after load
  * `pnpm perf --why` adds, under each server row, the statements that took longest, with their rows.
  * Rows and statements are counted by wrapping node:sqlite's StatementSync in the server: this file, loaded with
- * `--import`, does that when ADE_PERF_HOOK is set, and answers its counts over the fork's IPC channel. */
+ * `--import`, does that when ARBE_PERF_HOOK is set, and answers its counts over the fork's IPC channel. */
 import { StatementSync } from 'node:sqlite'
 
-if (process.env.ADE_PERF_HOOK) hook()
+if (process.env.ARBE_PERF_HOOK) hook()
 else await measure()
 
 /** In the server: count what each statement hands back, by its SQL */
@@ -63,13 +63,13 @@ async function measure() {
 		process.env.DB_PATH ||
 		path.join(
 			process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'),
-			'ade',
-			'ade.sqlite',
+			'arbe',
+			'arbe.sqlite',
 		)
-	const copy = path.join(work, 'ade.sqlite')
+	const copy = path.join(work, 'arbe.sqlite')
 	const config = path.join(work, 'config')
 	const folder = path.join(work, 'folder')
-	const session = 'ade-perf'
+	const session = 'arbe-perf'
 	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 	const run = promisify(execFile)
 	const browser = async (...args) =>
@@ -80,25 +80,25 @@ async function measure() {
 
 	// ── The copy, its config, and its biggest thread ──
 	for (const name of [
-		'ade.sqlite',
-		'ade.sqlite-wal',
-		'ade.sqlite-shm',
-		'ade.sqlite.lock',
-		'ade.log',
+		'arbe.sqlite',
+		'arbe.sqlite-wal',
+		'arbe.sqlite-shm',
+		'arbe.sqlite.lock',
+		'arbe.log',
 	])
 		fs.rmSync(path.join(work, name), { force: true })
-	fs.mkdirSync(path.join(config, 'ade'), { recursive: true })
+	fs.mkdirSync(path.join(config, 'arbe'), { recursive: true })
 	fs.mkdirSync(folder, { recursive: true })
 	const source = new DatabaseSync(live, { readOnly: true })
 	await backup(source, copy)
 	source.close()
 	const liveConfig = path.join(
 		process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
-		'ade',
-		'ade.json',
+		'arbe',
+		'arbe.json',
 	)
 	fs.writeFileSync(
-		path.join(config, 'ade', 'ade.json'),
+		path.join(config, 'arbe', 'arbe.json'),
 		fs.existsSync(liveConfig) ? fs.readFileSync(liveConfig) : '{}',
 	)
 	const store = new DatabaseSync(copy, { readOnly: true })
@@ -107,7 +107,7 @@ async function measure() {
 		store
 			.prepare(
 				`select conversation_id as id, count(*) as n from entries
-				 where json_extract(record, '$.kind') = 'ade.message' group by 1 order by 2 desc limit 1`,
+				 where json_extract(record, '$.kind') = 'arbe.message' group by 1 order by 2 desc limit 1`,
 			)
 			.get()
 	)
@@ -132,7 +132,7 @@ async function measure() {
 	const boot = async (hooked) => {
 		const server = fork(path.join(repo, 'server', 'server.js'), ['--no-runner'], {
 			cwd: work,
-			env: hooked ? { ...env, ADE_PERF_HOOK: '1' } : env,
+			env: hooked ? { ...env, ARBE_PERF_HOOK: '1' } : env,
 			execArgv: hooked ? ['--import', import.meta.filename] : [],
 			silent: true,
 		})
@@ -312,7 +312,7 @@ async function measure() {
 	const runner = fork(
 		path.join(repo, 'runner', 'runner.js'),
 		['--server', base, '--name', 'perf', '--dir', folder],
-		{ cwd: folder, env: { ...env, ADE_KEY: key, HOME: work }, silent: true },
+		{ cwd: folder, env: { ...env, ARBE_KEY: key, HOME: work }, silent: true },
 	)
 	children.push(runner)
 	while (!(await api('GET', '/api/runners')).find((row) => row.name === 'perf')?.online)

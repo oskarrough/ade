@@ -23,7 +23,7 @@ export const PanelToggle = (props) => html`
 	</button>
 `
 
-const SHUT = 'ade.list-shut'
+const SHUT = 'arbe.list-shut'
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const listKey = mac ? '⌘B' : 'Ctrl+B'
 const readShut = () => {

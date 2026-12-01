@@ -1,20 +1,20 @@
 /**
- * The house as plain SQL tables, in ade's database beside the records Pi Durable keeps there: `ade_threads`,
- * `ade_messages`, `ade_runs`, `ade_turns`, `ade_spend`, `ade_trail`, `ade_schedules`, `ade_bots` and their links, to
+ * The house as plain SQL tables, in arbe's database beside the records Pi Durable keeps there: `arbe_threads`,
+ * `arbe_messages`, `arbe_runs`, `arbe_turns`, `arbe_spend`, `arbe_trail`, `arbe_schedules`, `arbe_bots` and their links, to
  * read with `sqlite3`, and the threads list reads them too.
  *
- * Pi's records stay the truth. The `ade_` tables are worked out from them and nothing but this file writes them, so
+ * Pi's records stay the truth. The `arbe_` tables are worked out from them and nothing but this file writes them, so
  * they can be dropped at any time. A start keeps them when they're true as of Pi's last commit, as a clean stop leaves
  * them, and otherwise makes them again from Pi's records as one transaction sees them (about six seconds for 90,000
  * entries, in the background). From then each commit Pi stores is applied whole, in one transaction that also moves
- * `ade_projection.seq`. A commit that fails to apply, or one that doesn't follow the last, marks them `broken` and
+ * `arbe_projection.seq`. A commit that fails to apply, or one that doesn't follow the last, marks them `broken` and
  * they're made again. Ids are Pi's own, times ISO text in UTC.
  *
  * One writer at a time is SQLite's rule, and Pi's commits are the ones that matter. So the tables are written by a
  * worker thread on a connection of its own, which waits its turn, never holds the server's thread, and writes seldom
  * and briefly: the commits of each twentieth of a second together, or five milliseconds' worth and then five of
  * leaving the database alone while the tables are being made. Pi's migrations
- * look only at their own version row and never at a table they don't know; the `ade_` prefix keeps a table Pi adds
+ * look only at their own version row and never at a table they don't know; the `arbe_` prefix keeps a table Pi adds
  * later from meeting one of ours.
  *
  * The tables are current views: what the house is now, not what it was. A thread's or a bot's past is in its trail,
@@ -40,7 +40,7 @@ const PI_SCHEMA = 2
 const DAY = 86_400_000
 
 const SCHEMA = `
-create table ade_projection (
+create table arbe_projection (
 	one            integer primary key check (one = 1),
 	version        text    not null,           -- this schema and the projector's logic, hashed
 	seq            integer not null,           -- Pi's commit this file is true as of
@@ -48,11 +48,11 @@ create table ade_projection (
 	built_at       text    not null
 ) strict;
 
-create table ade_threads (
+create table arbe_threads (
 	id             integer primary key,        -- Pi's conversation id
 	title          text    not null,
-	parent_id      integer references ade_threads (id),
-	forked_from_id integer references ade_threads (id),
+	parent_id      integer references arbe_threads (id),
+	forked_from_id integer references arbe_threads (id),
 	forked_at_id   integer,                    -- the last entry of forked_from_id it shares
 	created_at     text,
 	archived       integer not null check (archived in (0, 1)),
@@ -60,11 +60,11 @@ create table ade_threads (
 	hands_off      integer not null check (hands_off in (0, 1)),
 	trail_id       integer                     -- Pi's conversation holding its trail
 ) strict;
-create index ade_threads_by_parent on ade_threads (parent_id);
+create index arbe_threads_by_parent on arbe_threads (parent_id);
 
 -- A bot is its home thread; its name is a label that can change
-create table ade_bots (
-	home_id        integer primary key references ade_threads (id),
+create table arbe_bots (
+	home_id        integer primary key references arbe_threads (id),
 	name           text    not null unique,
 	model          text,
 	thinking       text,
@@ -74,9 +74,9 @@ create table ade_bots (
 ) strict;
 
 -- A thread's one agent (key 'agent') and each bot in it, by its home thread's id
-create table ade_agents (
+create table arbe_agents (
 	conversation_id integer primary key,       -- Pi's conversation: what this agent has read, its tool calls, its answers
-	thread_id      integer not null references ade_threads (id),
+	thread_id      integer not null references arbe_threads (id),
 	key            text    not null,           -- 'agent', a bot's home id, or the name of a bot forgotten before bots had ids
 	runner         text,                       -- where it runs now; none for a model off any runner
 	model          text,                       -- none until Pi holds its settings in its own conversation, as a fork's agent before it changes
@@ -85,55 +85,55 @@ create table ade_agents (
 	unique (thread_id, key)
 ) strict;
 
-create table ade_messages (
+create table arbe_messages (
 	id             integer primary key,        -- Pi's entry id; a thread's messages in id order are in the order written
-	thread_id      integer not null references ade_threads (id),
+	thread_id      integer not null references arbe_threads (id),
 	at             text,                       -- null where Pi holds no time, as for messages before 2026-11-19
 	author         text    not null,
 	kind           text    not null check (kind in ('said', 'answer', 'error', 'question', 'posted', 'scheduled', 'stopped')),
 	body           text    not null,           -- empty once withdrawn, unless a fork still shows it
 	images         integer not null,           -- how many; the bytes stay in Pi
-	from_thread_id integer references ade_threads (id),   -- the thread that posted it here
-	run_id         integer references ade_runs (id),      -- the run that wrote it, for an answer or error
-	schedule_id    integer references ade_schedules (id), -- the scheduled task that posted it
+	from_thread_id integer references arbe_threads (id),   -- the thread that posted it here
+	run_id         integer references arbe_runs (id),      -- the run that wrote it, for an answer or error
+	schedule_id    integer references arbe_schedules (id), -- the scheduled task that posted it
 	picked         text,                       -- the director's reason, once it picked
 	withdrawn      integer not null default 0 check (withdrawn in (0, 1)),
-	shown_in_id    integer references ade_threads (id),   -- once withdrawn, the fork that still shows it, where search finds it
+	shown_in_id    integer references arbe_threads (id),   -- once withdrawn, the fork that still shows it, where search finds it
 	command        text    check (command in ('ran', 'failed', 'stopped'))   -- a $ command someone ran, and how it ended
 ) strict;
-create index ade_messages_by_thread on ade_messages (thread_id, id);
-create index ade_messages_by_kind on ade_messages (thread_id, kind, id, author);
-create index ade_messages_by_command on ade_messages (thread_id, id) where command in ('ran', 'failed');
-create index ade_messages_by_author on ade_messages (author, id);
-create index ade_messages_by_run on ade_messages (run_id) where run_id is not null;
+create index arbe_messages_by_thread on arbe_messages (thread_id, id);
+create index arbe_messages_by_kind on arbe_messages (thread_id, kind, id, author);
+create index arbe_messages_by_command on arbe_messages (thread_id, id) where command in ('ran', 'failed');
+create index arbe_messages_by_author on arbe_messages (author, id);
+create index arbe_messages_by_run on arbe_messages (run_id) where run_id is not null;
 
 -- Whom a message asks, as it says: the thread's agent as model@runner, a bot by its home's id, or before bots had ids, its name
-create table ade_asks (
-	message_id     integer not null references ade_messages (id),
+create table arbe_asks (
+	message_id     integer not null references arbe_messages (id),
 	agent          text    not null,
 	primary key (message_id, agent)
 ) strict, without rowid;
 
 -- The messages a message answers
-create table ade_replies (
-	message_id     integer not null references ade_messages (id),
-	to_id          integer not null references ade_messages (id),
+create table arbe_replies (
+	message_id     integer not null references arbe_messages (id),
+	to_id          integer not null references arbe_messages (id),
 	primary key (message_id, to_id)
 ) strict, without rowid;
-create index ade_replies_by_to on ade_replies (to_id);
+create index arbe_replies_by_to on arbe_replies (to_id);
 
 -- The newest message each person has read in each thread
-create table ade_reads (
-	thread_id      integer not null references ade_threads (id),
+create table arbe_reads (
+	thread_id      integer not null references arbe_threads (id),
 	person         text    not null,
 	message_id     integer not null,
 	primary key (thread_id, person)
 ) strict, without rowid;
 
 -- A turn: one stretch of an agent working, from the messages it takes to its last word. Pi's pi.generation task.
-create table ade_turns (
+create table arbe_turns (
 	id             integer primary key,
-	thread_id      integer not null references ade_threads (id),
+	thread_id      integer not null references arbe_threads (id),
 	conversation_id integer not null,
 	status         text    not null check (status in ('running', 'completed', 'failed', 'stopped')),
 	started_at     text,
@@ -142,46 +142,46 @@ create table ade_turns (
 	model          text,
 	runner         text
 ) strict;
-create index ade_turns_by_conversation on ade_turns (conversation_id, id);
-create index ade_turns_by_status on ade_turns (status, id);
+create index arbe_turns_by_conversation on arbe_turns (conversation_id, id);
+create index arbe_turns_by_status on arbe_turns (status, id);
 
 -- A run: messages handed to an agent, and what came of it. Several runs can share a turn, when one takes more
--- messages while it works. Pi's ade.deliver task.
-create table ade_runs (
+-- messages while it works. Pi's arbe.deliver task.
+create table arbe_runs (
 	id             integer primary key,
-	thread_id      integer not null references ade_threads (id),
+	thread_id      integer not null references arbe_threads (id),
 	conversation_id integer not null,
 	status         text    not null check (status in ('waiting', 'running', 'answered', 'failed', 'stopped', 'silent')),
 	started_at     text,
 	ended_at       text,
-	turn_id        integer references ade_turns (id),     -- the turn that answered it; none where Pi can't say
-	answer_id      integer references ade_messages (id),
+	turn_id        integer references arbe_turns (id),     -- the turn that answered it; none where Pi can't say
+	answer_id      integer references arbe_messages (id),
 	error          text,
-	admit_id       integer,                    -- Pi's ade.admit task, which hands it its messages
+	admit_id       integer,                    -- Pi's arbe.admit task, which hands it its messages
 	submission_id  integer,                    -- Pi's submission: the input the agent took
 	first_entry_id integer                     -- where it starts in the agent's conversation
 ) strict;
-create index ade_runs_by_thread on ade_runs (thread_id, id);
-create index ade_runs_by_conversation on ade_runs (conversation_id, id);
-create index ade_runs_by_status on ade_runs (status, id);
-create index ade_runs_by_admit on ade_runs (admit_id);
-create index ade_runs_by_submission on ade_runs (submission_id);
-create index ade_runs_by_turn on ade_runs (turn_id);
+create index arbe_runs_by_thread on arbe_runs (thread_id, id);
+create index arbe_runs_by_conversation on arbe_runs (conversation_id, id);
+create index arbe_runs_by_status on arbe_runs (status, id);
+create index arbe_runs_by_admit on arbe_runs (admit_id);
+create index arbe_runs_by_submission on arbe_runs (submission_id);
+create index arbe_runs_by_turn on arbe_runs (turn_id);
 
 -- The messages a run took
-create table ade_run_messages (
-	run_id         integer not null references ade_runs (id),
-	message_id     integer not null references ade_messages (id),
+create table arbe_run_messages (
+	run_id         integer not null references arbe_runs (id),
+	message_id     integer not null references arbe_messages (id),
 	primary key (run_id, message_id)
 ) strict, without rowid;
-create index ade_run_messages_by_message on ade_run_messages (message_id);
+create index arbe_run_messages_by_message on arbe_run_messages (message_id);
 
 -- Tokens and list-price cost: one row per model call an agent made, and per hour of a module's calls
-create table ade_spend (
+create table arbe_spend (
 	entry_id       integer unique,             -- Pi's pi.assistant entry, for an agent's call; none for a module's
-	thread_id      integer not null references ade_threads (id),
+	thread_id      integer not null references arbe_threads (id),
 	conversation_id integer,
-	turn_id        integer references ade_turns (id),
+	turn_id        integer references arbe_turns (id),
 	at             text    not null,
 	purpose        text    not null,           -- 'agent', or a module's: 'memory', 'titles', 'director', 'recap'
 	runner         text    not null,
@@ -195,14 +195,14 @@ create table ade_spend (
 	cost           real    not null,
 	from_provider  integer not null check (from_provider in (0, 1))   -- the provider reported the cost itself
 ) strict;
-create index ade_spend_by_thread on ade_spend (thread_id, at);
-create index ade_spend_by_at on ade_spend (at);
-create index ade_spend_by_turn on ade_spend (turn_id) where turn_id is not null;
+create index arbe_spend_by_thread on arbe_spend (thread_id, at);
+create index arbe_spend_by_at on arbe_spend (at);
+create index arbe_spend_by_turn on arbe_spend (turn_id) where turn_id is not null;
 
 -- What happened in a thread, one step a row
-create table ade_trail (
+create table arbe_trail (
 	id             integer primary key,        -- Pi's entry id
-	thread_id      integer not null references ade_threads (id),
+	thread_id      integer not null references arbe_threads (id),
 	message_id     integer,                    -- the message the step is about
 	run_id         integer,                    -- the run it's a step of
 	at             text    not null,
@@ -211,49 +211,49 @@ create table ade_trail (
 	text           text    not null,           -- the step as a sentence
 	data           text    not null check (json_valid(data))   -- the rest of what it recorded
 ) strict;
-create index ade_trail_by_thread on ade_trail (thread_id, id);
-create index ade_trail_by_message on ade_trail (message_id, id);
-create index ade_trail_by_run on ade_trail (run_id) where run_id is not null;
+create index arbe_trail_by_thread on arbe_trail (thread_id, id);
+create index arbe_trail_by_message on arbe_trail (message_id, id);
+create index arbe_trail_by_run on arbe_trail (run_id) where run_id is not null;
 
-create table ade_schedules (
-	id             integer primary key,        -- Pi's ade.scheduled-task id
-	thread_id      integer not null references ade_threads (id),
+create table arbe_schedules (
+	id             integer primary key,        -- Pi's arbe.scheduled-task id
+	thread_id      integer not null references arbe_threads (id),
 	set_by         text    not null,
 	instructions   text    not null,
 	schedule       text    not null check (json_valid(schedule)),
-	after_thread_id integer references ade_threads (id),
+	after_thread_id integer references arbe_threads (id),
 	status         text    not null check (status in ('waiting', 'paused', 'ended', 'cancelled')),
 	next_run_at    text,
 	set_at         text,
 	ended_at       text
 ) strict;
-create index ade_schedules_by_thread on ade_schedules (thread_id);
-create index ade_schedules_by_next on ade_schedules (next_run_at) where next_run_at is not null;
+create index arbe_schedules_by_thread on arbe_schedules (thread_id);
+create index arbe_schedules_by_next on arbe_schedules (next_run_at) where next_run_at is not null;
 
 -- Search: SQLite's full-text index over messages.body, kept by the three triggers under it
-create virtual table ade_messages_fts using fts5 (
-	body, content = 'ade_messages', content_rowid = 'id', tokenize = 'porter unicode61 remove_diacritics 2'
+create virtual table arbe_messages_fts using fts5 (
+	body, content = 'arbe_messages', content_rowid = 'id', tokenize = 'porter unicode61 remove_diacritics 2'
 );
-create trigger ade_messages_fts_in after insert on ade_messages begin
-	insert into ade_messages_fts (rowid, body) values (new.id, new.body);
+create trigger arbe_messages_fts_in after insert on arbe_messages begin
+	insert into arbe_messages_fts (rowid, body) values (new.id, new.body);
 end;
-create trigger ade_messages_fts_out after delete on ade_messages begin
-	insert into ade_messages_fts (ade_messages_fts, rowid, body) values ('delete', old.id, old.body);
+create trigger arbe_messages_fts_out after delete on arbe_messages begin
+	insert into arbe_messages_fts (arbe_messages_fts, rowid, body) values ('delete', old.id, old.body);
 end;
-create trigger ade_messages_fts_body after update of body on ade_messages begin
-	insert into ade_messages_fts (ade_messages_fts, rowid, body) values ('delete', old.id, old.body);
-	insert into ade_messages_fts (rowid, body) values (new.id, new.body);
+create trigger arbe_messages_fts_body after update of body on arbe_messages begin
+	insert into arbe_messages_fts (arbe_messages_fts, rowid, body) values ('delete', old.id, old.body);
+	insert into arbe_messages_fts (rowid, body) values (new.id, new.body);
 end;
 
 -- Each thread a person wrote in whose newest answer or error they haven't read
-create view ade_unread as
-select wrote.person, ade_threads.id as thread_id, ade_threads.title, newest.id as message_id, newest.kind = 'error' as failed
-from ade_threads
-join (select distinct thread_id, author as person from ade_messages where kind = 'said') wrote on wrote.thread_id = ade_threads.id
-left join ade_reads on ade_reads.thread_id = ade_threads.id and ade_reads.person = wrote.person
-join ade_messages newest on newest.id = (
-	select max(id) from ade_messages where thread_id = ade_threads.id and kind in ('answer', 'error'))
-where not ade_threads.archived and newest.id > coalesce(ade_reads.message_id, 0);
+create view arbe_unread as
+select wrote.person, arbe_threads.id as thread_id, arbe_threads.title, newest.id as message_id, newest.kind = 'error' as failed
+from arbe_threads
+join (select distinct thread_id, author as person from arbe_messages where kind = 'said') wrote on wrote.thread_id = arbe_threads.id
+left join arbe_reads on arbe_reads.thread_id = arbe_threads.id and arbe_reads.person = wrote.person
+join arbe_messages newest on newest.id = (
+	select max(id) from arbe_messages where thread_id = arbe_threads.id and kind in ('answer', 'error'))
+where not arbe_threads.archived and newest.id > coalesce(arbe_reads.message_id, 0);
 `
 
 const TABLES = {
@@ -277,19 +277,19 @@ const iso = (ms) => (ms === undefined || ms === null ? null : new Date(ms).toISO
 const whole = (count) => Math.round(count ?? 0)
 const quoted = (kinds) => kinds.map((kind) => `'"${kind}"'`).join(', ')
 
-const MESSAGE = 'ade.message'
-const ROUTE = 'ade.route'
-const WITHDRAWAL = 'ade.withdrawal'
-const TRAIL = 'ade.trail'
+const MESSAGE = 'arbe.message'
+const ROUTE = 'arbe.route'
+const WITHDRAWAL = 'arbe.withdrawal'
+const TRAIL = 'arbe.trail'
 const ASSISTANT = 'pi.assistant'
-const THREAD = 'ade.thread'
-const BOTS = 'ade.bots'
+const THREAD = 'arbe.thread'
+const BOTS = 'arbe.bots'
 const AGENT = 'pi.agent'
-const USAGE = 'ade.usage'
-const DELIVER = 'ade.deliver'
-const ADMIT = 'ade.admit'
+const USAGE = 'arbe.usage'
+const DELIVER = 'arbe.deliver'
+const ADMIT = 'arbe.admit'
 const GENERATION = 'pi.generation'
-const SCHEDULED = ['ade.scheduled-task', 'ade.wake']
+const SCHEDULED = ['arbe.scheduled-task', 'arbe.wake']
 
 /** A message's kind, from what its entry alone says */
 const kindOf = (data) =>
@@ -318,9 +318,9 @@ function open(file) {
 /** Takes the read model's tables out of `db`, if it has them: a transaction a table, the one that says they're
  * current first, so none of it holds Pi's commits up for long */
 function dropFrom(db) {
-	db.exec('drop view if exists ade_unread')
+	db.exec('drop view if exists arbe_unread')
 	for (const table of ['projection', 'messages_fts', ...Object.keys(TABLES)])
-		db.exec(`drop table if exists ade_${table}`)
+		db.exec(`drop table if exists arbe_${table}`)
 }
 
 /**
@@ -348,7 +348,7 @@ function projector(db) {
 		const tools = doc.tools ?? []
 		const forked = conversations.get(id)?.parent
 		run(
-			`insert into ade_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, paused, hands_off, trail_id)
+			`insert into arbe_threads (id, title, parent_id, forked_from_id, forked_at_id, created_at, archived, paused, hands_off, trail_id)
 			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict (id) do update set title = excluded.title, parent_id = excluded.parent_id,
 				created_at = excluded.created_at, archived = excluded.archived, paused = excluded.paused,
@@ -369,10 +369,10 @@ function projector(db) {
 		)
 		// Every post changes the thread's document, rarely its reads or agents: rows written again as they were still cost a page each
 		const reads = Object.entries(doc.reads ?? {}).map(([person, message]) => [id, person, message])
-		if (!same(all('select * from ade_reads where thread_id = ?', id), reads)) {
-			run('delete from ade_reads where thread_id = ?', id)
+		if (!same(all('select * from arbe_reads where thread_id = ?', id), reads)) {
+			run('delete from arbe_reads where thread_id = ?', id)
 			for (const read of reads)
-				run('insert into ade_reads (thread_id, person, message_id) values (?, ?, ?)', ...read)
+				run('insert into arbe_reads (thread_id, person, message_id) values (?, ?, ?)', ...read)
 		}
 		const agents = Object.entries(doc.agents ?? {}).map(([key, agent]) => [
 			agent.conversation,
@@ -380,11 +380,11 @@ function projector(db) {
 			key,
 			...(settings.get(agent.conversation) ?? [null, null, null, null]),
 		])
-		if (same(all('select * from ade_agents where thread_id = ?', id), agents)) return
-		run('delete from ade_agents where thread_id = ?', id)
+		if (same(all('select * from arbe_agents where thread_id = ?', id), agents)) return
+		run('delete from arbe_agents where thread_id = ?', id)
 		for (const agent of agents)
 			run(
-				'insert into ade_agents (conversation_id, thread_id, key, runner, model, thinking, folder) values (?, ?, ?, ?, ?, ?, ?)',
+				'insert into arbe_agents (conversation_id, thread_id, key, runner, model, thinking, folder) values (?, ?, ?, ?, ?, ?, ?)',
 				...agent,
 			)
 	}
@@ -405,7 +405,7 @@ function projector(db) {
 		const row = settingsOf(doc)
 		settings.set(conversation, row)
 		run(
-			'update ade_agents set runner = ?, model = ?, thinking = ?, folder = ? where conversation_id = ?',
+			'update arbe_agents set runner = ?, model = ?, thinking = ?, folder = ? where conversation_id = ?',
 			...row,
 			conversation,
 		)
@@ -420,11 +420,11 @@ function projector(db) {
 		)
 
 	function bots(doc) {
-		run('delete from ade_bots')
+		run('delete from arbe_bots')
 		for (const [home, bot] of Object.entries(doc))
 			if (!bot.forgotten)
 				run(
-					'insert into ade_bots (home_id, name, model, thinking, runner, folder, instructions) values (?, ?, ?, ?, ?, ?, ?)',
+					'insert into arbe_bots (home_id, name, model, thinking, runner, folder, instructions) values (?, ?, ?, ?, ?, ?, ?)',
 					Number(home),
 					bot.name,
 					bot.to?.model ?? null,
@@ -437,10 +437,10 @@ function projector(db) {
 
 	/** A thread's module calls, as its usage document has them now */
 	function usage(threadId, doc) {
-		run('delete from ade_spend where thread_id = ? and entry_id is null', threadId)
+		run('delete from arbe_spend where thread_id = ? and entry_id is null', threadId)
 		for (const bucket of Object.values(doc?.buckets ?? {}))
 			run(
-				`insert into ade_spend (thread_id, at, purpose, runner, provider, model, calls, input, output, cache_read,
+				`insert into arbe_spend (thread_id, at, purpose, runner, provider, model, calls, input, output, cache_read,
 					cache_write, cost, from_provider) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				threadId,
 				iso(bucket.at),
@@ -462,7 +462,7 @@ function projector(db) {
 		const kind = kindOf(data)
 		const runId = (kind === 'answer' || kind === 'error') && byTaskId ? byTaskId : null
 		const { changes } = run(
-			`insert into ade_messages (id, thread_id, at, author, kind, body, images, from_thread_id, run_id, schedule_id, picked, command)
+			`insert into arbe_messages (id, thread_id, at, author, kind, body, images, from_thread_id, run_id, schedule_id, picked, command)
 			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing`,
 			id,
 			conversationId,
@@ -486,27 +486,27 @@ function projector(db) {
 		// A message seen again changes nothing: its asks may since be the director's
 		if (!changes) return
 		for (const agent of data.to ?? [])
-			run('insert or ignore into ade_asks (message_id, agent) values (?, ?)', id, agent)
+			run('insert or ignore into arbe_asks (message_id, agent) values (?, ?)', id, agent)
 		for (const to of data.re ?? [])
-			run('insert or ignore into ade_replies (message_id, to_id) values (?, ?)', id, to)
-		if (kind === 'answer') run('update ade_runs set answer_id = ? where id = ?', id, runId)
-		if (kind === 'error') run('update ade_runs set error = ? where id = ?', data.body ?? '', runId)
+			run('insert or ignore into arbe_replies (message_id, to_id) values (?, ?)', id, to)
+		if (kind === 'answer') run('update arbe_runs set answer_id = ? where id = ?', id, runId)
+		if (kind === 'error') run('update arbe_runs set error = ? where id = ?', data.body ?? '', runId)
 		if (runId) settle(runId)
 	}
 
 	function route({ data }) {
-		run('update ade_messages set picked = ? where id = ?', data.picked ?? null, data.message)
-		run('delete from ade_asks where message_id = ?', data.message)
+		run('update arbe_messages set picked = ? where id = ?', data.picked ?? null, data.message)
+		run('delete from arbe_asks where message_id = ?', data.message)
 		for (const agent of data.to ?? [])
-			run('insert or ignore into ade_asks (message_id, agent) values (?, ?)', data.message, agent)
+			run('insert or ignore into arbe_asks (message_id, agent) values (?, ?)', data.message, agent)
 	}
 
 	/** Taken back: the row stays, so positions hold, but what it said is gone, from search too, unless a fork made
 	 * before the withdrawal, at or after the message, still shows it: then search finds it there */
 	function withdrawal({ id, data }) {
 		const fork = get(
-			`select forks.id from ade_messages messages
-				join ade_threads forks on forks.forked_from_id = messages.thread_id
+			`select forks.id from arbe_messages messages
+				join arbe_threads forks on forks.forked_from_id = messages.thread_id
 			where messages.id = ? and forks.forked_at_id >= messages.id and forks.forked_at_id < ? and forks.id < ?
 			order by forks.id limit 1`,
 			data.message,
@@ -514,7 +514,7 @@ function projector(db) {
 			id,
 		)
 		run(
-			`update ade_messages set body = iif(?, body, ''), images = 0, withdrawn = 1, shown_in_id = ? where id = ?`,
+			`update arbe_messages set body = iif(?, body, ''), images = 0, withdrawn = 1, shown_in_id = ? where id = ?`,
 			fork ? 1 : 0,
 			fork?.id ?? null,
 			data.message,
@@ -524,7 +524,7 @@ function projector(db) {
 	function step({ id, data }) {
 		const { thread, entry, at, kind, agent, run: runId, ...rest } = data
 		run(
-			`insert into ade_trail (id, thread_id, message_id, run_id, at, kind, agent, text, data) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`insert into arbe_trail (id, thread_id, message_id, run_id, at, kind, agent, text, data) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict (id) do nothing`,
 			id,
 			thread,
@@ -544,7 +544,7 @@ function projector(db) {
 			if (said.role !== 'assistant' || !said.usage) continue
 			const { usage } = said
 			run(
-				`insert into ade_spend (entry_id, thread_id, conversation_id, turn_id, at, purpose, runner, provider, model, calls,
+				`insert into arbe_spend (entry_id, thread_id, conversation_id, turn_id, at, purpose, runner, provider, model, calls,
 					input, output, cache_read, cache_write, cost, from_provider)
 				values (?, ?, ?, ?, ?, 'agent', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?) on conflict (entry_id) do nothing`,
 				id,
@@ -564,7 +564,7 @@ function projector(db) {
 			)
 			if (byTaskId)
 				run(
-					'update ade_turns set provider = ?, model = ?, runner = ? where id = ? and model is null',
+					'update arbe_turns set provider = ?, model = ?, runner = ? where id = ? and model is null',
 					said.provider ?? '',
 					said.model ?? '',
 					said.runner ?? '',
@@ -578,7 +578,7 @@ function projector(db) {
 	function turn(task) {
 		const outcome = ended(task)
 		run(
-			`insert into ade_turns (id, thread_id, conversation_id, status, started_at, ended_at) values (?, ?, ?, ?, ?, ?)
+			`insert into arbe_turns (id, thread_id, conversation_id, status, started_at, ended_at) values (?, ?, ?, ?, ?, ?)
 			on conflict (id) do update set status = excluded.status, started_at = excluded.started_at,
 				ended_at = excluded.ended_at`,
 			task.id,
@@ -601,9 +601,9 @@ function projector(db) {
 	function deliver(task) {
 		const outcome = ended(task)
 		run(
-			`insert into ade_runs (id, thread_id, conversation_id, admit_id, status, started_at, ended_at) values (?, ?, ?, ?, ?, ?, ?)
+			`insert into arbe_runs (id, thread_id, conversation_id, admit_id, status, started_at, ended_at) values (?, ?, ?, ?, ?, ?, ?)
 			on conflict (id) do update set started_at = excluded.started_at, ended_at = excluded.ended_at,
-				status = iif(excluded.status = 'waiting', ade_runs.status, excluded.status)`,
+				status = iif(excluded.status = 'waiting', arbe_runs.status, excluded.status)`,
 			task.id,
 			task.conversationId,
 			task.input.agent,
@@ -618,13 +618,13 @@ function projector(db) {
 	/** The admission that handed a run its messages: which ones, and as which input of the agent's */
 	function admit(task) {
 		const result = ended(task) === 'completed' ? task.state.outcome.result : undefined
-		const found = result && get('select id from ade_runs where admit_id = ?', task.id)
+		const found = result && get('select id from arbe_runs where admit_id = ?', task.id)
 		if (!found) return
 		if (result.submission)
-			run('update ade_runs set submission_id = ? where id = ?', result.submission, found.id)
+			run('update arbe_runs set submission_id = ? where id = ?', result.submission, found.id)
 		for (const held of result.held ?? [])
 			run(
-				'insert or ignore into ade_run_messages (run_id, message_id) values (?, ?)',
+				'insert or ignore into arbe_run_messages (run_id, message_id) values (?, ?)',
 				found.id,
 				held,
 			)
@@ -634,15 +634,15 @@ function projector(db) {
 	 * whose turn is the run's */
 	function submission(record) {
 		if (record.type !== 'input') return
-		const found = get('select id, status from ade_runs where submission_id = ?', record.id)
+		const found = get('select id, status from arbe_runs where submission_id = ?', record.id)
 		if (!found) return
 		if (record.entry !== undefined)
-			run('update ade_runs set first_entry_id = ? where id = ?', record.entry, found.id)
+			run('update arbe_runs set first_entry_id = ? where id = ?', record.entry, found.id)
 		if (record.status === 'placed' && found.status === 'waiting')
-			run(`update ade_runs set status = 'running' where id = ?`, found.id)
+			run(`update arbe_runs set status = 'running' where id = ?`, found.id)
 		if (record.status === 'done')
 			run(
-				'update ade_runs set turn_id = (select turn_id from ade_spend where entry_id = ?) where id = ?',
+				'update arbe_runs set turn_id = (select turn_id from arbe_spend where entry_id = ?) where id = ?',
 				record.answer,
 				found.id,
 			)
@@ -651,7 +651,7 @@ function projector(db) {
 	/** A run that ended is answered or failed by what it posted, whatever order the two arrived in */
 	function settle(id) {
 		run(
-			`update ade_runs set status = case when answer_id is not null then 'answered' when error is not null then 'failed'
+			`update arbe_runs set status = case when answer_id is not null then 'answered' when error is not null then 'failed'
 				else status end where id = ? and status = 'silent'`,
 			id,
 		)
@@ -664,7 +664,7 @@ function projector(db) {
 		const plan = checkpoint.schedule ?? input.schedule ?? { at, every, after }
 		const outcome = ended(task)
 		run(
-			`insert into ade_schedules (id, thread_id, set_by, instructions, schedule, after_thread_id, status, next_run_at, set_at, ended_at)
+			`insert into arbe_schedules (id, thread_id, set_by, instructions, schedule, after_thread_id, status, next_run_at, set_at, ended_at)
 			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict (id) do update set instructions = excluded.instructions, schedule = excluded.schedule,
 				after_thread_id = excluded.after_thread_id, status = excluded.status, next_run_at = excluded.next_run_at,
@@ -740,7 +740,7 @@ function projector(db) {
 		// An admission that found nothing to take leaves a Deliver that did nothing: not a run
 		if (tasks.length)
 			run(
-				`delete from ade_runs where status = 'silent' and submission_id is null and answer_id is null and error is null`,
+				`delete from arbe_runs where status = 'silent' and submission_id is null and answer_id is null and error is null`,
 			)
 	}
 
@@ -917,17 +917,17 @@ function recordsOf(publication) {
 function fill(db, { seq, records }, tick) {
 	db.exec(SCHEMA)
 	db.prepare(
-		`insert into ade_projection (one, version, seq, state, built_at) values (1, ?, ?, 'being made', ?)`,
+		`insert into arbe_projection (one, version, seq, state, built_at) values (1, ?, ?, 'being made', ?)`,
 	).run(version, seq, new Date().toISOString())
 	const project = projector(db)
 	project.apply(records, tick)
-	db.exec(`update ade_projection set state = 'current'`)
+	db.exec(`update arbe_projection set state = 'current'`)
 	return project
 }
 
 const rowsOf = (db, table) =>
 	db
-		.prepare(`select * from ade_${table} order by ${TABLES[table]}`)
+		.prepare(`select * from arbe_${table} order by ${TABLES[table]}`)
 		.all()
 		.map((row) => JSON.stringify(row))
 
@@ -986,95 +986,95 @@ select id, conversation_id, record ->> '$.byTaskId' as turn, record ->> '$.model
 from entries where json_extract(record, '$.kind') = '${ASSISTANT}' and record ->> '$.model[0].usage' is not null;
 create index temp.pi_call_by_id on pi_call (id);
 
-select 'threads' as table_name, id, 'missing' as differs from pi_thread where id not in (select id from ade_threads)
-union all select 'threads', id, 'not in Pi' from ade_threads where id not in (select id from pi_thread)
-union all select 'threads', ade_threads.id, 'title, parent, archived or paused' from ade_threads join pi_thread using (id)
-	where ade_threads.title is not doc ->> '$.title' or ade_threads.parent_id is not doc ->> '$.parent'
-		or ade_threads.archived is not coalesce(doc ->> '$.hidden', 0) or ade_threads.paused is not coalesce(doc ->> '$.paused', 0)
+select 'threads' as table_name, id, 'missing' as differs from pi_thread where id not in (select id from arbe_threads)
+union all select 'threads', id, 'not in Pi' from arbe_threads where id not in (select id from pi_thread)
+union all select 'threads', arbe_threads.id, 'title, parent, archived or paused' from arbe_threads join pi_thread using (id)
+	where arbe_threads.title is not doc ->> '$.title' or arbe_threads.parent_id is not doc ->> '$.parent'
+		or arbe_threads.archived is not coalesce(doc ->> '$.hidden', 0) or arbe_threads.paused is not coalesce(doc ->> '$.paused', 0)
 union all select 'reads', pi_thread.id, 'differs' from pi_thread
-	where (select coalesce(json_group_object(person, message_id), '{}') from (select * from ade_reads where thread_id = pi_thread.id order by person))
+	where (select coalesce(json_group_object(person, message_id), '{}') from (select * from arbe_reads where thread_id = pi_thread.id order by person))
 		is not (select coalesce(json_group_object(key, value), '{}') from (select key, value from json_each(pi_thread.doc, '$.reads') order by key))
 union all select 'agents', pi_thread.id, 'missing or moved: ' || each.key from pi_thread, json_each(pi_thread.doc, '$.agents') each
-	where not exists (select 1 from ade_agents where conversation_id = each.value ->> '$.conversation' and key = each.key and thread_id = pi_thread.id)
-union all select 'agents', conversation_id, 'not in its thread in Pi' from ade_agents
+	where not exists (select 1 from arbe_agents where conversation_id = each.value ->> '$.conversation' and key = each.key and thread_id = pi_thread.id)
+union all select 'agents', conversation_id, 'not in its thread in Pi' from arbe_agents
 	where not exists (select 1 from pi_thread, json_each(pi_thread.doc, '$.agents') each
-		where pi_thread.id = ade_agents.thread_id and each.key = ade_agents.key and each.value ->> '$.conversation' = ade_agents.conversation_id)
-union all select 'messages', id, 'missing' from pi_message where id not in (select id from ade_messages)
-union all select 'messages', id, 'not in Pi' from ade_messages where id not in (select id from pi_message)
-union all select 'messages', ade_messages.id, 'thread, author or time' from ade_messages join pi_message using (id)
-	where ade_messages.thread_id != pi_message.thread_id or ade_messages.author is not coalesce(pi_message.author, '')
-		or ade_messages.at is not pi_message.at
-union all select 'messages', ade_messages.id, 'body' from ade_messages join pi_message using (id)
-	where ade_messages.body is not iif(ade_messages.id in (select message from pi_shown where fork is null), '', coalesce(pi_message.body, ''))
-union all select 'messages', ade_messages.id, 'withdrawn in one only' from ade_messages
-	where ade_messages.withdrawn != (ade_messages.id in (select message from pi_withdrawn))
-union all select 'messages', ade_messages.id, 'withdrawn but still in search' from ade_messages
-	where ade_messages.withdrawn and ade_messages.body != '' and ade_messages.shown_in_id is null
-union all select 'messages', ade_messages.id, 'not found in the fork that still shows it' from ade_messages
-	where ade_messages.shown_in_id is not (select fork from pi_shown where message = ade_messages.id)
+		where pi_thread.id = arbe_agents.thread_id and each.key = arbe_agents.key and each.value ->> '$.conversation' = arbe_agents.conversation_id)
+union all select 'messages', id, 'missing' from pi_message where id not in (select id from arbe_messages)
+union all select 'messages', id, 'not in Pi' from arbe_messages where id not in (select id from pi_message)
+union all select 'messages', arbe_messages.id, 'thread, author or time' from arbe_messages join pi_message using (id)
+	where arbe_messages.thread_id != pi_message.thread_id or arbe_messages.author is not coalesce(pi_message.author, '')
+		or arbe_messages.at is not pi_message.at
+union all select 'messages', arbe_messages.id, 'body' from arbe_messages join pi_message using (id)
+	where arbe_messages.body is not iif(arbe_messages.id in (select message from pi_shown where fork is null), '', coalesce(pi_message.body, ''))
+union all select 'messages', arbe_messages.id, 'withdrawn in one only' from arbe_messages
+	where arbe_messages.withdrawn != (arbe_messages.id in (select message from pi_withdrawn))
+union all select 'messages', arbe_messages.id, 'withdrawn but still in search' from arbe_messages
+	where arbe_messages.withdrawn and arbe_messages.body != '' and arbe_messages.shown_in_id is null
+union all select 'messages', arbe_messages.id, 'not found in the fork that still shows it' from arbe_messages
+	where arbe_messages.shown_in_id is not (select fork from pi_shown where message = arbe_messages.id)
 union all select 'asks', pi_message.id, 'not whom Pi says it asks' from pi_message left join pi_route on pi_route.message = pi_message.id
-	where (select coalesce(json_group_array(agent), '[]') from (select agent from ade_asks where message_id = pi_message.id order by agent))
+	where (select coalesce(json_group_array(agent), '[]') from (select agent from arbe_asks where message_id = pi_message.id order by agent))
 		is not (select coalesce(json_group_array(value), '[]') from (select value from json_each(coalesce(
 			(select record -> '$.data.to' from entries where id = pi_route.id), pi_message.asked, '[]')) order by value))
-union all select 'trail', id, 'missing' from entries where json_extract(record, '$.kind') = '${TRAIL}' and id not in (select id from ade_trail)
-union all select 'trail', id, 'not in Pi' from ade_trail where id not in (select id from entries)
-union all select 'runs', ade_runs.id, 'not a Deliver task in Pi' from ade_runs where id not in (select id from tasks where kind = '"${DELIVER}"')
+union all select 'trail', id, 'missing' from entries where json_extract(record, '$.kind') = '${TRAIL}' and id not in (select id from arbe_trail)
+union all select 'trail', id, 'not in Pi' from arbe_trail where id not in (select id from entries)
+union all select 'runs', arbe_runs.id, 'not a Deliver task in Pi' from arbe_runs where id not in (select id from tasks where kind = '"${DELIVER}"')
 union all select 'runs', tasks.id, 'missing' from tasks tasks
-	where kind = '"${DELIVER}"' and id not in (select id from ade_runs)
+	where kind = '"${DELIVER}"' and id not in (select id from arbe_runs)
 		and exists (select 1 from submissions where conversation_id = tasks.record ->> '$.input.agent'
 			and request_id = '"' || (tasks.record ->> '$.input.admit') || '"')
-union all select 'runs', ade_runs.id, 'ended in one, not in the other' from ade_runs join tasks using (id)
-	where (ade_runs.status in ('waiting', 'running')) != (tasks.status != 'terminal')
-union all select 'runs', ade_runs.id, 'answer' from ade_runs
-	where ade_runs.answer_id is not (select max(id) from pi_message where task = ade_runs.id and answers)
+union all select 'runs', arbe_runs.id, 'ended in one, not in the other' from arbe_runs join tasks using (id)
+	where (arbe_runs.status in ('waiting', 'running')) != (tasks.status != 'terminal')
+union all select 'runs', arbe_runs.id, 'answer' from arbe_runs
+	where arbe_runs.answer_id is not (select max(id) from pi_message where task = arbe_runs.id and answers)
 union all select 'runs', pi_message.task, 'an answer or error of no run' from pi_message
-	where (answers or fails) and task is not null and task not in (select id from ade_runs)
-union all select 'runs', ade_runs.id, 'failed without an error, or the reverse' from ade_runs
-	where (ade_runs.status = 'answered' and ade_runs.answer_id is null)
-		or (ade_runs.status = 'failed' and ade_runs.error is null
-			and (select record ->> '$.state.outcome.status' from tasks where id = ade_runs.id) = 'completed')
-union all select 'runs', ade_runs.id, 'turn is not the one that wrote its answer' from ade_runs join submissions submissions on submissions.id = ade_runs.submission_id
-	where ade_runs.turn_id is not (select turn from pi_call where id = submissions.record ->> '$.answer')
-union all select 'runs', ade_runs.id, 'input' from ade_runs
-	where ade_runs.submission_id is not (select id from submissions where conversation_id = ade_runs.conversation_id
-		and request_id = '"' || ade_runs.admit_id || '"')
-union all select 'run_messages', ade_runs.id, 'not the messages its admission took' from ade_runs
-	where (select coalesce(json_group_array(message_id), '[]') from (select message_id from ade_run_messages where run_id = ade_runs.id order by message_id))
+	where (answers or fails) and task is not null and task not in (select id from arbe_runs)
+union all select 'runs', arbe_runs.id, 'failed without an error, or the reverse' from arbe_runs
+	where (arbe_runs.status = 'answered' and arbe_runs.answer_id is null)
+		or (arbe_runs.status = 'failed' and arbe_runs.error is null
+			and (select record ->> '$.state.outcome.status' from tasks where id = arbe_runs.id) = 'completed')
+union all select 'runs', arbe_runs.id, 'turn is not the one that wrote its answer' from arbe_runs join submissions submissions on submissions.id = arbe_runs.submission_id
+	where arbe_runs.turn_id is not (select turn from pi_call where id = submissions.record ->> '$.answer')
+union all select 'runs', arbe_runs.id, 'input' from arbe_runs
+	where arbe_runs.submission_id is not (select id from submissions where conversation_id = arbe_runs.conversation_id
+		and request_id = '"' || arbe_runs.admit_id || '"')
+union all select 'run_messages', arbe_runs.id, 'not the messages its admission took' from arbe_runs
+	where (select coalesce(json_group_array(message_id), '[]') from (select message_id from arbe_run_messages where run_id = arbe_runs.id order by message_id))
 		is not (select coalesce(json_group_array(value), '[]') from (select value from json_each(coalesce(
-			(select record -> '$.state.outcome.result.held' from tasks where id = ade_runs.admit_id), '[]')) order by value))
-union all select 'turns', id, 'missing' from tasks where kind = '"${GENERATION}"' and id not in (select id from ade_turns)
-union all select 'turns', id, 'not in Pi' from ade_turns where id not in (select id from tasks)
-union all select 'turns', ade_turns.id, 'ended in one, running in the other' from ade_turns join tasks using (id)
-	where (ade_turns.status = 'running') != (tasks.status != 'terminal')
-union all select 'spend', id, 'missing' from pi_call where id not in (select entry_id from ade_spend where entry_id is not null)
-union all select 'spend', entry_id, 'not in Pi' from ade_spend where entry_id is not null and entry_id not in (select id from pi_call)
-union all select 'spend', ade_spend.entry_id, 'turn or cost' from ade_spend join pi_call on pi_call.id = ade_spend.entry_id
-	where ade_spend.turn_id is not pi_call.turn or abs(ade_spend.cost - coalesce(pi_call.cost, 0)) > 1e-9
+			(select record -> '$.state.outcome.result.held' from tasks where id = arbe_runs.admit_id), '[]')) order by value))
+union all select 'turns', id, 'missing' from tasks where kind = '"${GENERATION}"' and id not in (select id from arbe_turns)
+union all select 'turns', id, 'not in Pi' from arbe_turns where id not in (select id from tasks)
+union all select 'turns', arbe_turns.id, 'ended in one, running in the other' from arbe_turns join tasks using (id)
+	where (arbe_turns.status = 'running') != (tasks.status != 'terminal')
+union all select 'spend', id, 'missing' from pi_call where id not in (select entry_id from arbe_spend where entry_id is not null)
+union all select 'spend', entry_id, 'not in Pi' from arbe_spend where entry_id is not null and entry_id not in (select id from pi_call)
+union all select 'spend', arbe_spend.entry_id, 'turn or cost' from arbe_spend join pi_call on pi_call.id = arbe_spend.entry_id
+	where arbe_spend.turn_id is not pi_call.turn or abs(arbe_spend.cost - coalesce(pi_call.cost, 0)) > 1e-9
 union all select 'spend', documents.owner_id, 'a module''s calls or cost' from documents documents
 	join document_revisions revisions on revisions.document_id = documents.id
 	where documents.kind = '"${USAGE}"' and documents.retired_at is null
 		and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id)
-		and (select json_array(coalesce(sum(calls), 0), round(coalesce(sum(cost), 0), 6)) from ade_spend
+		and (select json_array(coalesce(sum(calls), 0), round(coalesce(sum(cost), 0), 6)) from arbe_spend
 				where thread_id = documents.owner_id and entry_id is null)
 			is not (select json_array(coalesce(sum(value ->> '$.calls'), 0), round(coalesce(sum(value ->> '$.cost'), 0), 6))
 				from json_each(revisions.content, '$.buckets'))
-union all select 'schedules', id, 'missing' from tasks where kind in (${quoted(SCHEDULED)}) and id not in (select id from ade_schedules)
-union all select 'schedules', id, 'not in Pi' from ade_schedules where id not in (select id from tasks)
-union all select 'schedules', ade_schedules.id, 'status, instructions or next run' from ade_schedules join tasks using (id)
-	where (ade_schedules.status in ('waiting', 'paused')) != (tasks.status != 'terminal')
-		or (ade_schedules.status = 'paused') != coalesce(tasks.record ->> '$.state.checkpoint.paused', 0)
-		or ade_schedules.instructions is not coalesce(tasks.record ->> '$.state.checkpoint.instructions',
+union all select 'schedules', id, 'missing' from tasks where kind in (${quoted(SCHEDULED)}) and id not in (select id from arbe_schedules)
+union all select 'schedules', id, 'not in Pi' from arbe_schedules where id not in (select id from tasks)
+union all select 'schedules', arbe_schedules.id, 'status, instructions or next run' from arbe_schedules join tasks using (id)
+	where (arbe_schedules.status in ('waiting', 'paused')) != (tasks.status != 'terminal')
+		or (arbe_schedules.status = 'paused') != coalesce(tasks.record ->> '$.state.checkpoint.paused', 0)
+		or arbe_schedules.instructions is not coalesce(tasks.record ->> '$.state.checkpoint.instructions',
 			tasks.record ->> '$.input.instructions', tasks.record ->> '$.input.note', '')
-		or (tasks.status != 'terminal' and cast(strftime('%s', ade_schedules.next_run_at) as integer)
+		or (tasks.status != 'terminal' and cast(strftime('%s', arbe_schedules.next_run_at) as integer)
 			is not (tasks.record ->> '$.state.until') / 1000)
 union all select 'bots', null, 'differs' where
-	(select coalesce(json_group_object(home_id, name), '{}') from (select * from ade_bots order by home_id))
+	(select coalesce(json_group_object(home_id, name), '{}') from (select * from arbe_bots order by home_id))
 	is not (select coalesce(json_group_object(key, value ->> '$.name'), '{}') from (select key, value from documents documents
 		join document_revisions revisions on revisions.document_id = documents.id, json_each(revisions.content)
 		where documents.kind = '"${BOTS}"' and documents.retired_at is null and value ->> '$.forgotten' is null
 			and revisions.seq = (select max(seq) from document_revisions where document_id = documents.id) order by cast(key as integer)))
 union all select 'messages', null, 'the search index holds another number of them'
-	where (select count(*) from ade_messages) != (select count(*) from ade_messages_fts_docsize)
+	where (select count(*) from arbe_messages) != (select count(*) from arbe_messages_fts_docsize)
 union all select "table", rowid, 'points at no ' || parent from pragma_foreign_key_check
 `
 
@@ -1215,7 +1215,7 @@ function keep(file) {
 		const reader = new DatabaseSync(file, { readOnly: true })
 		try {
 			const last = piSeq(reader)
-			if (last > seq) db.prepare('update ade_projection set seq = ?').run((seq = last))
+			if (last > seq) db.prepare('update arbe_projection set seq = ?').run((seq = last))
 		} finally {
 			reader.close()
 		}
@@ -1226,7 +1226,7 @@ function keep(file) {
 		tell({ error: `read: ${why}; making the tables again` })
 		try {
 			if (db.isTransaction) db.exec('rollback')
-			db.prepare('update ade_projection set state = ?').run(`broken: ${why}`)
+			db.prepare('update arbe_projection set state = ?').run(`broken: ${why}`)
 		} catch {
 			// The tables themselves may be what failed; they're replaced either way
 		}
@@ -1256,7 +1256,7 @@ function keep(file) {
 		try {
 			db.exec('begin immediate')
 			for (const publication of next) project.apply(publication.records)
-			db.prepare('update ade_projection set seq = ?').run(next.at(-1).seq)
+			db.prepare('update arbe_projection set seq = ?').run(next.at(-1).seq)
 			db.exec('commit')
 			if (Math.floor(next.at(-1).seq / 50) !== Math.floor(seq / 50)) settle()
 			seq = next.at(-1).seq
@@ -1276,7 +1276,7 @@ function keep(file) {
 		try {
 			apply()
 			reader.exec('begin')
-			const ours = reader.prepare('select seq, state from ade_projection').get()
+			const ours = reader.prepare('select seq, state from arbe_projection').get()
 			const at = snapshot(reader)
 			if (ours.state === 'current' && ours.seq !== at.seq) {
 				if (tries < 100) return void setTimeout(() => check(id, tries + 1), 100)
@@ -1327,7 +1327,7 @@ if (!isMainThread && workerData?.read) keep(workerData.read.file)
 /** The tables' own row, or none before they're first made */
 function projectionOf(db) {
 	try {
-		return /** @type {any} */ (db.prepare('select version, seq, state from ade_projection').get())
+		return /** @type {any} */ (db.prepare('select version, seq, state from arbe_projection').get())
 	} catch {
 		return undefined
 	}
@@ -1462,7 +1462,7 @@ export function createRead(file, harness) {
 		if (state === 'current') {
 			const db = new DatabaseSync(file, { readOnly: true })
 			for (const table of Object.keys(TABLES))
-				rows[table] = db.prepare(`select count(*) as rows from ade_${table}`).get().rows
+				rows[table] = db.prepare(`select count(*) as rows from arbe_${table}`).get().rows
 			db.close()
 		}
 		return { file, state, seq, version, rows }

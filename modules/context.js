@@ -50,7 +50,7 @@ export function server({ runners, known, reach }) {
 	return {
 		serve,
 		expand,
-		extension: defineExtension({ name: 'ade.context', sections: [section] }),
+		extension: defineExtension({ name: 'arbe.context', sections: [section] }),
 		/** AGENTS.md changes more than the other modules' sections, less than a bot's */
 		volatility: 1,
 	}

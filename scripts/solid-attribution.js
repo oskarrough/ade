@@ -3,7 +3,7 @@
  * the attribution codes (`WIDE_SCOPE_DEPS` names a scope's sources, `HOT_SCOPE_*`, `UNSTABLE_LIST_IDENTITY`), and
  * `eval 'JSON.stringify(solid.costs())'` ranks scopes and writes by cost. */
 {
-	// Served by ade beside the dev build the import map loads, so both share one graph
+	// Served by arbe beside the dev build the import map loads, so both share one graph
 	const engine = '/packages/@solidjs/signals/dev.attribution.js'
 	import(engine).then((attribution) => {
 		attribution.attribution.enable()

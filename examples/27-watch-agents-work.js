@@ -164,7 +164,7 @@ check(
 	new Set(streamed.map(({ entry }) => entry.id)).size === streamed.length,
 	'each conversation entry comes once',
 )
-const delivery = streamed.find(({ entry }) => entry.kind === 'ade.delivery')?.entry
+const delivery = streamed.find(({ entry }) => entry.kind === 'arbe.delivery')?.entry
 check(
 	delivery &&
 		heard
@@ -185,7 +185,7 @@ await until(async () => {
 	return last && !last.run
 })
 const next = (await conversationOf(await view(id), 'echo/echo@bot')).entries.findLast(
-	(entry) => entry.kind === 'ade.delivery',
+	(entry) => entry.kind === 'arbe.delivery',
 )
 const nextLives = lives(first.heard.slice(from)).filter((live) => live.run)
 check(
@@ -244,7 +244,7 @@ check(
 )
 const turns = new Map(entriesIn(restarted.heard).map((entry) => [entry.key, entry]))
 check(
-	[...turns.values()].filter((entry) => entry.kind === 'ade.delivery').length === 2,
+	[...turns.values()].filter((entry) => entry.kind === 'arbe.delivery').length === 2,
 	"the agent's turns for the earlier messages arrive as the view reaches back to them",
 )
 const allBefore = (await api('GET', `/api/threads/${id}?before=${openedEntries[0].id}`)).json

@@ -3,7 +3,7 @@
 # and publishes the release. See README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
-repo=oskarrough/ade
+repo=oskarrough/arbe2
 
 git fetch --quiet origin main
 version=$(git show origin/main:desktop/CHANGELOG.md | sed -n 's/^## \([0-9][^ ]*\).*/\1/p' | head -1)

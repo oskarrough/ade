@@ -28,15 +28,19 @@ import {
 
 /** tldraw sync's protocol version is exported, though its types leave it out */
 const { getTlsyncProtocolVersion } = /** @type {any} */ (await import('@tldraw/sync-core'))
-// The owner signs as ade.json's `owner`, the name their history has
+// The owner signs as arbe.json's `owner`, the name their history has
 writeFileSync(
-	path.join(configDir, 'ade.json'),
+	path.join(configDir, 'arbe.json'),
 	JSON.stringify({ owner: 'oskar', ownerLogins: ['oskar@github'] }),
 )
 await server({ MODULES: '+canvas' })
 const laptop = await runner('laptop')
 const tailnet = `http://127.0.0.1:${servePort}`
-check(owner === 'oskar', 'on its own machine, you are the owner, by the name ade.json gives', owner)
+check(
+	owner === 'oskar',
+	'on its own machine, you are the owner, by the name arbe.json gives',
+	owner,
+)
 
 const id = await createThread('doors')
 
@@ -97,11 +101,11 @@ const evil = await fetch(`${tailnet}/api/threads`, {
 })
 check(evil.status === 403, 'a page elsewhere can’t write through it', evil.status)
 
-// The owner's own tailnet login, listed in ade.json, is the owner through Serve too
+// The owner's own tailnet login, listed in arbe.json, is the owner through Serve too
 const ownDevice = await api('GET', '/api/server', undefined, 'oskar')
 check(
 	ownDevice.json.me === owner,
-	'through Serve, a login ade.json lists as the owner’s is the owner',
+	'through Serve, a login arbe.json lists as the owner’s is the owner',
 	ownDevice.json.me,
 )
 // but only reads as them: an agent on that device comes in with the same login, so writing takes the owner key
@@ -324,13 +328,13 @@ const dial = (name, key) =>
 // Through Serve, as a stranger with no owner key beside it: on the server's own machine it would make its own key
 const nokey = await runner('stray', {
 	args: ['--server', `http://127.0.0.1:${servePort}`],
-	env: { ADE_KEY: '', DB_PATH: path.join(path.dirname(db), 'elsewhere', 'store.sqlite') },
+	env: { ARBE_KEY: '', DB_PATH: path.join(path.dirname(db), 'elsewhere', 'store.sqlite') },
 	wait: false,
 })
 const out = []
 nokey.stdout.on('data', (d) => out.push(String(d)))
 check((await exited(nokey)) === 1, 'a runner without a key is turned away, and stops')
-check(out.join('').includes('ade key stray'), 'and is told how to get one', JSON.stringify(out))
+check(out.join('').includes('arbe key stray'), 'and is told how to get one', JSON.stringify(out))
 const thief = await dial('laptop', 'air_guessed')
 check(thief.code === 4001, 'a wrong key is turned away', JSON.stringify(thief))
 check(await runnerOnline('laptop'), 'and the real laptop stays online: nobody can take its name')
@@ -368,7 +372,7 @@ check(
 const remote = await createThread('an agent’s shell elsewhere')
 await postEntry(
 	remote,
-	`shell env -u ADE_AGENT_OF curl -s -X POST ${tailnet}/api/threads/${remote}/entries -H 'tailscale-user-login: oskar@github' -H 'content-type: application/json' -d '{"body":"agent as owner","to":null}'`,
+	`shell env -u ARBE_AGENT_OF curl -s -X POST ${tailnet}/api/threads/${remote}/entries -H 'tailscale-user-login: oskar@github' -H 'content-type: application/json' -d '{"body":"agent as owner","to":null}'`,
 	'echo/try@laptop',
 )
 const elsewhere = await answered(remote)

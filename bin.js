@@ -2,7 +2,7 @@
 /** One executable; each program still owns its arguments. */
 // Old Node can't parse the rest, so this stays first and in old syntax; the imports below are dynamic.
 if (Number(process.versions.node.split('.')[0]) < 24) {
-	console.error('ade needs Node 24 or newer, and you have v' + process.versions.node + '.')
+	console.error('arbe needs Node 24 or newer, and you have v' + process.versions.node + '.')
 	process.exit(1)
 }
 async function main() {
@@ -10,14 +10,14 @@ async function main() {
 
 	const args = process.argv.slice(2)
 	if (args[0] === '--help' || args[0] === '-h') {
-		console.log(`ade                   start the server, with this folder as its runner
-ade --dir a --dir b   agents work in these folders instead; threads start in the first
-ade --no-runner       start the server without lending this machine as a runner
-ade runner …          connect this machine to a server (runner --help)
-ade <command> …       talk to a server: post, threads, read, update and the rest (post --help)
+		console.log(`arbe                   start the server, with this folder as its runner
+arbe --dir a --dir b   agents work in these folders instead; threads start in the first
+arbe --no-runner       start the server without lending this machine as a runner
+arbe runner …          connect this machine to a server (runner --help)
+arbe <command> …       talk to a server: post, threads, read, update and the rest (post --help)
 
-Threads and the log live in $XDG_DATA_HOME/ade (default ~/.local/share/ade).
-Settings and runner keys live in $XDG_CONFIG_HOME/ade (default ~/.config/ade).
+Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe).
+Settings and runner keys live in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe).
 PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
 	} else if (args[0] === 'runner') {
 		process.argv.splice(2, 1)
@@ -47,7 +47,7 @@ await main().catch(async (error) => {
 	const { appendFileSync } = await import('node:fs')
 	const { inspect } = await import('node:util')
 	try {
-		const file = process.env.DB_PATH || `${dataDir()}/ade.sqlite`
+		const file = process.env.DB_PATH || `${dataDir()}/arbe.sqlite`
 		appendFileSync(
 			`${file.replace(/\.sqlite$/, '')}.log`,
 			`${new Date().toISOString()} ${inspect(error)}\n`,

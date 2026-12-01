@@ -1,6 +1,6 @@
 threads*.db*
 *.sqlite*
-ade.json
+arbe.json
 node_modules/
 .mull/
 .env*

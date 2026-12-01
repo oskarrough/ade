@@ -1,4 +1,4 @@
-/** The same thread row in the list, its family, and a bot's other threads; with search on, its field above them; its foot opens the inbox, and offers a reload once ade has changed since the page loaded. */
+/** The same thread row in the list, its family, and a bot's other threads; with search on, its field above them; its foot opens the inbox, and offers a reload once arbe has changed since the page loaded. */
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
 import { createEffect, createSignal, For, Show } from 'solid-js'
@@ -150,8 +150,8 @@ export function ThreadList() {
 	`
 }
 
-const LATEST = 'https://github.com/oskarrough/ade/releases/latest/download/'
-const HIDE_APP = 'ade.hideGetApp'
+const LATEST = 'https://github.com/oskarrough/arbe2/releases/latest/download/'
+const HIDE_APP = 'arbe.hideGetApp'
 /** The app for this computer: an installer, a disk image, or on Linux the line that installs it where it updates itself */
 const app = (() => {
 	const platform = /** @type {any} */ (navigator).userAgentData?.platform ?? navigator.platform
@@ -392,7 +392,7 @@ function ThreadCard(props) {
 				({ entries }) =>
 					gone ||
 					setSaid(
-						entries.filter((entry) => entry.kind === 'ade.message').map((entry) => entry.data),
+						entries.filter((entry) => entry.kind === 'arbe.message').map((entry) => entry.data),
 					),
 				() => {},
 			)

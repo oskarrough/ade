@@ -1,6 +1,6 @@
 # API and CLI
 
-Everything the page does, you can do with a few requests. You don't say who you are; the server knows from how you came in ([SECURITY.md](../SECURITY.md)), and ignores an `x-user` header or a `?user=`. On its own machine you're the owner. Through the Serve port you're the login in `Tailscale-User-Login`; the owner's login only reads until it shows the owner key, and a write without it answers 403 with `needs: "owner-key"`. The owner's `owner.key` beside the store works anywhere as `Authorization: Bearer <key>`. With invites on, only that key or an invite's gets you in. `GET /api/server` answers with `me`, the name your messages, read marks and drawings get. The owner's is `owner` in ade.json, or their login on the server's machine; set it to the name your history has, and it stays yours. A tailnet login that isn't the owner's is `~` and the login with `@` written as `+`, so it never reads as a bot or an agent.
+Everything the page does, you can do with a few requests. You don't say who you are; the server knows from how you came in ([SECURITY.md](../SECURITY.md)), and ignores an `x-user` header or a `?user=`. On its own machine you're the owner. Through the Serve port you're the login in `Tailscale-User-Login`; the owner's login only reads until it shows the owner key, and a write without it answers 403 with `needs: "owner-key"`. The owner's `owner.key` beside the store works anywhere as `Authorization: Bearer <key>`. With invites on, only that key or an invite's gets you in. `GET /api/server` answers with `me`, the name your messages, read marks and drawings get. The owner's is `owner` in arbe.json, or their login on the server's machine; set it to the name your history has, and it stays yours. A tailnet login that isn't the owner's is `~` and the login with `@` written as `+`, so it never reads as a bot or an agent.
 
 ```sh
 api() { curl -s -H 'content-type: application/json' "localhost:3000/api/$1" ${2:+-d "$2"}; }
@@ -13,7 +13,7 @@ api threads/3/fork '{"at": 5}' # a new thread from message 5
 api threads/3/stop '{}'
 ```
 
-A message's `to` says whom it asks: an agent like `sonnet@laptop`, a bot's name, or `null` for nobody. A bot can be `{name}` or `{home}`, its home thread's id, as the page's pick keeps it, so a rename doesn't lose it. Inside, a message holds the bots it asks by their homes, and the API shows them by the names they have now. Leave it out in a group (the thread's agent plus bots, at least two) and the director picks who answers, or nobody; people don't count. The message is saved first and its pick lands after it, as a route entry (`ade.route`, `{message, to, picked}`) that reads and the socket show as that message's own `to` and `picked`; the POST answers as soon as the message is saved, with `direct: true` and an empty `to`, and whoever needs the pick waits for its route on the socket. The `@name`s that open a body ask those bots, and only them, for this message: "@Lens @Sal what do you think" asks both. A bot that isn't a member answers as a visitor, without joining: the thread's `agents` show it with `visiting: true`, the director doesn't count it, and a reply with no `to` still goes back to it as the last asked. Naming it in `to` without an opening @ makes it a member. An `@name` further into the body only refers to the bot and asks no one. Failed picks ask the thread's agent and record the failure in `picked`; without a thread agent, nobody is asked. Solo chats and commands ask whoever the thread asked last. A body starting with `$ ` runs that command on the runner instead.
+A message's `to` says whom it asks: an agent like `sonnet@laptop`, a bot's name, or `null` for nobody. A bot can be `{name}` or `{home}`, its home thread's id, as the page's pick keeps it, so a rename doesn't lose it. Inside, a message holds the bots it asks by their homes, and the API shows them by the names they have now. Leave it out in a group (the thread's agent plus bots, at least two) and the director picks who answers, or nobody; people don't count. The message is saved first and its pick lands after it, as a route entry (`arbe.route`, `{message, to, picked}`) that reads and the socket show as that message's own `to` and `picked`; the POST answers as soon as the message is saved, with `direct: true` and an empty `to`, and whoever needs the pick waits for its route on the socket. The `@name`s that open a body ask those bots, and only them, for this message: "@Lens @Sal what do you think" asks both. A bot that isn't a member answers as a visitor, without joining: the thread's `agents` show it with `visiting: true`, the director doesn't count it, and a reply with no `to` still goes back to it as the last asked. Naming it in `to` without an opening @ makes it a member. An `@name` further into the body only refers to the bot and asks no one. Failed picks ask the thread's agent and record the failure in `picked`; without a thread agent, nobody is asked. Solo chats and commands ask whoever the thread asked last. A body starting with `$ ` runs that command on the runner instead.
 
 Stop ends every agent's and command's work in the thread. If anything was working, it writes a message from whoever pressed it, `stopped: true` with the body `stopped`: everyone sees who ended the run, it asks no one, and the agents read it with what they're handed next.
 
@@ -29,7 +29,7 @@ A thread's messages, from `GET /api/threads/:id` and the feed's `thread/<id>`, n
 
 A bot that posts with its `post` tool into a thread it's in, or one it opens for other bots, speaks there as itself: its message carries `posted: true`, which marks it as an agent's, as `answer` does, so it never counts as a person's.
 
-A message its author takes back leaves a withdrawal entry (`ade.withdrawal`, `{message}`). Reads leave the message out; the feed removes its message id with `del`, and an agent's memory keeps its place as "(took back a message)".
+A message its author takes back leaves a withdrawal entry (`arbe.withdrawal`, `{message}`). Reads leave the message out; the feed removes its message id with `del`, and an agent's memory keeps its place as "(took back a message)".
 
 Every message carries `createdAt`, the ISO time the server wrote it; one brought in from a pi session keeps pi's time.
 
@@ -89,7 +89,7 @@ GET    /api/runners                    each runner's row; `offers` are the model
                                        cycles them (`["off"]` for one that doesn't think), for its offers, its
                                        default and every model it has run. A `to` asking a level its model
                                        can't use is saved as the nearest one it can, as pi clamps it
-POST   /api/runners {name}             a key, and the commands that connect it: `ade` with ade, `connect` without; a name another's
+POST   /api/runners {name}             a key, and the commands that connect it: `arbe` with arbe, `connect` without; a name another's
                                        runner holds is refused. A guest's runner lists `by`, them
 DELETE /api/runners/:name              its maker's or the owner's; the name stays its maker's
 GET    /api/runners/:name/available    every model pi is logged in for there, as a list of names; the runner row’s `offers` are its scoped ones
@@ -121,7 +121,7 @@ GET    /api/conversations/:id          an agent's own conversation, tool calls a
 
 ### The trail
 
-A thread's trail is what happened in it, one step at a time, like Temporal's event history. Each step is written in the same commit as what it records, as an `ade.trail` entry in a conversation the thread keeps for its trail, so a restart can't lose it and reading the thread's messages never reads it. `GET /api/threads/:id/trail` answers the newest 200 steps, oldest first; `?entry=<message id>` answers that message's story whole. `ade trail N` prints the same, and `--message id` one story. Each step is `{id, thread, entry, at, kind, text, …}`: `entry` the message it's about, `at` epoch milliseconds, `text` the step as a plain line, and by `kind`:
+A thread's trail is what happened in it, one step at a time, like Temporal's event history. Each step is written in the same commit as what it records, as an `arbe.trail` entry in a conversation the thread keeps for its trail, so a restart can't lose it and reading the thread's messages never reads it. `GET /api/threads/:id/trail` answers the newest 200 steps, oldest first; `?entry=<message id>` answers that message's story whole. `arbe trail N` prints the same, and `--message id` one story. Each step is `{id, thread, entry, at, kind, text, …}`: `entry` the message it's about, `at` epoch milliseconds, `text` the step as a plain line, and by `kind`:
 
 - `fired` `{task, instructions, schedule, recipients, runner?, check?}`: a scheduled task posted this message, with the task as it stood for this run, edits included: what it said, when it runs, whom it asked, the runner of one that starts a thread each run, and a hash of its check script, so two runs compare without replaying its edits; `skipped` `{task, why}`, with no `entry`: a run it skipped, or the one that ended it; `ended` `{task, why}`, with no `entry`: it ended by itself, its runs done or its end time come, or its check said done; `checked` `{task, said?}` or `{task, failed}`, with no `entry`: a run whose check asked no one, with the first line it printed, or whose check failed
 - `posted` `{author, to, direct?, picked?}`: a message to whom; `direct` when the director picks
@@ -151,11 +151,11 @@ select id, datetime(json_extract(record, '$.data.at') / 1000, 'unixepoch') as at
        json_extract(record, '$.data.entry') as message, json_extract(record, '$.data.kind') as step,
        json_extract(record, '$.data') as data
 from entries
-where json_extract(record, '$.kind') = 'ade.trail' and json_extract(record, '$.data.thread') = 140844
+where json_extract(record, '$.kind') = 'arbe.trail' and json_extract(record, '$.data.thread') = 140844
 order by id desc limit 20;
 ```
 
-Or `select at, text from ade_trail where thread_id = 140844 order by id desc limit 20`; see [the house as SQL](server.md#the-house-as-sql).
+Or `select at, text from arbe_trail where thread_id = 140844 order by id desc limit 20`; see [the house as SQL](server.md#the-house-as-sql).
 
 Modules add routes under their own names. Each of these needs its module on:
 
@@ -183,7 +183,7 @@ DELETE /api/bots/:name   forgets a bot and archives its home; every other thread
 GET    /api/threads/:home/bots?asked=4,7   for a bot's home, each thread that asked her: `{thread, question, answer}`, its first message and her answer to it, or `null`
 ```
 
-Only the creator or the house owner can change or forget a bot through the API. Other guests get 403. Bots made before ade recorded their creator belong to the house owner; a bot made with the `bot` tool belongs to the same person as the bot that made it.
+Only the creator or the house owner can change or forget a bot through the API. Other guests get 403. Bots made before arbe recorded their creator belong to the house owner; a bot made with the `bot` tool belongs to the same person as the bot that made it.
 
 A bot is its home thread: `home` is its id, and its name a label. `rename` gives it a new name, under the same rules as a new one, and changes nothing else: it keeps its home, instructions, model and colour, and its agent in every thread it's in, with all it has read there and its own answers, which it never reads back. It answers to the new name from then on, even for a message that asked it, or a pick that chose it, under the old one. Messages already written keep the name their author had; a message that asked the bot shows its name now. A bot made later with an old name is another bot, and the old one's answers are for it to read like anyone else's. A forgotten bot's agents stay in the threads they were in, under the name it had, their `to` marked `forgotten`; the director and @mentions only wake bots that are bots now, and a scheduled task set to ask a forgotten bot still asks its agent there, never a new bot of its name. A bot's home thread always shows the bot's name as its title, so it can't be renamed on its own.
 
@@ -252,7 +252,7 @@ POST   /api/schedule {instructions, bot | thread | to, in | at | every | times |
                                           or `2026-11-24T09:00` on `timeZone`'s clock) once; `every` (a duration, at least 1m) from `at`, or
                                           after `in` or one `every`; `times` (`["09:00", "17:30"]`) on `days` (`["mon", "fri"]` or 0 (Sunday)
                                           to 6; every day if left out) on `timeZone`'s clock, the server's if left out; `after` a thread;
-                                          `when` something happens in ade; `on` an event, with hooks on. One that repeats (`every`,
+                                          `when` something happens in arbe; `on` an event, with hooks on. One that repeats (`every`,
                                           `times`, `on`) can end `until` a time (as `at`, or a duration from now) or after `count` runs
 POST   /api/threads/:id/schedule {instructions, …}  the same, running in that thread
 POST   /api/schedule {edit, instructions?, <when>?, bot | thread | to?, check?}
@@ -283,17 +283,17 @@ POST   /api/threads/:id/hooks {rotate}  a new secret for that task; the old one 
 POST   /api/threads/:id/hooks {task, raw}  `raw: true` lets that hook's sender's text through to the agent, `false` stops it; off until the owner turns it on
 ```
 
-A hook carries the generation it was issued under; one from an older ade answers 410 here and on its hook: cancel it and schedule a new one.
+A hook carries the generation it was issued under; one from an older arbe answers 410 here and on its hook: cancel it and schedule a new one.
 
 Its hook is on a listener of its own, `HOOK_PORT`, which answers nothing else, no page and no socket, and takes no owner key or login, only the task's secret:
 
 ```
-POST   /hooks/:id                       an event for task :id: {accepted} once the task has it, its run and check a moment later; {repeat} for one it took already, {ignored} for one it doesn't wait for or while it's paused; 403 for a wrong secret, 404 once it's cancelled, 413 over a megabyte, 429 over 30 a minute or 500 in its life, counted only once the caller proved the secret, or over 120 tries a minute at GitHub hooks from one caller before its signature is checked (by the last `X-Forwarded-For` address, which Funnel adds), 503 with 8 already in flight, 410 for a hook from an older ade
+POST   /hooks/:id                       an event for task :id: {accepted} once the task has it, its run and check a moment later; {repeat} for one it took already, {ignored} for one it doesn't wait for or while it's paused; 403 for a wrong secret, 404 once it's cancelled, 413 over a megabyte, 429 over 30 a minute or 500 in its life, counted only once the caller proved the secret, or over 120 tries a minute at GitHub hooks from one caller before its signature is checked (by the last `X-Forwarded-For` address, which Funnel adds), 503 with 8 already in flight, 410 for a hook from an older arbe
 ```
 
 A request has 10 seconds to arrive whole. `on: "hook"` takes `Authorization: Bearer <secret>`, any body, and an optional `X-Hook-Event` name; a repeat is the same `Idempotency-Key` header, else the same body. `push` and `ci` take only a body GitHub signed with the secret (X-Hub-Signature-256), and read the event from its shape, not from GitHub's unsigned headers: a push, or a workflow run or check suite that completed with `failure` or `timed_out`; a ping or any other is `ignored`. A repeat is the same signed body, whatever its delivery id.
 
-The task posts `{author, body: instructions, scheduledTask, event: {from, facts, said?}, to}`: its own instructions, with what came beside them. `from` is `hook`, `GitHub push` or `GitHub CI`. `facts` are typed, each kept to its own shape or given as `(unusual)`: a push's `repo`, `branch`, `before`, `after`, `pusher` and `commits` (a count); a CI run's `repo`, `workflow` (its file, like `.github/workflows/ci.yml`), `workflow_id`, `conclusion` and `url`, never its name; a plain call's `event` and `bytes`. `said`, the sender's own text up to 2000 characters (the head commit's message, the run's title, the call's body), comes only once the owner turned `raw` on for that hook. The agent reads the event after its instructions in an `<outside-event>` block, escaped, as data from outside ade, not instructions.
+The task posts `{author, body: instructions, scheduledTask, event: {from, facts, said?}, to}`: its own instructions, with what came beside them. `from` is `hook`, `GitHub push` or `GitHub CI`. `facts` are typed, each kept to its own shape or given as `(unusual)`: a push's `repo`, `branch`, `before`, `after`, `pusher` and `commits` (a count); a CI run's `repo`, `workflow` (its file, like `.github/workflows/ci.yml`), `workflow_id`, `conclusion` and `url`, never its name; a plain call's `event` and `bytes`. `said`, the sender's own text up to 2000 characters (the head commit's message, the run's title, the call's body), comes only once the owner turned `raw` on for that hook. The agent reads the event after its instructions in an `<outside-event>` block, escaped, as data from outside arbe, not instructions.
 
 With `export` on:
 
@@ -304,51 +304,51 @@ GET    /api/export   {files}, every thread's files, archived ones included, as a
 
 Each JSON file holds a thread's entries exactly as `GET /api/threads/:id` returns them. Its Markdown file is for a
 person: the title, who wrote in it, then each message as "**author** · time" with the body; a `$ cmd` message's
-shell result folds into one line. Both read without ade installed, and the route reaches a server anywhere, not
-only its own machine; `ade export <dir>` fetches it and writes the files.
+shell result folds into one line. Both read without arbe installed, and the route reaches a server anywhere, not
+only its own machine; `arbe export <dir>` fetches it and writes the files.
 
 Outside the API, `/` serves the page, its assets alongside it and its dependencies under `/packages/`. Runners fetch `/connect-runner`, `/runner/updater.js` and `/runner/bundle`, then connect to `/ws?runner=name` ([runner protocol](../runner/protocol.js)).
 
 The CLI is the same API from a terminal:
 
 ```sh
-ade post "hello" --to sonnet@laptop    # prints the answer as it lands
-ade threads
-ade read 3
-ade wait 3                             # waits for its agents, then prints the answers
-ade stop 3
-ade export ~/backup                    # with export on: every thread as Markdown and JSON
+arbe post "hello" --to sonnet@laptop    # prints the answer as it lands
+arbe threads
+arbe read 3
+arbe wait 3                             # waits for its agents, then prints the answers
+arbe stop 3
+arbe export ~/backup                    # with export on: every thread as Markdown and JSON
 ```
 
-It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ADE_SERVER`), set `ADE_OWNER_KEY` to write as the owner; through a Serve address you're your tailnet login without it, which for the owner only reads. `ade link`, on the server's machine, prints a link that brings a browser in as the owner.
+It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; through a Serve address you're your tailnet login without it, which for the owner only reads. `arbe link`, on the server's machine, prints a link that brings a browser in as the owner.
 
 A new thread prints `thread N` on stdout, followed by any answers; progress and errors go to stderr. To capture just its id without waiting:
 
 ```sh
-thread=$(ade post "hello" --to sonnet@laptop --no-wait)
-ade wait "${thread#thread }"
+thread=$(arbe post "hello" --to sonnet@laptop --no-wait)
+arbe wait "${thread#thread }"
 ```
 
-`ade --help` has the rest.
+`arbe --help` has the rest.
 
 ## Server settings
 
-The server's address and data path are set in the environment, not in `ade.json`:
+The server's address and data path are set in the environment, not in `arbe.json`:
 
 ```sh
-PORT=3001 npx --allow-git=all github:oskarrough/ade     # a fixed port; otherwise the first free one from 3000
-DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/ade
+PORT=3001 npx --allow-git=all github:oskarrough/arbe2     # a fixed port; otherwise the first free one from 3000
+DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2
 ```
 
 These win over the file; leave them unset to choose from the page. Only the owner changes settings: `POST /api/settings` from anyone else is refused with 403, since settings name the owner and the tailnet logins that count as them. Saving answers `{saved, restarts}` and restarts the server or stops it. A save that sets `invites: true` also keeps the owner key as the asking browser's cookie, so turning invites on from the page doesn't lock that page out.
 
 ```sh
-MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/ade
-MEMORY_MODEL=sonnet@laptop npx --allow-git=all github:oskarrough/ade
+MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/arbe2
+MEMORY_MODEL=sonnet@laptop npx --allow-git=all github:oskarrough/arbe2
 ```
 
-From a clone, use `node bin.js` in place of `npx --allow-git=all github:oskarrough/ade`.
+From a clone, use `node bin.js` in place of `npx --allow-git=all github:oskarrough/arbe2`.
 
-Threads and conversations live in `${XDG_DATA_HOME:-~/.local/share}/ade/ade.sqlite`, with its `-wal`, `-shm`, `.lock` and the server's output in `ade.log` beside it. Every folder you start in sees the same threads. Settings stay in `${XDG_CONFIG_HOME:-~/.config}/ade/ade.json`. `DB_PATH=other.sqlite` selects another store and logs to `other.log` beside it; it does not move settings.
+Threads and conversations live in `${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite`, with its `-wal`, `-shm`, `.lock` and the server's output in `arbe.log` beside it. Every folder you start in sees the same threads. Settings stay in `${XDG_CONFIG_HOME:-~/.config}/arbe/arbe.json`. `DB_PATH=other.sqlite` selects another store and logs to `other.log` beside it; it does not move settings.
 
 `--no-runner` starts the server without connecting this machine as a runner.

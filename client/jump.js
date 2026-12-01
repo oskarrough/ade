@@ -36,7 +36,7 @@ import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
 import { openFeedback, openVersion } from './settings.js'
 import { listKey, listLabel, toggleList } from './panel-toggle.js'
 
-const RECENT = 'ade.recent'
+const RECENT = 'arbe.recent'
 const readRecent = () => {
 	try {
 		return JSON.parse(localStorage.getItem(RECENT) ?? '[]')

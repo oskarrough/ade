@@ -14,7 +14,7 @@ export const DEFAULT_VOICE =
 	'Talk like a person in a chat with friends: lead with the answer, maybe a reaction or a reason, and stop. Everyone here already sees the thread, tool calls and posts; say only what\'s new. No headings, bold or bullets unless asked for a list, and no ids or mechanics unless someone must act on them. If you can check something, check it; if you can\'t, say you\'re guessing.\nWhen you hand work to another agent, keep the brief short: the goal, the boundaries and how to tell it\'s done, not the steps. Aim high and make it measurable ("make this 10x faster", "test it against the old version and close every gap"), not "optimize this".'
 
 const Bots = defineDoc({
-	kind: 'ade.bots',
+	kind: 'arbe.bots',
 	version: 1,
 	scope: 'session',
 	checkpointWhen: () => true,
@@ -82,10 +82,10 @@ export function server(core) {
 		all: (viewer) => list(viewer),
 		match: (change) => {
 			if (change.type === 'document')
-				return ['ade.bots', 'ade.thread', 'ade.runners', core.agentDocKind].includes(
+				return ['arbe.bots', 'arbe.thread', 'arbe.runners', core.agentDocKind].includes(
 					change.record.kind,
 				)
-			if (change.type === 'entry') return change.value.kind === 'ade.message'
+			if (change.type === 'entry') return change.value.kind === 'arbe.message'
 			if (change.type === 'task') return core.isWork(change.value.kind)
 			if (change.type === 'conversation') return true
 			return false
@@ -199,7 +199,7 @@ export function server(core) {
 						tx.scanEntries({ conversationId: thread, order: 'ascending' }, 50, cursor),
 					)
 					read.push(...page.items)
-					const first = read.find((entry) => entry.kind === 'ade.message')
+					const first = read.find((entry) => entry.kind === 'arbe.message')
 					if (first && read.some((entry) => entry.data?.re?.includes(first.id))) break
 					if (!(cursor = page.next)) break
 				}
@@ -231,7 +231,7 @@ export function server(core) {
 			(tx) => write(tx, asked, by),
 		)
 	}
-	/** Bots made before ade recorded their creator belong to the owner. */
+	/** Bots made before arbe recorded their creator belong to the owner. */
 	const requireBotEditor = (bot, by) => {
 		if (bot && by !== core.owner && bot.creator !== by)
 			throw Object.assign(
@@ -416,7 +416,7 @@ export function server(core) {
 		names,
 		settings: { voice },
 		extension: defineExtension({
-			name: 'ade.bots',
+			name: 'arbe.bots',
 			tools: [bot],
 			sections: [section, around],
 			wraps: [{ kind: 'section', section: 'project', wrap: withoutProject }],

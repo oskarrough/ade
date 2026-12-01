@@ -87,7 +87,7 @@ if (extra.length) {
 }
 
 // One run per machine: two headless Chromes slow each other and every worker's machine down
-const lockFile = path.join(tmpdir(), 'ade-fuzz.lock')
+const lockFile = path.join(tmpdir(), 'arbe-fuzz.lock')
 const alive = (pid) => {
 	try {
 		process.kill(pid, 0)
@@ -164,7 +164,7 @@ const stop = async (child) => {
 }
 
 const env = { ...process.env }
-for (const name of ['MODULES', 'SERVE_PORT', 'ADE_SERVER', 'VERBOSE']) delete env[name]
+for (const name of ['MODULES', 'SERVE_PORT', 'ARBE_SERVER', 'VERBOSE']) delete env[name]
 const playwright = path.join(homedir(), '.cache/ms-playwright')
 const chromium =
 	!env.CHROME &&
@@ -194,7 +194,7 @@ const run = async (number) => {
 	const address = await new Promise((resolve) => {
 		server.stdout.on('data', (chunk) => {
 			printed += chunk
-			const found = printed.match(/^ade at (http:\/\/[^/\s]+)/m)
+			const found = printed.match(/^arbe at (http:\/\/[^/\s]+)/m)
 			if (found) resolve(found[1])
 		})
 		server.stderr.on('data', (chunk) => (printed += chunk))

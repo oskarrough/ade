@@ -1,7 +1,7 @@
 /**
  * Lets a thread work in its own checkout of its folder's repo instead of the main one: a jj workspace, or a git worktree
  * on a branch of its own, made on its runner before its agent first runs, and removed when the thread is archived if
- * nothing in it is uncommitted. Each lives in `$XDG_DATA_HOME/ade/checkouts/<repo>/<thread>-<title>` on the runner.
+ * nothing in it is uncommitted. Each lives in `$XDG_DATA_HOME/arbe/checkouts/<repo>/<thread>-<title>` on the runner.
  */
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
@@ -81,7 +81,7 @@ export function server(core) {
 	 * `cwd` is where its agent works, `path` plus the folder's place in the repo; `parent` the revision it started from.
 	 */
 	const Checkout = defineDoc({
-		kind: 'ade.checkout',
+		kind: 'arbe.checkout',
 		version: 1,
 		scope: 'conversation',
 		history: 'latest',
@@ -142,7 +142,7 @@ export function server(core) {
 			throw new Error(`${folder} is in no jj or git repo, so it has no checkouts of its own`)
 		return async (tx, id, title) => {
 			const name = [id, slug(title)].filter(Boolean).join('-')
-			const at = path.join(repo.data, 'ade', 'checkouts', path.basename(repo.main), name)
+			const at = path.join(repo.data, 'arbe', 'checkouts', path.basename(repo.main), name)
 			const cwd = path.join(at, path.relative(repo.top, repo.here))
 			Object.assign(await tx.doc(Checkout, id), {
 				state: 'planned',
@@ -152,7 +152,7 @@ export function server(core) {
 				path: at,
 				cwd,
 				name,
-				branch: repo.kind === 'git' ? `ade/${name}` : '',
+				branch: repo.kind === 'git' ? `arbe/${name}` : '',
 			})
 			return { ...to, dir: cwd }
 		}
@@ -193,7 +193,7 @@ export function server(core) {
 	 * keeps it, saying why
 	 */
 	const Remove = defineTask({
-		name: 'ade.checkout-remove',
+		name: 'arbe.checkout-remove',
 		version: 1,
 		initial: () => ({ phase: 'remove' }),
 		phases: {
@@ -285,6 +285,6 @@ export function server(core) {
 				await tx.createTask(Remove, {}, background(id))
 			}
 		},
-		extension: defineExtension({ name: 'ade.checkouts', tasks: [Remove] }),
+		extension: defineExtension({ name: 'arbe.checkouts', tasks: [Remove] }),
 	}
 }

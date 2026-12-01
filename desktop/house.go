@@ -20,7 +20,7 @@ import (
 	"github.com/egoist/mygo/plugins/updater"
 )
 
-// The house is the ade server and its runner on this machine. When the
+// The house is the arbe server and its runner on this machine. When the
 // window's server doesn't answer and it lives here (localhost), the app can
 // start it: inside WSL on Windows, directly on Linux and macOS. It starts
 // detached, so it outlives the window and agents finish their work. The page
@@ -36,7 +36,8 @@ type house struct {
 	Start *bool `json:"start,omitempty"`
 	// Dir is the folder it starts in, the runner's folder; "~" by default.
 	Dir string `json:"dir,omitempty"`
-	// Command starts it, as you would in a terminal there; "ade" by default.
+	// Command starts it, as you would in a terminal there. "arbe", the default,
+	// is the arbe checkout in Dir or the app's own copy, by path (house.sh).
 	Command string `json:"command,omitempty"`
 }
 
@@ -53,7 +54,7 @@ func (h house) dir() string {
 
 func (h house) command() string {
 	if h.Command == "" {
-		return "ade"
+		return "arbe"
 	}
 	return h.Command
 }
@@ -94,7 +95,7 @@ func local(origin string) bool {
 	return false
 }
 
-// port is the window's server's port, the one the house starts ade on.
+// port is the window's server's port, the one the house starts arbe on.
 func port(origin string) string {
 	u, err := url.Parse(origin)
 	if err != nil {
@@ -120,7 +121,7 @@ func runHouse(ctx context.Context, action string, h house) (string, error) {
 	}
 	script := "HOUSE_DIR=" + dir + "\nHOUSE_COMMAND=" + shellQuote(h.command()) + "\nHOUSE_PORT=" + shellQuote(port(origin)) +
 		"\nHOUSE_SHELL=" + shellQuote(mygo.App.Version()) + "\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + houseScript
-	// The login shell's environment, as in a terminal: PATH with node and ade
+	// The login shell's environment, as in a terminal: PATH with node and arbe
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
 		cmd = wslCommand(ctx, "--cd", "~", "-e", "sh", "-c", `exec "${SHELL:-sh}" -lc "exec sh -s `+action+`"`)
@@ -159,7 +160,7 @@ func whyNotStarted(h house, err error) string {
 	first := ""
 	switch {
 	case errors.Is(err, errSlow):
-		first = "Starting ade took too long. Try again; if it keeps happening, Send feedback with the log."
+		first = "Starting arbe took too long. Try again; if it keeps happening, Send feedback with the log."
 	case strings.Contains(said, "No folder "):
 		first = "The house's folder, " + h.dir() + ", isn't there. Create it, or change dir in house.json, then Try again."
 	case strings.Contains(said, ": not found") || strings.Contains(said, "command not found"):
@@ -228,7 +229,7 @@ func startHouse() bool {
 }
 
 // leaveHouse stops the house's first-time setup, for a switch to another
-// server; a house that has ade set up keeps running. Once it has, it holds
+// server; a house that has arbe set up keeps running. Once it has, it holds
 // houseMu until the app relaunches, so no start slips in after it.
 func leaveHouse() error {
 	// A start still waking WSL stops there, before anything runs in it
@@ -242,19 +243,19 @@ func leaveHouse() error {
 	if _, err := runHouse(ctx, "cancel-setup", loadHouse()); err != nil {
 		resumeWaking()
 		houseMu.Unlock()
-		return fmt.Errorf("couldn't stop ade's first-time setup: %w", err)
+		return fmt.Errorf("couldn't stop arbe's first-time setup: %w", err)
 	}
 	return nil
 }
 
-// boot is how far the window is from showing ade, for the starting page: the
+// boot is how far the window is from showing arbe, for the starting page: the
 // step it's on, and once something went wrong, the error page's note.
 var boot bootState
 
 type bootState struct {
 	sync.Mutex
 	step       string
-	installing bool // the house is fetching ade the first time
+	installing bool // the house is fetching arbe the first time
 	starting   bool // this app started the house and waits for it
 	failed     bool
 	stopped    bool // local startup stopped and won't auto-retry until Try again
@@ -279,7 +280,7 @@ func (b *bootState) fail(note string, stopped bool) {
 	b.tell()
 }
 
-// retry switches the page back into Starting ade immediately on click.
+// retry switches the page back into Starting arbe immediately on click.
 func (b *bootState) retry() {
 	b.Lock()
 	b.failed, b.stopped, b.note, b.step = false, false, "", "Starting the server"
@@ -303,7 +304,7 @@ func (b *bootState) tell() {
 }
 
 // Boot is what the starting page shows, asked twice a second: a step under
-// "Starting ade", or, once Failed, the error page with its note.
+// "Starting arbe", or, once Failed, the error page with its note.
 type Boot struct {
 	Server   string `json:"server"`
 	Step     string `json:"step"`
@@ -330,7 +331,7 @@ func (Desktop) Boot() Boot {
 		return state
 	}
 	if boot.installing {
-		state.Step = "Setting up ade, the first time only; it takes a minute or two"
+		state.Step = "Setting up arbe, the first time only; it takes a minute or two"
 		state.Detail = lastLines(1)
 		return state
 	}
@@ -366,13 +367,13 @@ func houseStopped() bool {
 	boot.Lock()
 	boot.starting, boot.installing = false, false
 	boot.Unlock()
-	boot.fail("ade stopped before it was ready.\nLog: "+houseLog+"\n\n"+lastLines(10), true)
+	boot.fail("arbe stopped before it was ready.\nLog: "+houseLog+"\n\n"+lastLines(10), true)
 	return true
 }
 
-// updateHouse stages ade's newest release beside the one the app keeps,
+// updateHouse stages arbe's newest release beside the one the app keeps,
 // checking every hour; the page then offers Update, which restarts into it.
-// A house running ade you installed is left alone. A release that needs a
+// A house running arbe you installed is left alone. A release that needs a
 // newer app than this one isn't staged: the app says so, once a release.
 func updateHouse() {
 	told := ""
@@ -391,15 +392,15 @@ func updateHouse() {
 	}
 }
 
-// tooOld tells you a release of ade needs a newer arbe desktop, and offers
+// tooOld tells you a release of arbe needs a newer arbe desktop, and offers
 // the app's own update; until then the house keeps the release it has.
 func tooOld(release, need string) {
 	mygo.RunOnMain(func() {
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{
 			Parent:  win,
 			Title:   "arbe desktop",
-			Message: "ade " + release + " needs a newer arbe desktop",
-			Detail: fmt.Sprintf("It needs arbe desktop %s or newer, and this is %s. Until arbe desktop updates, ade stays on the release it has.",
+			Message: "arbe " + release + " needs a newer arbe desktop",
+			Detail: fmt.Sprintf("It needs arbe desktop %s or newer, and this is %s. Until arbe desktop updates, arbe stays on the release it has.",
 				need, mygo.App.Version()),
 			Buttons:       []string{"Update arbe desktop", "Later"},
 			DefaultButton: 0,
@@ -424,7 +425,7 @@ func (Desktop) Login() error {
 // the CLI comes in: the owner key from beside the store goes into the cookie
 // the server reads, HTTPOnly so no script on the page sees it, and only until
 // the app quits. With invites on, only a key gets in, localhost included.
-// houseKey is the owner key, which the app also uses to ask whether ade has
+// houseKey is the owner key, which the app also uses to ask whether arbe has
 // the threads list ready
 var houseKey string
 
@@ -441,14 +442,17 @@ func ownerKey() {
 		return
 	}
 	houseKey = key
-	_ = mygo.Cookies.Set(mygo.Cookie{
-		Name:     "ade_key_" + port(origin),
-		Value:    key,
-		Domain:   u.Hostname(),
-		Secure:   u.Scheme == "https",
-		HTTPOnly: true,
-		SameSite: mygo.CookieSameSiteStrict,
-	})
+	// ade_key_ is the cookie of a server from before arbe was called ade
+	for _, name := range []string{"arbe_key_", "ade_key_"} {
+		_ = mygo.Cookies.Set(mygo.Cookie{
+			Name:     name + port(origin),
+			Value:    key,
+			Domain:   u.Hostname(),
+			Secure:   u.Scheme == "https",
+			HTTPOnly: true,
+			SameSite: mygo.CookieSameSiteStrict,
+		})
+	}
 }
 
 // findLog learns where the log is before anything starts, for Open house log.
@@ -483,7 +487,7 @@ func houseItem() *mygo.MenuItem {
 	h := loadHouse()
 	return &mygo.MenuItem{Label: "House", Submenu: []*mygo.MenuItem{
 		{
-			Label:   "Start ade when it's down",
+			Label:   "Start arbe when it's down",
 			Type:    mygo.MenuItemCheckbox,
 			Checked: h.starts(),
 			Click: func(item *mygo.MenuItem, _ *mygo.Window) {

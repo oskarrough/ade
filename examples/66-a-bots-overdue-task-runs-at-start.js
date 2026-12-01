@@ -1,5 +1,5 @@
 /**
- * MODULES=+bots,+schedule: a task a bot set for herself that fell due while ade was down runs when it starts, and ade
+ * MODULES=+bots,+schedule: a task a bot set for herself that fell due while arbe was down runs when it starts, and arbe
  * answers the page meanwhile
  */
 import {
@@ -40,7 +40,7 @@ await kill(srv)
 await sleep(Math.max(0, task.at - Date.now()) + 500)
 srv = await server(env)
 
-/** Its answer, or null once `ms` pass without one, as when ade has frozen */
+/** Its answer, or null once `ms` pass without one, as when arbe has frozen */
 const within = (ms, promise) => Promise.race([promise, sleep(ms).then(() => null)])
 const ran = await within(
 	15000,
@@ -53,9 +53,9 @@ const ran = await within(
 )
 check(
 	ran?.fired.data.author === 'wren' && ran.reply.data.body.includes('check CI on #412'),
-	'her overdue task runs once ade starts, and she answers it',
+	'her overdue task runs once arbe starts, and she answers it',
 	JSON.stringify(ran),
 )
 const listed = await within(2000, api('GET', '/api/threads'))
-check(listed?.status === 200, 'and ade answers the thread list meanwhile, at once')
+check(listed?.status === 200, 'and arbe answers the thread list meanwhile, at once')
 done()

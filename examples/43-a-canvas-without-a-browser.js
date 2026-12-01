@@ -25,8 +25,8 @@ const drawn = await api('POST', canvas, {
 check(drawn.status < 300, 'with no browser open, the server draws', JSON.stringify(drawn.json))
 check(
 	drawn.json.applied?.map((done) => (done.ok ? 'ok' : done.skipped)).join() ===
-		'ok,ok,ok,ok,not one ade does',
-	"an action ade doesn't do is skipped, and says why",
+		'ok,ok,ok,ok,not one arbe does',
+	"an action arbe doesn't do is skipped, and says why",
 	JSON.stringify(drawn.json.applied),
 )
 const seen = (await api('POST', canvas, { look: {} })).json

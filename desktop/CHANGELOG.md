@@ -3,6 +3,7 @@
 ## 0.1.13
 
 - A new app icon: the rooster, in the dock, the taskbar and the installer.
+- Ready for ade's new name, arbe: starts the arbe checkout in its folder, or its own copy, by path, never another `arbe` that comes first on the shell's PATH, comes in as the owner of a house under either name, and moves the copy of ade it keeps over to arbe's folder the next time it starts the house.
 
 ## 0.1.12
 

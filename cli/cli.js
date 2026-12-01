@@ -6,12 +6,14 @@ import { on, once } from 'node:events'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import WebSocket from 'ws'
-import { ownerKeyHere } from '../server/modules.js'
+import { moveFromAde, ownerKeyHere } from '../server/modules.js'
 
-const usage = `ade [--server url] <command>
+moveFromAde()
+
+const usage = `arbe [--server url] <command>
 
   You write as whoever the server takes you for: the owner on its own machine, by the key beside its
-  store, your login through tailscale serve, or the owner anywhere with ADE_OWNER_KEY set to the key
+  store, your login through tailscale serve, or the owner anywhere with ARBE_OWNER_KEY set to the key
   \`link\` shows.
 
   post <message>   post to a new thread, or --thread N, and print the answers as they land
@@ -38,7 +40,7 @@ const usage = `ade [--server url] <command>
   stop <thread>    stop its agents and commands
   link             on the server's machine: a link that brings a browser in as the owner
   invite <name>    a key with their name on it, as a link that brings their browser in as them;
-                   inviting again replaces it. It opens the house only with "invites": true in ade.json
+                   inviting again replaces it. It opens the house only with "invites": true in arbe.json
   uninvite <name>  take the invite back: its key opens nothing from the next request
   invites          whether invites are on, and who holds one
   import <runner> [session]
@@ -54,7 +56,7 @@ const parse = (options) => {
 		return parseArgs({ allowPositionals: true, options })
 	} catch (error) {
 		console.error(
-			`${errorLine(error).split('. To specify a positional argument')[0]}. See ade --help.`,
+			`${errorLine(error).split('. To specify a positional argument')[0]}. See arbe --help.`,
 		)
 		process.exit(1)
 	}
@@ -65,7 +67,7 @@ const {
 } = parse({
 	server: {
 		type: 'string',
-		default: process.env.ADE_SERVER || 'http://127.0.0.1:3000',
+		default: process.env.ARBE_SERVER || 'http://127.0.0.1:3000',
 	},
 	thread: { type: 'string' },
 	to: { type: 'string', multiple: true },
@@ -81,10 +83,10 @@ const {
 	help: { type: 'boolean', short: 'h' },
 })
 
-/** The owner's key: ADE_OWNER_KEY when given; on the server's own machine, the one beside its store, which a house
+/** The owner's key: ARBE_OWNER_KEY when given; on the server's own machine, the one beside its store, which a house
  * with invites on needs even there */
 const local = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(flags.server)
-const ownerKey = process.env.ADE_OWNER_KEY || (local ? ownerKeyHere() : '')
+const ownerKey = process.env.ARBE_OWNER_KEY || (local ? ownerKeyHere() : '')
 const auth = ownerKey ? { authorization: `Bearer ${ownerKey}` } : {}
 const socketTo = () => new WebSocket(`${flags.server.replace(/^http/, 'ws')}/ws`, { headers: auth })
 
@@ -324,12 +326,12 @@ const commands = {
 		const name = rest[0]
 		if (!name)
 			throw new Error(
-				'ade key <name>: name the runner, as threads will address it, like\n  ade key laptop',
+				'arbe key <name>: name the runner, as threads will address it, like\n  arbe key laptop',
 			)
 		const had = (await api('GET', '/api/runners')).find((runner) => runner.name === name)
-		const { key, ade, connect } = await api('POST', '/api/runners', { name })
+		const { key, arbe, connect } = await api('POST', '/api/runners', { name })
 		console.log(
-			`${had ? `This replaces ${name}'s key: ${name}${had.online ? ' is cut off and' : ''} stays offline until it connects with the line below.` : `A key for the new runner ${name}.`}\n\nOn the runner's machine, in the folder agents should start in:\n  ${ade}\nwithout ade installed there:\n  ${connect}\nOn this machine, \`ade runner --name ${name}\` alone does it.\n\nADE_KEY=${key}`,
+			`${had ? `This replaces ${name}'s key: ${name}${had.online ? ' is cut off and' : ''} stays offline until it connects with the line below.` : `A key for the new runner ${name}.`}\n\nOn the runner's machine, in the folder agents should start in:\n  ${arbe}\nwithout arbe installed there:\n  ${connect}\nOn this machine, \`arbe runner --name ${name}\` alone does it.\n\nARBE_KEY=${key}`,
 		)
 	},
 	async revoke() {
@@ -347,10 +349,10 @@ const commands = {
 	async invite() {
 		const name = rest[0]
 		if (!name)
-			throw new Error('ade invite <name>: who you invite, as their messages will be signed')
+			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
 		const { link, on } = await api('POST', '/api/invites', { name })
 		console.log(
-			`${name} can use every runner in this house, yours included, and their agents run as you there; start a runner with --owner to keep it to yourself.\n\nSend ${name} this link; it brings their browser in as ${name}:\n  ${link}\nIf they reach this house at another address, put the same #key=… after that one.${on ? '' : '\n\nInvites are off, so it opens nothing yet: set "invites": true in ade.json and restart. Then only keys get in, yours included: open the link `ade link` prints.'}`,
+			`${name} can use every runner in this house, yours included, and their agents run as you there; start a runner with --owner to keep it to yourself.\n\nSend ${name} this link; it brings their browser in as ${name}:\n  ${link}\nIf they reach this house at another address, put the same #key=… after that one.${on ? '' : '\n\nInvites are off, so it opens nothing yet: set "invites": true in arbe.json and restart. Then only keys get in, yours included: open the link `arbe link` prints.'}`,
 		)
 	},
 	async uninvite() {
@@ -400,7 +402,7 @@ if (flags.help || !commands[command]) {
 await commands[command]().catch((error) => {
 	console.error(
 		error.message === 'fetch failed'
-			? `Cannot reach the ade server. Check --server and that ade is running.`
+			? `Cannot reach the arbe server. Check --server and that arbe is running.`
 			: errorLine(error),
 	)
 	process.exit(1)

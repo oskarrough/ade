@@ -6,7 +6,7 @@
  */
 import { createEffect, createRoot, createSignal } from 'solid-js'
 
-const KEY = 'ade.theme'
+const KEY = 'arbe.theme'
 /** The three choices Cmd-K's "Choose theme" step offers, and their labels */
 export const THEMES = ['auto', 'light', 'dark']
 export const LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' }

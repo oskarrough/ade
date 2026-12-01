@@ -162,10 +162,10 @@ export function server(core) {
 	 * its asker wrote after it, but to stop */
 	const openQuestions = (all) =>
 		all(
-			`select asked.thread_id as id from ade_messages asked
+			`select asked.thread_id as id from arbe_messages asked
 			where asked.kind = 'question'
-				and asked.id = (select max(id) from ade_messages where thread_id = asked.thread_id and kind = 'question')
-				and not exists (select 1 from ade_messages later where later.thread_id = asked.thread_id and later.id > asked.id
+				and asked.id = (select max(id) from arbe_messages where thread_id = asked.thread_id and kind = 'question')
+				and not exists (select 1 from arbe_messages later where later.thread_id = asked.thread_id and later.id > asked.id
 					and later.kind != 'stopped' and later.author != asked.author)`,
 		).map((row) => row.id)
 
@@ -190,7 +190,7 @@ export function server(core) {
 
 	return {
 		extension: defineExtension({
-			name: 'ade.inbox',
+			name: 'arbe.inbox',
 			tools: [askPerson],
 			sections: [
 				{

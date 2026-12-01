@@ -24,7 +24,7 @@ import {
 	view,
 } from './lib.js'
 
-writeFileSync(path.join(configDir, 'ade.json'), JSON.stringify({ director: { burst: 0.3 } }))
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ director: { burst: 0.3 } }))
 await server({ MODULES: '+bots,+schedule,-auto-title,-memory' })
 let renaming
 /** Answers held back until the example lets them go, by the words their newest message ends with */
@@ -68,7 +68,7 @@ thread = await answered(id, 3)
 const replies = thread.entries.filter((entry) => entry.data.re?.includes(asked.json.entry))
 const robin = thread.agents.filter((agent) => agent.to?.name)
 const handed = (await conversationOf(thread, 'robin')).entries
-	.filter((entry) => entry.kind === 'ade.delivery')
+	.filter((entry) => entry.kind === 'arbe.delivery')
 	.flatMap((entry) => entry.data.held)
 check(
 	message?.to?.join() === 'robin' &&

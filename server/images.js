@@ -97,7 +97,7 @@ export async function serveImage(handle, url, res) {
 			).items[0]
 		: undefined
 	const image =
-		entry?.kind === 'ade.message' && /** @type {any} */ (entry.data).images?.[Number(at)]
+		entry?.kind === 'arbe.message' && /** @type {any} */ (entry.data).images?.[Number(at)]
 	if (!image) throw Object.assign(new Error('No such image'), { status: 404 })
 	const bytes = Buffer.from(image.data, 'base64')
 	res.writeHead(200, {

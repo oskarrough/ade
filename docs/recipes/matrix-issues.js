@@ -1,5 +1,5 @@
 /**
- * ade with its Matrix bridge, set up so that each Matrix thread where the bot is mentioned is one GitHub issue: mention
+ * arbe with its Matrix bridge, set up so that each Matrix thread where the bot is mentioned is one GitHub issue: mention
  * the bot in a Matrix room and an agent files a one-line issue, answering in a Matrix thread; ask again in that thread
  * and it comments on the same issue.
  *
@@ -7,7 +7,7 @@
  * 2. Write `.env` beside this file: `MATRIX_TOKEN`, `MATRIX_ROOMS`, `MATRIX_USERS` (who may mention it), and `REPO`, a
  *    checkout where `gh` is logged in. `MODEL` defaults to `openai-codex/gpt-6-luna`, a cheap one.
  * 3. `node docs/recipes/matrix-issues.js`, and watch at http://127.0.0.1:3009. Its threads live in
- *    `$XDG_DATA_HOME/ade/matrix-issues.sqlite`.
+ *    `$XDG_DATA_HOME/arbe/matrix-issues.sqlite`.
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'

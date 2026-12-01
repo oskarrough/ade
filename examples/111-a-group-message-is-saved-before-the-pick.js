@@ -24,7 +24,7 @@ import {
 } from './lib.js'
 
 // A second of quiet: room for the @mention below to land before the pick starts
-writeFileSync(path.join(configDir, 'ade.json'), JSON.stringify({ director: { burst: 1 } }))
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ director: { burst: 1 } }))
 await server({ MODULES: '+bots,-auto-title,-memory' })
 const { id } = (await api('POST', '/api/threads', { title: 'saved first' })).json
 /** What the thread held when each pick began, and what each pick read */
@@ -92,7 +92,7 @@ check(
 	JSON.stringify({ picks: picks.map((pick) => pick.body), waited: waited.json }),
 )
 
-// `ade post` says the director asked nobody and returns, though someone else wrote while it picked, to a runner that's offline
+// `arbe post` says the director asked nobody and returns, though someone else wrote while it picked, to a runner that's offline
 const desk = await runner('desk')
 const elsewhere = (await api('POST', '/api/threads', { title: 'elsewhere' })).json.id
 await api('POST', `/api/threads/${elsewhere}/entries`, { body: 'hi', to: ['echo/echo@desk'] })
@@ -117,7 +117,7 @@ releaseNobody(say(JSON.stringify({ choice: 'nobody', confidence: 0.9, reason: 'j
 const { stderr } = await posting.catch((error) => error)
 check(
 	offline.status === 201 && stderr.includes('The director asked nobody: just a remark'),
-	'ade post says the director asked nobody and returns, even while another message waits on an offline runner',
+	'arbe post says the director asked nobody and returns, even while another message waits on an offline runner',
 	JSON.stringify({ offline: offline.json, stderr }),
 )
 done()

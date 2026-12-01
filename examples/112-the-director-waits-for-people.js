@@ -19,7 +19,7 @@ import {
 	routed,
 } from './lib.js'
 
-writeFileSync(path.join(configDir, 'ade.json'), JSON.stringify({ director: { burst: 0.3 } }))
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ director: { burst: 0.3 } }))
 await server({ MODULES: '+bots,-auto-title,-memory' })
 /** Each pick's newest message, as the chooser read it */
 const picked = []

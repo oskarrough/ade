@@ -246,7 +246,7 @@ export const canLogIn = (runner) =>
 const [logins, setLogins] = createSignal(0)
 export { logins }
 
-/** Opens pi in a terminal on this machine, where /login logs in to a model; pi keeps the login, not ade */
+/** Opens pi in a terminal on this machine, where /login logs in to a model; pi keeps the login, not arbe */
 export function LogIn() {
 	const open = busy(async () => {
 		await desktop.call('Desktop.Login')
@@ -351,12 +351,12 @@ export function ConnectRunner(props) {
 			<${Show} when=${minted}>
 				<p class="mute">On that machine, in the folder agents should start in:</p>
 				<div class="command">
-					<pre>${() => minted().ade}</pre>
-					<button type="button" class="small" onClick=${(_e) => copy('ade')}>
-						${() => (copied() === 'ade' ? 'Copied' : 'Copy')}
+					<pre>${() => minted().arbe}</pre>
+					<button type="button" class="small" onClick=${(_e) => copy('arbe')}>
+						${() => (copied() === 'arbe' ? 'Copied' : 'Copy')}
 					</button>
 				</div>
-				<p class="mute">Without ade installed there:</p>
+				<p class="mute">Without arbe installed there:</p>
 				<div class="command">
 					<pre>${() => minted().connect}</pre>
 					<button type="button" class="small" onClick=${(_e) => copy('connect')}>

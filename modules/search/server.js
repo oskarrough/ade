@@ -6,7 +6,7 @@
  * createdAt, snippet}]`, `message` being the entry id and `snippet` the words around the match, each matched word
  * between `\u0001` and `\u0002`. Every word must match, the last one as a prefix; "quoted words" match as a phrase. A word
  * matches from its start, and a run of Chinese or Japanese is one word. Agents get the same results as text through the
- * `search` tool. The index is the read model's (read.js): SQLite's full-text search over `ade_messages`, kept with the
+ * `search` tool. The index is the read model's (read.js): SQLite's full-text search over `arbe_messages`, kept with the
  * tables, so a start builds nothing. A search sees every message posted or withdrawn before it was asked; while the
  * tables are being made it waits for them, and if they can't be, it answers 503. The `search` feed view's one row
  * changes with each message and withdrawal, so a search on screen asks again.
@@ -64,15 +64,15 @@ const ago = (createdAt) => {
 export function server(core) {
 	/** Matches, best first; a message withdrawn where a fork still shows it is found in that fork */
 	const find = (literals) => `
-		select found.rowid as message, ade_threads.id as thread, ade_threads.title, ade_threads.archived,
-			ade_messages.author, ade_messages.at, found.snippet
+		select found.rowid as message, arbe_threads.id as thread, arbe_threads.title, arbe_threads.archived,
+			arbe_messages.author, arbe_messages.at, found.snippet
 		from (
-			select rowid, rank, snippet(ade_messages_fts, 0, char(1), char(2), '…', 24) as snippet
-			from ade_messages_fts where ade_messages_fts match ?${String.raw` and body like ? escape '\'`.repeat(literals)}
+			select rowid, rank, snippet(arbe_messages_fts, 0, char(1), char(2), '…', 24) as snippet
+			from arbe_messages_fts where arbe_messages_fts match ?${String.raw` and body like ? escape '\'`.repeat(literals)}
 			order by rank limit ?
 		) as found
-		join ade_messages on ade_messages.id = found.rowid
-		join ade_threads on ade_threads.id = coalesce(ade_messages.shown_in_id, ade_messages.thread_id)
+		join arbe_messages on arbe_messages.id = found.rowid
+		join arbe_threads on arbe_threads.id = coalesce(arbe_messages.shown_in_id, arbe_messages.thread_id)
 		order by found.rank`
 
 	/** The best matches for what someone typed, from the read model's index as of the last commit */
@@ -99,7 +99,7 @@ export function server(core) {
 	/** The newest message or withdrawal: the `search` feed's one row, so an open search knows to ask again */
 	let latest = 0
 	const entryStored = (entry) => {
-		if (entry.kind === 'ade.message' || entry.kind === 'ade.withdrawal')
+		if (entry.kind === 'arbe.message' || entry.kind === 'arbe.withdrawal')
 			latest = Math.max(latest, entry.id)
 	}
 	core.feed.define('search', {
@@ -107,7 +107,7 @@ export function server(core) {
 		all: () => [{ key: 'search', latest }],
 		match: (change) =>
 			change.type === 'entry' &&
-			(change.value.kind === 'ade.message' || change.value.kind === 'ade.withdrawal'),
+			(change.value.kind === 'arbe.message' || change.value.kind === 'arbe.withdrawal'),
 	})
 
 	async function serve(threadId, query, body) {
@@ -140,7 +140,7 @@ export function server(core) {
 	})
 
 	return {
-		extension: defineExtension({ name: 'ade.search', tools: [searchTool] }),
+		extension: defineExtension({ name: 'arbe.search', tools: [searchTool] }),
 		serve,
 		entryStored,
 	}

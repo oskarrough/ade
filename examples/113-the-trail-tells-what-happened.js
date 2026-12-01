@@ -20,7 +20,7 @@ import {
 	until,
 } from './lib.js'
 
-writeFileSync(path.join(configDir, 'ade.json'), JSON.stringify({ director: { burst: 0.1 } }))
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ director: { burst: 0.1 } }))
 const modules = { MODULES: '+bots,-auto-title,-memory' }
 let srv = await server(modules)
 await scriptedRunner('laptop', async (request) => {

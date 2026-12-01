@@ -1,5 +1,5 @@
 /** The server's settings, as sections: People and Devices for the owner, the bots', memory's and the director's
- * options, every module on or off, and About ade. Saving restarts the server. */
+ * options, every module on or off, and About arbe. Saving restarts the server. */
 import html from '@solidjs/html'
 import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
 import { me, restart, restarting, server, setChat } from './server.js'
@@ -394,9 +394,9 @@ export function Settings() {
 		},
 		{
 			id: 'about',
-			label: 'About ade',
+			label: 'About arbe',
 			find: () => [
-				{ id: 'version', label: 'Version', text: 'update ade arbe desktop' },
+				{ id: 'version', label: 'Version', text: 'update arbe desktop' },
 				{ id: 'changes', label: 'What changed', text: 'changelog news' },
 				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
 				{ id: 'story', label: 'Story', text: 'walkthrough' },

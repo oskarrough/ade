@@ -73,7 +73,7 @@ await until(async () =>
 check(
 	(await checkout(first)).state === 'removed' &&
 		!existsSync(clean) &&
-		git('log', '-1', '--format=%s', `ade/${first}-first`).trim() === 'mine',
+		git('log', '-1', '--format=%s', `arbe/${first}-first`).trim() === 'mine',
 	'archiving removes a clean checkout and keeps its branch',
 )
 const kept = await checkout(second)

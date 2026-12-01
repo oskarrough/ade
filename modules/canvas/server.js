@@ -23,7 +23,7 @@ const SAVE = 500
 
 /**
  * The actions agents get, as the starter kit's schemas (scripts/vendor-canvas-agent.js writes them), asking for less:
- * no `note`, the kit's memo to its own agent, which ade's agents don't read back; and of an update, only what changes
+ * no `note`, the kit's memo to its own agent, which arbe's agents don't read back; and of an update, only what changes
  */
 const ACTIONS = JSON.parse(
 	readFileSync(new URL('./agent/actions.schema.json', import.meta.url), 'utf8'),
@@ -68,7 +68,7 @@ const schema = createTLSchema()
 
 export function server(core) {
 	const Canvas = defineDoc({
-		kind: 'ade.canvas',
+		kind: 'arbe.canvas',
 		version: 1,
 		scope: 'conversation',
 		history: 'latest',
@@ -170,7 +170,7 @@ export function server(core) {
 			const touched = new Set()
 			const applied = actions.map((action) => {
 				const type = action?._type
-				if (!ALONE.includes(type)) return { _type: type, skipped: 'not one ade does' }
+				if (!ALONE.includes(type)) return { _type: type, skipped: 'not one arbe does' }
 				try {
 					for (const record of apply(action, all, by, renamed))
 						if (record.gone) delete all[record.id]
@@ -295,7 +295,7 @@ export function server(core) {
 	})
 
 	return {
-		extension: defineExtension({ name: 'ade.canvas', tools: [canvasLook, canvasAct] }),
+		extension: defineExtension({ name: 'arbe.canvas', tools: [canvasLook, canvasAct] }),
 		async serve(threadId, query, body, user) {
 			if (threadId === undefined) throw new Error('A canvas is at /api/threads/:id/canvas')
 			if (body === undefined) return { shapes: (await read(threadId)).shapes, tldraw: version }
@@ -624,7 +624,7 @@ function created(shape, records, by, renamed) {
 	}
 	const type = GEO[shape._type] ?? shape._type
 	if (!['note', 'text', ...Object.values(GEO)].includes(type))
-		throw new Error(`ade doesn't draw a ${shape._type}`)
+		throw new Error(`arbe doesn't draw a ${shape._type}`)
 	if (typeof x !== 'number' || typeof y !== 'number') throw new Error(`A ${type} needs x and y`)
 	if (type === 'text')
 		return [

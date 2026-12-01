@@ -1035,7 +1035,7 @@ export const folderOf = (thread) => {
 	if (!dir) return runner.dir
 	return /^([/\\]|[A-Za-z]:)/.test(dir) ? dir : `${runner.dir}/${dir}`
 }
-/** Where the agent works, before whom the box asks: `ade/`, or `office:ade/` once more than one runner is online */
+/** Where the agent works, before whom the box asks: `arbe/`, or `office:arbe/` once more than one runner is online */
 /** A title short enough to leave the box's placeholder on one line, cut at a word */
 const clipped = (title, most = 28) => {
 	const chars = [...title]

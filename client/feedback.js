@@ -1,5 +1,5 @@
 /**
- * Send feedback straight to ade's inkast list: a note from the user, plus (opt-in by default) ade's version, desktop
+ * Send feedback straight to arbe's inkast list: a note from the user, plus (opt-in by default) arbe's version, desktop
  * version if running in arbe desktop, and platform.
  */
 import html from '@solidjs/html'
@@ -12,10 +12,10 @@ const FEEDBACK_URL = 'https://inkast.0sk.ar/6p2svsdt'
 const MAX_BYTES = 3900
 
 const versionLabel = () => {
-	const ade = server().release ?? server().commit?.slice(0, 7)
+	const arbe = server().release ?? server().commit?.slice(0, 7)
 	const desktop = desktopVersion()
 	const platform = /** @type {any} */ (navigator).userAgentData?.platform ?? navigator.platform
-	return [ade && `ade ${ade}`, desktop && `arbe desktop ${desktop}`, platform]
+	return [arbe && `arbe ${arbe}`, desktop && `arbe desktop ${desktop}`, platform]
 		.filter(Boolean)
 		.join(' · ')
 }
@@ -42,7 +42,7 @@ export function Feedback() {
 			setProblem('')
 			const note = text().trim()
 			if (!note) return
-			const meta = includeContext() ? `[${versionLabel() || 'ade'}]` : ''
+			const meta = includeContext() ? `[${versionLabel() || 'arbe'}]` : ''
 			const body = meta ? [meta, '', note].join('\n') : note
 			await postFeedback(body)
 			setText('')

@@ -1,4 +1,4 @@
-/** An open page knows when a reload would bring it a newer ade: `GET /api/server` names what a reload gets as `client`, and a change to the client's files names `server` on every socket, so the page asks again and sees it differ */
+/** An open page knows when a reload would bring it a newer arbe: `GET /api/server` names what a reload gets as `client`, and a change to the client's files names `server` on every socket, so the page asks again and sees it differ */
 import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import WebSocket from 'ws'

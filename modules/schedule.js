@@ -1,6 +1,6 @@
 /**
  * Scheduled tasks: instructions that arrive in a thread later, once, every so often, by the clock, once another thread's
- * work ends, when something happens in ade, or on an outside event. On by default; MODULES=-schedule turns it off.
+ * work ends, when something happens in arbe, or on an outside event. On by default; MODULES=-schedule turns it off.
  *
  * An agent sets one with `schedule`; its instructions come back to it, as it, marked `scheduledTask`. A person sets one
  * from the Scheduled tasks list (POST /api/schedule): it runs in a bot's home, asking her; in a thread, carrying its own
@@ -9,10 +9,10 @@
  * out fresh each run so the director never guesses for it); or in a new thread each run, a child of the task's own
  * thread, asking the agent they chose.
  *
- * Each is an `ade.scheduled-task` task owned by its thread in the background: a stored sleep, so it survives a restart
+ * Each is an `arbe.scheduled-task` task owned by its thread in the background: a stored sleep, so it survives a restart
  * and the thread's Stop, and holds no process. Its schedule is `{at}` once, `{at, every}` every so often from its first
  * run, `{times, days?, timeZone}` at clock times on chosen weekdays by the wall clock (so a clock change keeps it at
- * 7:30), `{after}` a thread, `{when}` something happens in ade, or `{on}` an event: Temporal's shapes, none of its
+ * 7:30), `{after}` a thread, `{when}` something happens in arbe, or `{on}` an event: Temporal's shapes, none of its
  * weight; client clock.js works them out. A repeating one can end, as a Temporal schedule's `endAt` and
  * `remainingActions` do: `until` a time, or after `count` runs; its last run, or its end time passing, writes an
  * `ended` step in the trail.
@@ -80,7 +80,7 @@ function duration(text, name) {
  */
 
 /**
- * What a task waits for inside ade, one of: a runner coming `online` or going `offline`, by name, or a thread whose next
+ * What a task waits for inside arbe, one of: a runner coming `online` or going `offline`, by name, or a thread whose next
  * run `failed` or that `answered`, by id
  * @typedef {{ online?: string, offline?: string, failed?: number, answered?: number }} When
  */
@@ -260,13 +260,13 @@ async function startOf(asked, { core, hooks, threadId, now }) {
 
 /** What a task `after` or `when` waits for came to pass */
 const Happened = defineSignal({
-	name: 'ade.happened',
+	name: 'arbe.happened',
 	version: 1,
 	schema: obj({}),
 })
 /** Pause (with a note why), resume or run now, on the next `control-N` key the task sleeps on */
 const Control = defineSignal({
-	name: 'ade.scheduled-task-control',
+	name: 'arbe.scheduled-task-control',
 	version: 1,
 	schema: obj({
 		paused: opt(bool()),
@@ -677,7 +677,7 @@ export function server(core) {
 	 * on Hooked `event-N`, posts the event beside its instructions, and sleeps on `event-N+1`.
 	 */
 	const ScheduledTask = defineTask({
-		name: 'ade.scheduled-task',
+		name: 'arbe.scheduled-task',
 		version: 1,
 		initial: () => ({ phase: 'sleep' }),
 		phases: {
@@ -935,7 +935,7 @@ export function server(core) {
 
 	const schedule = defineTool({
 		name: 'schedule',
-		description: `Come back to this thread later: your instructions arrive here as a message to you after \`in\` or \`at\` a date and time, every \`every\` (from \`at\` if given), at clock \`times\` on \`days\` (${ZONE}), once thread \`after\` has finished its work, or \`when\` something happens in ade${hooks ? ', or on each outside event `on` names until you cancel it' : ''}. One that repeats can stop by itself, \`until\` a time or after \`count\` runs. Returns at once. Or cancel one by its id.`,
+		description: `Come back to this thread later: your instructions arrive here as a message to you after \`in\` or \`at\` a date and time, every \`every\` (from \`at\` if given), at clock \`times\` on \`days\` (${ZONE}), once thread \`after\` has finished its work, or \`when\` something happens in arbe${hooks ? ', or on each outside event `on` names until you cancel it' : ''}. One that repeats can stop by itself, \`until\` a time or after \`count\` runs. Returns at once. Or cancel one by its id.`,
 		parameters: obj({
 			instructions: opt(
 				str({
@@ -980,7 +980,7 @@ export function server(core) {
 					},
 					{
 						description:
-							'Run once when one thing happens in ade, instead of at a time: {online: "vps"} when runner vps comes online, {offline: "vps"}, {failed: 12} when a run in thread 12 fails, {answered: 12} when an agent there answers. A runner already online, or offline, runs it at once.',
+							'Run once when one thing happens in arbe, instead of at a time: {online: "vps"} when runner vps comes online, {offline: "vps"}, {failed: 12} when a run in thread 12 fails, {answered: 12} when an agent there answers. A runner already online, or offline, runs it at once.',
 					},
 				),
 			),
@@ -1304,7 +1304,7 @@ export function server(core) {
 		all: () => pending(undefined),
 		match: (change) => {
 			if (change.type === 'task') return change.value.kind === ScheduledTask.definition.name
-			if (change.type === 'document') return change.record.kind === 'ade.thread'
+			if (change.type === 'document') return change.record.kind === 'arbe.thread'
 			return false
 		},
 	})
@@ -1337,12 +1337,12 @@ export function server(core) {
 		runner: (name, online) => waking((when) => when[online ? 'online' : 'offline'] === name),
 		/** A run in a thread failed, or an agent there answered, as its trail says */
 		entryStored: (entry) => {
-			const step = entry.kind === 'ade.trail' ? entry.data : undefined
+			const step = entry.kind === 'arbe.trail' ? entry.data : undefined
 			if (step?.kind === 'failed' || step?.kind === 'answered')
 				waking((when) => when[step.kind] === step.thread)
 		},
 		extension: defineExtension({
-			name: 'ade.schedule',
+			name: 'arbe.schedule',
 			tools: [schedule],
 			tasks: [ScheduledTask],
 			sections: [

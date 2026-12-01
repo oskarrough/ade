@@ -1,4 +1,4 @@
-/** `pnpm fuzz --crash [--seed n] [--kills 100]`: holds ade to "a restart or a crash loses nothing". A scratch house with
+/** `pnpm fuzz --crash [--seed n] [--kills 100]`: holds arbe to "a restart or a crash loses nothing". A scratch house with
  * the echo bot `echo/try@bot` on a real runner and bots bot1 and bot2 is kept busy, slow turns, side questions, scheduled
  * tasks, some with a check that runs a command first, drafts being typed, forks, while the server is killed with SIGKILL at random moments and started again on the
  * same store. After every restart it checks nothing that was there is gone, no message landed twice, no turn was answered
@@ -47,7 +47,9 @@ const env = { ...process.env }
 for (const name of Object.keys(env))
 	if (
 		/_API_KEY$|_TOKEN(_FILE)?$|^(ANTHROPIC|AWS|AZURE|GOOGLE|GCLOUD)_/.test(name) ||
-		['MODULES', 'SERVE_PORT', 'ADE_SERVER', 'ADE_KEY', 'ADE_LENT', 'DIRECTOR_MODEL'].includes(name)
+		['MODULES', 'SERVE_PORT', 'ARBE_SERVER', 'ARBE_KEY', 'ARBE_LENT', 'DIRECTOR_MODEL'].includes(
+			name,
+		)
 	)
 		delete env[name]
 const port = 20000 + Math.floor(Math.random() * 20000)
@@ -476,7 +478,7 @@ try {
 	const { key } = await api('POST', '/api/runners', { name: 'bot' })
 	launch('runner/runner.js', ['--server', base, '--name', 'bot', '--dir', dir], {
 		HOME: home,
-		ADE_KEY: key,
+		ARBE_KEY: key,
 	})
 	while (
 		!(await api('GET', '/api/runners')).some((runner) => runner.name === 'bot' && runner.online)

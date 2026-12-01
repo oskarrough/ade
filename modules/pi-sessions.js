@@ -27,16 +27,16 @@ export async function server(core) {
 	const { AGENT, writtenTo } = await import('../lib/util.js')
 	const { defaultTitle } = await import('../client/title.js')
 	/** The thread's first entry says which pi session it came from; its messages are the other kind, so nothing else reads it */
-	const SOURCE = 'ade.pi-session'
+	const SOURCE = 'arbe.pi-session'
 	// The thread contract's two kinds of entry, as server.js writes them
-	const MESSAGE = 'ade.message'
-	const DELIVERY = 'ade.delivery'
+	const MESSAGE = 'arbe.message'
+	const DELIVERY = 'arbe.delivery'
 	const followed = new Map()
 	const touched = new Set()
-	/** Pi has no place for a reset, and a system message would put ade's tools where pi's own belong */
+	/** Pi has no place for a reset, and a system message would put arbe's tools where pi's own belong */
 	const sendable = (entry) => entry.kind !== 'pi.system' && entry.kind !== 'pi.reset' && entry.model
 
-	/** What the person typed, where ade handed the agent a tag naming them (once a second person has written) or a note before it: pi sees the one, and an import brings back the one */
+	/** What the person typed, where arbe handed the agent a tag naming them (once a second person has written) or a note before it: pi sees the one, and an import brings back the one */
 	function typed(entry, said) {
 		if (entry.kind !== DELIVERY) return entry
 		const [only, ...more] = entry.data.held
@@ -209,7 +209,7 @@ export async function server(core) {
 						const images = Array.isArray(message.content)
 							? message.content.filter((part) => part.type === 'image')
 							: []
-						// Written as ade writes a message to its agent, though nothing is to be delivered: the agent has read it
+						// Written as arbe writes a message to its agent, though nothing is to be delivered: the agent has read it
 						const sent = await tx.appendEntry(threadId, {
 							kind: MESSAGE,
 							data: {
@@ -322,7 +322,7 @@ async function open(dir, id) {
 	const text = await readFile(state.file, 'utf8')
 	state.tail = text.endsWith('\n')
 	for (const entry of parseSessionEntries(text)) {
-		// What pi added is a branch of its own; ade carries on from its last entry
+		// What pi added is a branch of its own; arbe carries on from its last entry
 		if (entry.type === 'session' || !isOurs(entry.id)) continue
 		state.leaf = entry.id
 		if (entry.type === 'session_info') state.title = entry.name

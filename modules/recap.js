@@ -50,7 +50,7 @@ export function server(core) {
 	const chosen = name && agentTo(name)
 
 	const Recap = defineDoc({
-		kind: 'ade.recap',
+		kind: 'arbe.recap',
 		version: 1,
 		scope: 'conversation',
 		history: 'latest',
@@ -206,7 +206,7 @@ export function server(core) {
 
 	/** One writer per thread: a rewrite asked for while one runs makes it go round once more */
 	const Write = defineTask({
-		name: 'ade.recap',
+		name: 'arbe.recap',
 		version: 1,
 		initial: () => ({ phase: 'write', round: 0 }),
 		phases: {
@@ -335,7 +335,7 @@ export function server(core) {
 	return {
 		serve,
 		extension: defineExtension({
-			name: 'ade.recap',
+			name: 'arbe.recap',
 			tasks: [Write],
 			tools: [tool],
 		}),

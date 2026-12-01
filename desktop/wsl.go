@@ -103,7 +103,7 @@ func wakeWSL() error {
 	return errors.New(explainWSL(decodeWSL(out.Bytes()), err))
 }
 
-const wslNotInstalled = "ade runs inside WSL on Windows, and WSL isn't installed. Open PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then Try again."
+const wslNotInstalled = "arbe runs inside WSL on Windows, and WSL isn't installed. Open PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then Try again."
 
 // wslProblem is what a failed wsl.exe said, in words a person can act on, or
 // "" when it isn't one WSL is known to say. Its error codes are the same in

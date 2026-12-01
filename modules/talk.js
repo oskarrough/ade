@@ -393,7 +393,7 @@ export function server(core) {
 
 	return {
 		extension: defineExtension({
-			name: 'ade.talk',
+			name: 'arbe.talk',
 			tools: [post, threads],
 			sections: [section],
 		}),

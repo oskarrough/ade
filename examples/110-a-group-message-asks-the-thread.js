@@ -19,7 +19,7 @@ import {
 } from './lib.js'
 
 writeFileSync(
-	path.join(configDir, 'ade.json'),
+	path.join(configDir, 'arbe.json'),
 	JSON.stringify({ director: { timeout: 0.5, burst: 0.1 } }),
 )
 await server({ MODULES: '+bots,-auto-title,-memory' })

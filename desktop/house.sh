@@ -1,17 +1,22 @@
-# arbe desktop's house: starts, updates or tells the state of the ade server and runner it started, in a login shell
+# arbe desktop's house: starts, updates or tells the state of the arbe server and runner it started, in a login shell
 # on the machine (inside WSL on Windows). main.go puts HOUSE_DIR, HOUSE_COMMAND, HOUSE_PORT, the window's server's
 # port, and HOUSE_SCRIPT, this script's own text, above it. The first line it prints is "<WSL distro>:<log file>", the
 # last the state: running, stopped, started, installing or updating; for key, the owner key.
 # It keeps the process group, a token and the port in the pid file; stop it with kill -TERM -- -<pid>, its first word.
-# Without ade installed, it keeps its own: ade's newest release from GitHub in $own/ade, and Node from nodejs.org in
-# $own/node when the shell has no Node 24 or newer. update stages a newer release in $own/ade.next, never main; the
+# Its default command, arbe, runs the arbe checkout in HOUSE_DIR, else the app's own copy, never an arbe on PATH: arbe's
+# newest release from GitHub in $own/arbe, and Node from nodejs.org in $own/node when the shell has no Node 24 or
+# newer. update stages a newer release in $own/arbe.next, never main; the
 # page then offers Update, and the server's restart, or the next start here, takes it up. A release goes in only signed
 # with the app's update key, and only when this app, HOUSE_SHELL, is as new as the release needs; the one it replaces
-# waits in $own/ade.old until the new one comes up, and run goes back to it if it doesn't.
+# waits in $own/arbe.old until the new one comes up, and run goes back to it if it doesn't.
 set -u
 state="${XDG_STATE_HOME:-$HOME/.local/state}/arbe-desktop"
 own="${XDG_DATA_HOME:-$HOME/.local/share}/arbe-desktop"
 mkdir -p "$state" "$own"
+# The release this app keeps. One set up while arbe was called ade sits in $own/ade, until start moves it while nothing
+# runs from it; till then update stages beside it, where the server running it looks
+release="$own/arbe"
+[ -d "$own/ade" ] && [ ! -e "$release" ] && release="$own/ade"
 log="$state/house.log"
 pidfile="$state/house.pid"
 # Holds the house's token while its first-time setup runs
@@ -31,10 +36,13 @@ ours() {
 	fi
 }
 
-# Whether the house runs the app's own ade rather than one the user installed
-own_ade() { [ "$HOUSE_COMMAND" = ade ] && ! command -v ade > /dev/null; }
+# Whether the house runs the app's own arbe rather than one the user installed
+# The default command, arbe, never means whatever arbe comes first on PATH: it's the arbe checkout the house starts
+# in, if it is one, else the app's own copy, each run by its path
+checkout() { [ "$HOUSE_COMMAND" = arbe ] && [ -f "$HOUSE_DIR/bin.js" ] && grep -q '"name": "arbe"' "$HOUSE_DIR/package.json" 2> /dev/null; }
+own_arbe() { [ "$HOUSE_COMMAND" = arbe ] && ! checkout; }
 
-# mygo.config.ts's publicKey: a release of ade is signed with the same key as this app's own updates
+# mygo.config.ts's publicKey: a release of arbe is signed with the same key as this app's own updates
 update_key=0IOUbgQBfrOBWn+70aFQIM2KcbLbWm/nZBzKTYg8vVg=
 
 sha256() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
@@ -74,7 +82,7 @@ node_on_path() {
 
 # The newest release on GitHub, a tag v<major>.<minor>.<patch>: prints its tag and commit, and writes it as JSON to $1
 # with its notes and signature, from the tag's message, and the arbe desktop it needs, from its package.json, unchecked
-# until fetch_ade has verified the files. ADE_REPO and ADE_TAGS point a rehearsal elsewhere.
+# until fetch_arbe has verified the files. ARBE_REPO and ARBE_TAGS point a rehearsal elsewhere.
 newest_release() {
 	node --input-type=module -e '
 		const [file, repo, prefix] = process.argv.slice(1)
@@ -108,7 +116,7 @@ newest_release() {
 			.then((json) => json.engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? "", () => "")
 		;(await import("node:fs")).writeFileSync(file, JSON.stringify({ tag, commit, at, notes, signature, shell }) + "\n")
 		console.log(`${tag} ${commit}`)
-	' "$1" "${ADE_REPO:-oskarrough/ade}" "${ADE_TAGS:-v}"
+	' "$1" "${ARBE_REPO:-oskarrough/arbe2}" "${ARBE_TAGS:-v}"
 }
 
 # The digest a release's signature covers: SHA-256 over its tag and each of its files, path and SHA-256, in order.
@@ -157,55 +165,55 @@ too_old() {
 	' "$HOUSE_SHELL" "$1"
 }
 
-# The newest release into $own/ade.next with its packages, unless $own/ade runs it, it's already there or it didn't
-# come up here before (2). It's built in ade.staging and moved in whole, so a folder named ade.next is always complete.
+# The newest release into $release.next with its packages, unless $release runs it, it's already there or it didn't
+# come up here before (2). It's built in arbe.staging and moved in whole, so a folder named arbe.next is always complete.
 # A release that isn't signed with the update key fails (1); one that needs a newer arbe desktop waits for it (3).
-fetch_ade() {
-	staging="$own/ade.staging"
+fetch_arbe() {
+	staging="$release.staging"
 	found="$state/newest.json"
 	rm -rf "$staging" && mkdir -p "$staging"
 	newest="$(newest_release "$found")" || {
-		echo "Couldn't find ade's newest release" >&2
+		echo "Couldn't find arbe's newest release" >&2
 		return 1
 	}
 	tag="${newest% *}"
 	commit="${newest#* }"
-	for dir in "$own/ade" "$own/ade.next"; do
+	for dir in "$release" "$release.next"; do
 		[ "$(release_of "$dir")" = "$tag" ] && rm -rf "$staging" && return 2
 	done
-	[ "$(cat "$own/ade.bad" 2> /dev/null)" = "$tag" ] && rm -rf "$staging" && return 2
-	echo "Fetching ade $tag"
-	curl -fsSL "https://codeload.github.com/${ADE_REPO:-oskarrough/ade}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
+	[ "$(cat "$release.bad" 2> /dev/null)" = "$tag" ] && rm -rf "$staging" && return 2
+	echo "Fetching arbe $tag"
+	curl -fsSL "https://codeload.github.com/${ARBE_REPO:-oskarrough/arbe2}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
 	if ! verify "$staging" "$tag" "$(field "$found" signature)"; then
-		echo "Could not verify ade $tag's release signature; refusing to install it" >&2
+		echo "Could not verify arbe $tag's release signature; refusing to install it" >&2
 		rm -rf "$staging"
 		return 1
 	fi
 	need="$(node -p 'require(process.argv[1]).engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? ""' "$staging/package.json")"
 	if too_old "$need"; then
-		echo "ade $tag needs arbe desktop $need or newer, and this is $HOUSE_SHELL: update arbe desktop, and ade follows" >&2
+		echo "arbe $tag needs arbe desktop $need or newer, and this is $HOUSE_SHELL: update arbe desktop, and arbe follows" >&2
 		rm -rf "$staging"
 		return 3
 	fi
 	echo "Installing its packages"
 	(cd "$staging" && npm install --omit=dev --no-audit --no-fund --no-update-notifier --loglevel=error) || return 1
 	mv "$found" "$staging/.release"
-	rm -rf "$own/ade.next" && mv "$staging" "$own/ade.next"
+	rm -rf "$release.next" && mv "$staging" "$release.next"
 }
 
 # A string field of a JSON file, as JSON.stringify wrote it; empty without one
 field() { sed -n "s/.*\"$2\":\"\([^\"]*\)\".*/\1/p" "$1" 2> /dev/null; }
 
-# The release an ade folder runs, from its .release; empty without one
+# The release an arbe folder runs, from its .release; empty without one
 release_of() { field "$1/.release" tag; }
 
-# A release staged beside $own/ade takes its place, as the server does when it restarts; the one before waits in
-# ade.old until the new one comes up, when the server deletes it
+# A release staged beside $release takes its place, as the server does when it restarts; the one before waits in
+# arbe.old until the new one comes up, when the server deletes it
 take_staged() {
-	[ -f "$own/ade.next/.release" ] || return 0
-	rm -rf "$own/ade.old"
-	if [ -d "$own/ade" ]; then mv "$own/ade" "$own/ade.old" || return 1; fi
-	mv "$own/ade.next" "$own/ade"
+	[ -f "$release.next/.release" ] || return 0
+	rm -rf "$release.old"
+	if [ -d "$release" ]; then mv "$release" "$release.old" || return 1; fi
+	mv "$release.next" "$release"
 }
 
 # This script again, as a process of its own that outlives the app's wait for this one: its arguments go before sh
@@ -221,7 +229,7 @@ start)
 	if ours; then
 		# An older app's house has no port in its pid file
 		if [ -n "${port:-}" ] && [ -n "${HOUSE_PORT:-}" ] && [ "$port" != "$HOUSE_PORT" ]; then
-			echo "The ade this app started runs on port $port; use that server, or stop that ade first" >&2
+			echo "The arbe this app started runs on port $port; use that server, or stop that arbe first" >&2
 			exit 1
 		fi
 		echo running
@@ -231,23 +239,29 @@ start)
 		echo "No folder $HOUSE_DIR" >&2
 		exit 1
 	}
+	if [ "$release" = "$own/ade" ]; then
+		for suffix in "" .next .old .bad; do
+			[ -e "$own/ade$suffix" ] && { mv "$own/ade$suffix" "$own/arbe$suffix" || exit 1; }
+		done
+		release="$own/arbe"
+	fi
 	[ -f "$log" ] && [ "$(wc -c < "$log")" -gt 5000000 ] && mv "$log" "$log.1"
 	printf '\n── %s: %s in %s\n' "$(date '+%F %T')" "$HOUSE_COMMAND" "$PWD" >> "$log"
 	# Its own session and process group, so it outlives the window and one kill reaches all of it
 	token="$(date +%s)$$"
 	# macOS has no setsid; perl's does the same
 	if command -v setsid > /dev/null; then group=setsid; else group="perl -MPOSIX=setsid -e setsid;exec(@ARGV) --"; fi
-	# mise's shims find only the tools mise installed; its exec puts node's own bin, where npm put ade, on PATH
+	# mise's shims find only the tools mise installed; its exec puts node's own bin, where npm put arbe, on PATH
 	command -v mise > /dev/null && group="$group mise exec --"
-	# The token goes in first, so the process carries it while mise installs tools, before it runs anything of ade's
+	# The token goes in first, so the process carries it while mise installs tools, before it runs anything of arbe's
 	again run env ARBE_DESKTOP_HOUSE="$token" $group
 	echo "$! $token ${HOUSE_PORT:-}" > "$pidfile"
 	sleep 1
 	if ! ours; then
-		echo "ade stopped right after starting. Log: $log" >&2
+		echo "arbe stopped right after starting. Log: $log" >&2
 		tail -n 15 "$log" >&2
 		exit 1
-	elif own_ade && [ ! -f "$own/ade/bin.js" ]; then
+	elif own_arbe && [ ! -f "$release/bin.js" ]; then
 		echo installing
 	else
 		echo started
@@ -255,42 +269,46 @@ start)
 	;;
 run)
 	cd "$HOUSE_DIR" || exit 1
-	# ade on the port the window waits on, not its default
+	# arbe on the port the window waits on, not its default
 	if [ -n "${HOUSE_PORT:-}" ]; then
 		PORT="$HOUSE_PORT"
 		export PORT
 	fi
-	own_ade || exec sh -c "$HOUSE_COMMAND"
-	if [ ! -f "$own/ade/bin.js" ]; then
+	if checkout; then
+		node_on_path || exit 1
+		exec node "$HOUSE_DIR/bin.js"
+	fi
+	own_arbe || exec sh -c "$HOUSE_COMMAND"
+	if [ ! -f "$release/bin.js" ]; then
 		echo "${ARBE_DESKTOP_HOUSE:-}" > "$setup"
-		echo "Setting up ade, the first time only"
-		node_on_path && fetch_ade
+		echo "Setting up arbe, the first time only"
+		node_on_path && fetch_arbe
 		code=$?
 		rm -f "$setup"
 		[ $code -eq 0 ] || [ $code -eq 2 ] || exit 1
 	fi
 	node_on_path || exit 1
 	take_staged || exit 1
-	# A release that stops before it comes up, with the one before it still in ade.old, makes way for that one again,
-	# and fetch_ade passes it over; the server's restart into a staged release counts too.
+	# A release that stops before it comes up, with the one before it still in arbe.old, makes way for that one again,
+	# and fetch_arbe passes it over; the server's restart into a staged release counts too.
 	while :; do
-		node "$own/ade/bin.js"
+		node "$release/bin.js"
 		code=$?
-		[ -f "$own/ade.old/bin.js" ] || exit $code
-		bad="$(release_of "$own/ade")"
-		echo "$(date '+%F %T'): ade $bad stopped before it came up; going back to $(release_of "$own/ade.old")"
-		echo "$bad" > "$own/ade.bad"
-		rm -rf "$own/ade" && mv "$own/ade.old" "$own/ade" || exit 1
+		[ -f "$release.old/bin.js" ] || exit $code
+		bad="$(release_of "$release")"
+		echo "$(date '+%F %T'): arbe $bad stopped before it came up; going back to $(release_of "$release.old")"
+		echo "$bad" > "$release.bad"
+		rm -rf "$release" && mv "$release.old" "$release" || exit 1
 	done
 	;;
 update)
-	[ -f "$own/ade/bin.js" ] || exit 0
+	own_arbe && [ -f "$release/bin.js" ] || exit 0
 	if [ -n "$HOUSE_SCRIPT" ]; then
 		# A release this app is too old for, told here so the app can say so; fetching it takes too long to wait for
 		node_on_path || exit 1
 		newest="$(newest_release "$state/newest.json")" || exit 1
 		need="$(field "$state/newest.json" shell)"
-		if too_old "$need" && [ "$(release_of "$own/ade")" != "${newest% *}" ]; then
+		if too_old "$need" && [ "$(release_of "$release")" != "${newest% *}" ]; then
 			echo "needs-shell ${newest% *} $need"
 			exit 0
 		fi
@@ -305,15 +323,15 @@ update)
 	echo $$ > "$lock/pid"
 	trap 'rm -rf "$lock"' EXIT
 	node_on_path || exit 1
-	fetch_ade
+	fetch_arbe
 	case $? in
-	0) echo "$(date '+%F %T'): staged ade $tag; the page offers Update" ;;
+	0) echo "$(date '+%F %T'): staged arbe $tag; the page offers Update" ;;
 	2) exit 0 ;;
 	*) exit 1 ;;
 	esac
 	;;
 cancel-setup)
-	# First-time setup only, as run marked it; a house with ade set up serves agents, and keeps running
+	# First-time setup only, as run marked it; a house with arbe set up serves agents, and keeps running
 	if ours && [ "$(cat "$setup" 2> /dev/null)" = "$token" ]; then
 		kill -TERM -"$pid" 2> /dev/null
 		tries=0
@@ -326,7 +344,7 @@ cancel-setup)
 			echo "Process group $pid is still running" >&2
 			exit 1
 		fi
-		rm -rf "$pidfile" "$setup" "$own/ade.staging" "$own/node.next"
+		rm -rf "$pidfile" "$setup" "$release.staging" "$own/node.next"
 	fi
 	echo stopped
 	;;
@@ -340,8 +358,10 @@ verify)
 	;;
 key)
 	# The owner key, from beside the store as the CLI reads it, for the window to come in as the owner
-	store="${DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/ade/ade.sqlite}"
-	cat "$(dirname "$store")/owner.key" 2> /dev/null
+	# A house still running from before the rename keeps it in ade's folder, until the server's next start moves it
+	data="${XDG_DATA_HOME:-$HOME/.local/share}"
+	store="${DB_PATH:-$data/arbe/arbe.sqlite}"
+	cat "$(dirname "$store")/owner.key" 2> /dev/null || cat "$data/ade/owner.key" 2> /dev/null
 	;;
 login)
 	# pi in a terminal of its own, where you log in to a model with /login; the runner reads its logins as they change
@@ -349,7 +369,7 @@ login)
 		pi="$(command -v pi)"
 	else
 		node_on_path || exit 1
-		pi="$own/ade/node_modules/.bin/pi"
+		pi="$release/node_modules/.bin/pi"
 		[ -x "$pi" ] || {
 			echo "There's no pi here to log in with: npm i -g @earendil-works/pi-coding-agent" >&2
 			exit 1

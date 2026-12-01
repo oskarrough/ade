@@ -18,16 +18,16 @@ const [server, ...given] = process.argv.slice(2)
 const updates = !given.includes('--no-update')
 const args = given.filter((arg) => arg !== '--no-update')
 const home =
-	process.env.ADE_HOME ||
+	process.env.ARBE_HOME ||
 	path.join(
 		process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'),
-		'ade',
+		'arbe',
 		'runner',
 	)
 const bun = Boolean(process.versions.bun)
 if (!server) throw new Error('usage: runner-updater.js <server> [runner options]')
 if (!bun && Number(process.versions.node.split('.')[0]) < 24)
-	throw new Error("ade's runner needs Node.js 24 or newer")
+	throw new Error("arbe's runner needs Node.js 24 or newer")
 
 const read = (file) =>
 	existsSync(path.join(home, file)) ? readFileSync(path.join(home, file), 'utf8') : ''
@@ -47,7 +47,7 @@ async function install() {
 		}
 		const manifest = JSON.stringify(
 			{
-				name: 'ade-runner',
+				name: 'arbe-runner',
 				private: true,
 				type: 'module',
 				dependencies: bundle.dependencies,
@@ -119,7 +119,7 @@ for (;;) {
 		[path.join(home, 'runner', 'runner.js'), '--server', server, ...args],
 		{
 			stdio: 'inherit',
-			env: { ...process.env, ...(updates && !stale ? { ADE_LAUNCHER: '1' } : {}) },
+			env: { ...process.env, ...(updates && !stale ? { ARBE_LAUNCHER: '1' } : {}) },
 		},
 	)
 	const code = await new Promise((resolve) =>

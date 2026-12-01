@@ -61,7 +61,7 @@ check(await admitted(id, second), 'the steer is admitted while the first answer 
 firstReply.release()
 const v = (await answered(id)) ?? (await view(id))
 const inputs = (await conversationOf(v, 'echo/echo@bot')).entries
-	.filter((e) => e.kind === 'ade.delivery')
+	.filter((e) => e.kind === 'arbe.delivery')
 	.map((e) => text(e.model[0]))
 check(inputs.includes('second'), 'Pi placed the steer', JSON.stringify(inputs))
 check(answers(v).length === 1, 'both inputs share one answer')
@@ -113,7 +113,7 @@ busyReply.release()
 const told = (await answered(busy)) ?? (await view(busy))
 await quiet()
 const deeInputs = (await conversationOf(told, 'echo/echo@dee')).entries.filter(
-	(entry) => entry.kind === 'ade.delivery',
+	(entry) => entry.kind === 'arbe.delivery',
 )
 check(
 	Boolean(news) &&
@@ -146,7 +146,7 @@ const toCy = { runner: 'cy', model: 'echo/echo' }
 const gap = await createThread('gap')
 const cyInputs = async () =>
 	(await conversationOf(await view(gap), 'echo/echo@cy')).entries
-		?.filter((e) => e.kind === 'ade.delivery')
+		?.filter((e) => e.kind === 'arbe.delivery')
 		.map((e) => text(e.model[0])) ?? []
 await postEntry(gap, 'work', toCy)
 check(await workReply.started(), 'cy is answering work')
@@ -239,7 +239,7 @@ check(
 waitingReply.release()
 const after = (await answered(taking, 2)) ?? (await view(taking))
 const fayInputs = (await conversationOf(after, 'echo/echo@fay')).entries
-	.filter((e) => e.kind === 'ade.delivery')
+	.filter((e) => e.kind === 'arbe.delivery')
 	.map((e) => text(e.model[0]))
 check(
 	!fayInputs.some((t) => t.includes('regret')) && fayInputs.some((t) => t.includes('kept')),

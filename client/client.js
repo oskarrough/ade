@@ -1,4 +1,5 @@
 /** Just the chat, or the live system around it. */
+import './from-ade.js'
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
 import { render } from '@solidjs/web'
@@ -99,7 +100,7 @@ function Client() {
 		>${html`
 			<${Show} when=${() => !sidebarReady()}>
 				<div class="starting" role="status">
-					<h1>Starting ade</h1>
+					<h1>Starting arbe</h1>
 					<p>Loading your threads</p>
 				</div>
 			<//>

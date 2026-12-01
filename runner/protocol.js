@@ -464,7 +464,7 @@ export function serveRunner(config) {
 	let stopped = false
 	const reply = (value) => !stopped && send(encode(value))
 	/** Where a script's saved images and other temp files go: the runner's own corner of the temp folder */
-	const temps = path.join(os.tmpdir(), `ade-${name}`)
+	const temps = path.join(os.tmpdir(), `arbe-${name}`)
 	const ops = {
 		...more,
 		resolve: ({ model }) => resolved(model),
@@ -480,7 +480,7 @@ export function serveRunner(config) {
 		handle,
 	}
 
-	/** Any path on this machine: ade has no sandbox, so a folder is where an agent starts, not a fence */
+	/** Any path on this machine: arbe has no sandbox, so a folder is where an agent starts, not a fence */
 	const at = (target, cwd = dir) => path.resolve(cwd, target ?? '.')
 
 	/** A model goes to the server without its headers, which can hold credentials */

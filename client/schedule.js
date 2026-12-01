@@ -1263,7 +1263,7 @@ export const ScheduledRun = (props) => html`
 				<p class="outside">
 					${() =>
 						[
-							`from ${props.data.event.from}, outside ade:`,
+							`from ${props.data.event.from}, outside arbe:`,
 							...Object.entries(props.data.event.facts ?? {}).map(
 								([name, value]) => `${name}: ${value}`,
 							),

@@ -1,4 +1,4 @@
-// arbe desktop: ade in its own window. One window around an ade server's URL
+// arbe desktop: arbe in its own window. One window around an arbe server's URL
 // that remembers where it was, sends other sites to the browser, waits with a
 // page of its own while the server is down, turns threads that finish or ask
 // you something into the system's notifications, and updates itself.
@@ -37,10 +37,10 @@ var preload string
 
 var (
 	win     *mygo.Window
-	origin  string // the ade server, as scheme://host:port
+	origin  string // the arbe server, as scheme://host:port
 	focused atomic.Bool
 	// switching is on while the switch-server form is up or a switch is
-	// under way: ade coming up then waits behind the form, and closing
+	// under way: arbe coming up then waits behind the form, and closing
 	// keeps the server just chosen.
 	switching atomic.Bool
 )
@@ -48,7 +48,7 @@ var (
 type settings struct {
 	URL   string `json:"url"`             // the server
 	Last  string `json:"last"`            // the page the window showed when it closed
-	Theme string `json:"theme,omitempty"` // the theme pinned in ade, for the starting page
+	Theme string `json:"theme,omitempty"` // the theme pinned in arbe, for the starting page
 	// Flagged is the last -url the app took up. A relaunch, after Switch
 	// server or an update, starts with the same arguments, so the same flag
 	// again changes nothing.
@@ -104,7 +104,7 @@ func sameOrigin(raw string) bool {
 	return ok && found == origin
 }
 
-// Desktop is what the ade page, and the starting page, may call.
+// Desktop is what the arbe page, and the starting page, may call.
 type Desktop struct{}
 
 // Notify shows a notification about a thread, unless the window has the
@@ -163,7 +163,7 @@ func (Desktop) Menu(ctx context.Context, labels []string) int {
 	}
 }
 
-// SetServer points the app at another ade server and starts it again there,
+// SetServer points the app at another arbe server and starts it again there,
 // so the new server's page is the one trusted. First-time setup of the house
 // here stops first, a start still under way included.
 func (Desktop) SetServer(raw string) error {
@@ -176,7 +176,7 @@ func (Desktop) SetServer(raw string) error {
 		setReturnTo("")
 	}
 	if err := leaveHouse(); err != nil {
-		// From the error page, ade that came up meanwhile still opens
+		// From the error page, arbe that came up meanwhile still opens
 		if !fromForm {
 			switching.Store(false)
 			returnToMu.Lock()
@@ -229,7 +229,7 @@ var (
 )
 
 // openSwitchServer shows the starting page in its switch-server mode, from the
-// House menu, keeping the current ade URL so Cancel goes back to it.
+// House menu, keeping the current arbe URL so Cancel goes back to it.
 func openSwitchServer() {
 	if win == nil {
 		return
@@ -251,7 +251,7 @@ func setReturnTo(page string) {
 	returnToMu.Unlock()
 }
 
-// CancelSwitch leaves the switch-server view and returns to ade or the starting page.
+// CancelSwitch leaves the switch-server view and returns to arbe or the starting page.
 func (Desktop) CancelSwitch() {
 	if win == nil {
 		return
@@ -269,12 +269,12 @@ func (Desktop) CancelSwitch() {
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(target) })
 }
 
-// The starting page: in front of ade while it comes up, with the step it's
+// The starting page: in front of arbe while it comes up, with the step it's
 // on, until your threads load; the error page once something went wrong. It
 // asks how far along things are twice a second.
 var tryNow = make(chan struct{}, 1)
 
-// TryNow flips the page straight back into Starting ade and kicks the startup
+// TryNow flips the page straight back into Starting arbe and kicks the startup
 // loop to start the house again.
 func (Desktop) TryNow() {
 	boot.retry()
@@ -290,21 +290,22 @@ var waiting struct {
 	target string
 }
 
-// How the server answers. Only ade gets the window, and with it Desktop and
-// the owner key, so it shows it's ade first, keyless: every ade serves its
+// How the server answers. Only arbe gets the window, and with it Desktop and
+// the owner key, so it shows it's arbe first, keyless: every arbe serves its
 // runner script at /connect-runner. Anything else answering there, a 404 or a
-// 503 say, is a stranger, and holds the port ade would start on.
+// 503 say, is a stranger, and holds the port arbe would start on.
 type answer int
 
 const (
 	silent   answer = iota // nothing listens
-	stranger               // something other than ade answers
-	starting               // ade, not yet with your threads
-	threads                // ade, with your threads, or without a key its page asking for one
+	stranger               // something other than arbe answers
+	starting               // arbe, not yet with your threads
+	threads                // arbe, with your threads, or without a key its page asking for one
 )
 
-// adeSays is how ade's runner script begins, in server.js runnerScript.
-const adeSays = "#!/bin/sh\n# Connects a machine without ade to the ade server at "
+// arbeSays is how arbe's runner script begins, in server.js runnerScript, up
+// to its name, so a server from before arbe was called ade answers too.
+const arbeSays = "#!/bin/sh\n# Connects a machine without "
 
 func ask(wait time.Duration) answer {
 	client := http.Client{Timeout: wait}
@@ -312,10 +313,10 @@ func ask(wait time.Duration) answer {
 	if err != nil {
 		return silent
 	}
-	head := make([]byte, len(adeSays))
+	head := make([]byte, len(arbeSays))
 	_, err = io.ReadFull(resp.Body, head)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || err != nil || string(head) != adeSays {
+	if resp.StatusCode != http.StatusOK || err != nil || string(head) != arbeSays {
 		return stranger
 	}
 	req, err := http.NewRequest("GET", origin+"/api/threads", nil)
@@ -345,7 +346,7 @@ func ask(wait time.Duration) answer {
 	return threads
 }
 
-// ready is whether it's safe to go into ade. The page itself then says when
+// ready is whether it's safe to go into arbe. The page itself then says when
 // it has drawn.
 func ready(wait time.Duration) bool { return ask(wait) == threads }
 
@@ -354,7 +355,7 @@ func reachable() bool { return ask(3*time.Second) != silent }
 //go:embed starting
 var startingFiles embed.FS
 
-// startingURL is the starting page, in the theme you last pinned in ade.
+// startingURL is the starting page, in the theme you last pinned in arbe.
 func startingURL() string {
 	return "/starting.html?theme=" + url.QueryEscape(loadSettings().Theme)
 }
@@ -371,8 +372,8 @@ func background(theme string) string {
 	return "light-dark(#ffffff, #121212)"
 }
 
-// Theme is the theme pinned in ade, "" for the system's, which the ade page
-// tells the app so the starting page wears it while ade is down.
+// Theme is the theme pinned in arbe, "" for the system's, which the arbe page
+// tells the app so the starting page wears it while arbe is down.
 func (Desktop) Theme(theme string) {
 	if theme != "light" && theme != "dark" {
 		theme = ""
@@ -387,16 +388,16 @@ func (Desktop) Theme(theme string) {
 }
 
 // The starting page shows its words only after a quick start's first
-// moments, so a warm start goes straight to ade; once they're on screen they
+// moments, so a warm start goes straight to arbe; once they're on screen they
 // stay a moment, so they never blink.
 const (
 	quiet = 400 * time.Millisecond
 	least = 600 * time.Millisecond
 )
 
-// Threads that don't load this long after ade answers turn the page into the
-// error page. Before ade answers, a first start after an update can convert
-// your data for a while, and a first start ever installs ade and its tools,
+// Threads that don't load this long after arbe answers turn the page into the
+// error page. Before arbe answers, a first start after an update can convert
+// your data for a while, and a first start ever installs arbe and its tools,
 // so that wait is longer.
 const (
 	stuck      = 30 * time.Second
@@ -404,9 +405,9 @@ const (
 	installing = 15 * time.Minute
 )
 
-// waitForServer shows the starting page and goes into ade once it answers
+// waitForServer shows the starting page and goes into arbe once it answers
 // with your threads, starting the house on this machine if nothing answers.
-// ade's page then says "Starting ade" itself until it has drawn them.
+// arbe's page then says "Starting arbe" itself until it has drawn them.
 func waitForServer(target string) {
 	waiting.Lock()
 	waiting.target = target
@@ -442,7 +443,7 @@ func waitForServer(target string) {
 	target = waiting.target
 	waiting.Unlock()
 	mygo.RunOnMain(func() {
-		// The switch-server form stays; Cancel goes into ade
+		// The switch-server form stays; Cancel goes into arbe
 		if switching.Load() {
 			setReturnTo(target)
 			return
@@ -460,7 +461,7 @@ func checkWait(home bool) time.Duration {
 
 // untilReady waits until ready, saying on the starting page what it waits
 // for, and turning it into the error page when something went wrong: the
-// house stopped, ade hasn't come up in a long while, it answers but not with
+// house stopped, arbe hasn't come up in a long while, it answers but not with
 // your threads, or a server elsewhere doesn't answer.
 func untilReady(home bool) (waited bool) {
 	// A server elsewhere that doesn't answer soon gets the error page soon
@@ -497,15 +498,15 @@ func untilReady(home bool) (waited bool) {
 			continue
 		}
 		if found == stranger {
-			// Starting ade here wouldn't help: the port is taken
-			boot.fail("Something other than ade answers at "+origin+". Quit it, or use another server.", true)
+			// Starting arbe here wouldn't help: the port is taken
+			boot.fail("Something other than arbe answers at "+origin+". Quit it, or use another server.", true)
 		} else if found != silent {
 			if answered.IsZero() {
 				answered = time.Now()
 			}
 			boot.set("Loading your threads")
 			if time.Since(answered) > stuck {
-				boot.fail("ade answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
+				boot.fail("arbe answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
 			}
 		} else {
 			answered = time.Time{}
@@ -517,7 +518,7 @@ func untilReady(home bool) (waited bool) {
 			}
 			boot.Unlock()
 			if home && time.Since(began) > limit {
-				boot.fail("ade hasn't answered at "+origin+" in "+limit.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
+				boot.fail("arbe hasn't answered at "+origin+" in "+limit.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
 			}
 		}
 		select {
@@ -536,9 +537,9 @@ func untilReady(home bool) (waited bool) {
 }
 
 func main() {
-	flagHouse := flag.String("house", "", `start ade in this folder when it's down, e.g. ~/sites/arbe2 ("off" never does)`)
-	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "ade")`)
-	flagURL := flag.String("url", "", "the ade server, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
+	flagHouse := flag.String("house", "", `start arbe in this folder when it's down, e.g. ~/sites/arbe2 ("off" never does)`)
+	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "arbe")`)
+	flagURL := flag.String("url", "", "the arbe server, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
 	flag.Parse()
 
 	if !mygo.App.RequestSingleInstanceLock() {
@@ -546,8 +547,8 @@ func main() {
 	}
 	mygo.Bind(Desktop{})
 	mygo.App.OnQuit(func() { stopWaking() })
-	// The starting page, its fonts and ade's styles, which it can't load from
-	// ade while ade is down
+	// The starting page, its fonts and arbe's styles, which it can't load from
+	// arbe while arbe is down
 	files, _ := fs.Sub(startingFiles, "starting")
 	mygo.SetFrontend(files)
 	// Checks 10 seconds after launch and every hour after, showing the update
@@ -597,7 +598,7 @@ func main() {
 			TrafficLightPosition: &mygo.Point{X: 18, Y: 17},
 			Hidden:               true,
 			Page: mygo.PageOptions{
-				// The ade server is ours: its page may call Desktop and gets
+				// The arbe server is ours: its page may call Desktop and gets
 				// notifications and the clipboard without asking.
 				TrustedOrigins: []string{origin},
 				PreloadScript:  preload,
@@ -617,7 +618,7 @@ func main() {
 
 		page := win.Page()
 		go waitForServer(start)
-		// The window keeps its own name rather than the page's "ade".
+		// The window keeps its own name rather than the page's "arbe".
 		page.OnPageTitleUpdated(func(e *mygo.TitleEvent) { e.PreventDefault() })
 		// A server that doesn't answer gets the starting page, not the
 		// webview's bare error; one that answers had some other failure.
@@ -631,7 +632,7 @@ func main() {
 				}
 			}()
 		})
-		// target=_blank and window.open: ade's own pages stay in the window,
+		// target=_blank and window.open: arbe's own pages stay in the window,
 		// everything else goes to the browser.
 		page.SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
 			if sameOrigin(req.URL) {

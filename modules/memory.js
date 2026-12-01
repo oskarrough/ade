@@ -35,8 +35,8 @@ import {
 
 export const on = true
 
-const KIND = 'ade.line'
-const WITHDRAWAL = 'ade.withdrawal'
+const KIND = 'arbe.line'
+const WITHDRAWAL = 'arbe.withdrawal'
 const RETRY = { enabled: true, maxRetries: 10, baseDelayMs: 2000 }
 const BATCH = 16
 const EARLY = 0.7
@@ -355,7 +355,7 @@ export function server(core) {
 	}
 
 	const Line = defineTask({
-		name: 'ade.line',
+		name: 'arbe.line',
 		version: 1,
 		initial: ({ fill }) => (fill ? { phase: 'fill', round: 0 } : { phase: 'write' }),
 		phases: {
@@ -484,12 +484,12 @@ export function server(core) {
 			(cursor) =>
 				api.entries({ maxEntryId: firstKept - 1, order: 'descending' }, 100, cursor, context),
 			(entry) =>
-				entry.kind === 'ade.delivery' ||
+				entry.kind === 'arbe.delivery' ||
 				entry.model?.some((message) =>
 					message.content?.some?.((block) => block.type === 'toolCall'),
 				),
 		)
-		if (latest && latest.kind !== 'ade.delivery') return undefined
+		if (latest && latest.kind !== 'arbe.delivery') return undefined
 		const newest = Math.max(-1, ...(await core.seenBy(api.conversationId, firstKept - 1)))
 		const T = ((await indexOf(core, home.thread)).positions.get(newest) ?? -1) + 1
 		if (T <= 0) return undefined
@@ -512,7 +512,7 @@ export function server(core) {
 		if (!home?.thread || !remembers(await core.thread(home.thread))) return
 		const seen = await firstIn(
 			(cursor) => api.entries({ order: 'descending' }, 100, cursor, context),
-			(entry) => entry.kind === 'ade.delivery',
+			(entry) => entry.kind === 'arbe.delivery',
 		)
 		if (!seen?.data.held?.length) return
 		const at = (await indexOf(core, home.thread)).positions.get(Math.max(...seen.data.held))
@@ -721,12 +721,12 @@ export function server(core) {
 				const { kind, conversationId } = /** @type {any} */ (change.value)
 				// A fork shows its parent's lines too
 				return (
-					(conversationId === id && kind === 'ade.message') ||
+					(conversationId === id && kind === 'arbe.message') ||
 					(kind === KIND && (conversationId === id || conversationId === indexes.get(id)?.parent))
 				)
 			}
 			if (change.type === 'document')
-				return change.record.kind === 'ade.thread' && change.conversationId === id
+				return change.record.kind === 'arbe.thread' && change.conversationId === id
 			return false
 		},
 	})
@@ -738,19 +738,19 @@ export function server(core) {
 			const id = Number(param)
 			if (change.type === 'entry') {
 				const { kind, conversationId } = /** @type {any} */ (change.value)
-				return conversationId === id && (kind === KIND || kind === 'ade.message')
+				return conversationId === id && (kind === KIND || kind === 'arbe.message')
 			}
 			if (change.type === 'task')
-				return change.value.kind === 'ade.line' && change.value.conversationId === id
+				return change.value.kind === 'arbe.line' && change.value.conversationId === id
 			if (change.type === 'document')
-				return change.record.kind === 'ade.thread' && change.conversationId === id
+				return change.record.kind === 'arbe.thread' && change.conversationId === id
 			return false
 		},
 	})
 
 	return {
 		extension: defineExtension({
-			name: 'ade.memory',
+			name: 'arbe.memory',
 			tasks: [Line],
 			tools: [zoom],
 			sections: [{ key: 'memory', tag: false, render: section }],
@@ -840,7 +840,7 @@ export async function indexOf(core, threadId) {
 			),
 		)
 		for (const entry of page.items) {
-			if (entry.kind === 'ade.message' && !index.positions.has(entry.id)) {
+			if (entry.kind === 'arbe.message' && !index.positions.has(entry.id)) {
 				const text = kept(entry)
 				if (bytes(text) > LINE) {
 					index.long.add(index.ids.length)
