@@ -50,31 +50,120 @@ exec setpriv --reuid="$ARBE_UID" --regid="$ARBE_GID" --init-groups --inh-caps=-a
 SH
 COPY --chmod=755 <<'SH' /usr/local/bin/settle
 #!/bin/sh
-# As root, with only the box's home mounted: hands it to the host's user, and moves a home made under another path
-# or user, /home/node before, by rewriting that path in its text files and links. Then makes the folders' parents
-# as the user, so the mounts inside home don't leave root-owned folders behind.
+# As root, with only the box's home mounted: hands it to the host's user. Root only changes owners, which never follows
+# a link; the rest is settle-home's, as the user, so a link an agent planted in the volume leads nowhere it can't go.
 set -e
 cd "$HOME"
-mkdir -p .config/arbe
-now="$HOME $ARBE_UID:$ARBE_GID"
-was=$(cat .config/arbe/box-home 2>/dev/null || echo /home/node 1000:1000)
-if [ "$was" != "$now" ]; then
-  old=$(echo "$was" | cut -d" " -f1)
-  if [ "$old" != "$HOME" ]; then
-    grep -rlIZ -F -e "$old" . | xargs -0r sed -i "s#$old#$HOME#g"
-    find . -type l -lname "$old*" | while read -r link; do
-      ln -sfn "$(readlink "$link" | sed "s#^$old#$HOME#")" "$link"
-    done
-  fi
-  [ -e .profile ] || cp -rn /etc/skel/. .
-  echo "$now" > .config/arbe/box-home
+as() { setpriv --reuid="$ARBE_UID" --regid="$ARBE_GID" --clear-groups "$@"; }
+if ! as node /usr/local/lib/settle-home.cjs done; then
   chown -hR "$ARBE_UID:$ARBE_GID" .
+  as node /usr/local/lib/settle-home.cjs move
 fi
-chown "$ARBE_UID:$ARBE_GID" .
-for dir in "$@"; do
-  setpriv --reuid="$ARBE_UID" --regid="$ARBE_GID" --clear-groups mkdir -p "$(dirname "$dir")"
-done
+as node /usr/local/lib/settle-home.cjs dirs "$@"
 SH
+COPY <<'JS' /usr/local/lib/settle-home.cjs
+// The box's home, as its user. done: the marker says it's this user's, at this path. move: a home made under another
+// path, /home/node before, has that path rewritten in its text files and links, then gets the marker, last, so an
+// interrupted move runs again. dirs: makes the mounts' parents, so they don't leave root-owned folders behind.
+const fs = require('node:fs')
+const path = require('node:path')
+const home = process.env.HOME
+const now = home + ' ' + process.env.ARBE_UID + ':' + process.env.ARBE_GID
+const marker = '.config/arbe/box-home'
+const fail = (why) => {
+  console.error(why)
+  process.exit(1)
+}
+/** Each folder on the way to rel, made if missing; a link on the way stops it */
+function folder(rel) {
+  let at = ''
+  for (const part of rel.split('/').filter(Boolean)) {
+    at = path.join(at, part)
+    let stat
+    try {
+      stat = fs.lstatSync(at)
+    } catch {
+      fs.mkdirSync(at)
+      continue
+    }
+    if (!stat.isDirectory()) fail(path.join(home, at) + ' is a link or a file, not a folder')
+  }
+}
+const isFolder = (rel) => {
+  try {
+    return fs.lstatSync(rel).isDirectory()
+  } catch {
+    return false
+  }
+}
+/** The marker's text, or undefined when it's missing or reached through a link */
+function marked() {
+  if (!isFolder('.config') || !isFolder('.config/arbe')) return undefined
+  try {
+    return fs.lstatSync(marker).isFile() ? fs.readFileSync(marker, 'utf8').trim() : undefined
+  } catch {
+    return undefined
+  }
+}
+/** old swapped for home where it is a path of its own: not inside a longer name, such as /home/node2 or /x/home/node */
+function swap(text, old) {
+  const name = /[A-Za-z0-9._-]/
+  let out = ''
+  let at = 0
+  let i
+  while ((i = text.indexOf(old, at)) !== -1) {
+    const before = text[i - 1]
+    const after = text[i + old.length]
+    const own = !(before && name.test(before)) && !(after && name.test(after))
+    out += text.slice(at, i) + (own ? Buffer.from(home).toString('latin1') : old)
+    at = i + old.length
+  }
+  return out + text.slice(at)
+}
+function move() {
+  const was = marked()
+  const old = was ? was.slice(0, was.lastIndexOf(' ')) : '/home/node'
+  if (old !== home) {
+    const oldBytes = Buffer.from(old)
+    const oldText = oldBytes.toString('latin1')
+    const folders = ['.']
+    while (folders.length) {
+      const dir = folders.pop()
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name)
+        if (entry.isDirectory()) folders.push(file)
+        else if (entry.isSymbolicLink()) {
+          const target = fs.readlinkSync(file)
+          if (target !== old && !target.startsWith(old + '/')) continue
+          const next = file + '.settle'
+          fs.rmSync(next, { force: true })
+          fs.symlinkSync(home + target.slice(old.length), next)
+          fs.renameSync(next, file)
+        } else if (entry.isFile() && file !== marker) {
+          const bytes = fs.readFileSync(file)
+          // Binary files, as grep -I tells them: a NUL near the start
+          if (bytes.indexOf(oldBytes) === -1 || bytes.subarray(0, 32768).includes(0)) continue
+          fs.writeFileSync(file, swap(bytes.toString('latin1'), oldText), 'latin1')
+        }
+      }
+    }
+  }
+  if (!fs.existsSync('.profile')) fs.cpSync('/etc/skel', '.', { recursive: true, force: false })
+  folder('.config/arbe')
+  const next = marker + '.settle'
+  fs.rmSync(next, { force: true })
+  fs.writeFileSync(next, now + '\n', { flag: 'wx' })
+  fs.renameSync(next, marker)
+}
+const [step, ...dirs] = process.argv.slice(2)
+if (step === 'done') process.exit(marked() === now ? 0 : 1)
+if (step === 'move') move()
+if (step === 'dirs')
+  for (const dir of dirs) {
+    const rel = path.relative(home, path.dirname(dir))
+    if (rel && !rel.startsWith('..')) folder(rel)
+  }
+JS
 ENTRYPOINT ["box"]
 `
 const image = 'arbe-runner'
@@ -167,7 +256,8 @@ function carryDefaults(name) {
 	for (const key of missing) there[key] = here[key]
 	peek(
 		name,
-		'mkdir -p ~/.pi/agent && cat > ~/.pi/agent/settings.json',
+		// Owner-only, through a new file, so a looser old one is replaced rather than kept
+		'mkdir -p ~/.pi/agent && next=$(mktemp ~/.pi/agent/.settings.XXXXXX) && cat > "$next" && mv -f "$next" ~/.pi/agent/settings.json',
 		JSON.stringify(there, null, 2),
 	)
 }
@@ -283,7 +373,7 @@ export async function box({ server, name, key, dirs, flags, loginLine }) {
 			// connect-runner's steps, without its advice for a machine you'd run it on by hand
 			String.raw`set -e; server=$1; name=$2; shift 2
 mkdir -p ~/.config/arbe ~/.local/share/arbe
-(umask 077 && printf %s "$ARBE_KEY" > ~/.config/arbe/key.$name)
+next=$(mktemp ~/.config/arbe/.key.XXXXXX); printf %s "$ARBE_KEY" > "$next"; mv -f "$next" ~/.config/arbe/key.$name
 curl -fsSL "$server/runner/updater.js" -o ~/.local/share/arbe/runner-updater.js
 exec node ~/.local/share/arbe/runner-updater.js "$server" --name "$name" --key-file ~/.config/arbe/key.$name "$@"`,
 			'box',

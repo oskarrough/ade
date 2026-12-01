@@ -6,6 +6,7 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	statSync,
 	writeFileSync,
 } from 'node:fs'
@@ -234,7 +235,13 @@ const kept = () =>
 const save = () => {
 	if (lent || args['key-file']) return
 	mkdirSync(config, { recursive: true })
-	writeFileSync(keyFile, kept(), { mode: 0o600 })
+	keep(keyFile)
+}
+/** Owner-only, through a new file renamed over it, so an older looser one is replaced and a reader never sees half */
+function keep(file) {
+	const next = `${file}.${process.pid}`
+	writeFileSync(next, kept(), { mode: 0o600 })
+	renameSync(next, file)
 }
 // In a box, the runner inside dials the house itself; this one only builds and starts it
 if (args.login && !args.docker)
@@ -285,8 +292,8 @@ function renamed(to) {
 	name = to
 	console.log(`${name} is this runner's name now`)
 	if (lent) return
-	writeFileSync(keyFile, kept(), { mode: 0o600 })
-	if (!args['key-file']) writeFileSync(path.join(config, `key.${name}`), kept(), { mode: 0o600 })
+	keep(keyFile)
+	if (!args['key-file']) keep(path.join(config, `key.${name}`))
 }
 
 /** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */

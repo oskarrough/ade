@@ -84,6 +84,7 @@ Check `arbe runner --docker`'s box with plain `docker` commands, never a pty har
   docker run -d --name arbe-scratch-house -p 27400:27400 --entrypoint sh -u $(id -u) -v $PWD:$PWD -v $S:$S -w $PWD -e HOME=$S -e HOST=0.0.0.0 -e PORT=27400 -e DB_PATH=$S/data/arbe.sqlite -e XDG_CONFIG_HOME=$S -e XDG_DATA_HOME=$S/data arbe-runner -c 'node bin.js --no-runner'; sleep 6
   IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' arbe-scratch-house); sudo -n iptables -t nat -A OUTPUT -d $IP -p tcp --dport 27400 -j DNAT --to-destination 10.255.255.254:27400
   K=$(docker exec arbe-scratch-house curl -s -XPOST localhost:27400/api/runners -H 'content-type: application/json' -d '{"name":"boxy"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).key')
+  docker run --rm --network none --entrypoint settle -v arbe-runner-boxy:$HOME $A arbe-runner   # a fresh volume is root's until settled
   docker run --rm --entrypoint sh -u $(id -u) -e HOME=$HOME -v arbe-runner-boxy:$HOME arbe-runner -c 'mkdir -p ~/.pi/agent && echo "{\"fake\":1}" > ~/.pi/agent/auth.json'   # passes the login check
   ARBE_KEY=$K XDG_CONFIG_HOME=$S/rcfg timeout 90 node bin.js runner --docker --server http://$IP:27400 --name boxy --dir $S/proj
   ```

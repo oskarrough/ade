@@ -34,6 +34,8 @@ The folders you name are writable from the box, so code an agent plants there, a
 
 On Docker Desktop, `host.docker.internal` and its neighbours in 192.168.65.0/24, among them a proxy at `http.docker.internal:3128`, reach your machine's localhost, where the house would take a request for its owner's. The box blocks that whole range with a firewall that the runner and its agents can't take down. [runner/box.js](../runner/box.js) holds the whole recipe.
 
+agent-browser runs its Chrome with `--no-sandbox`, as it must in a container without extra privileges. A page that breaks out of Chrome lands in the box as its agents' user, with the runner key, the logins and the folders you named. Keep untrusted sites to a browser outside the box.
+
 If you build a box of your own, never give it `--privileged` or the Docker socket (`/var/run/docker.sock`). Either one hands it your machine.
 
 ## Other ways
