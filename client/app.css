@@ -2348,7 +2348,7 @@ connect-runner {
 	}
 }
 
-/* The list's foot: settings, runners, scheduled and What's new (or Update) in one quiet line. */
+/* The list's foot: settings, runners, scheduled, usage and What's new (or Update) in one quiet line. */
 .list-foot {
 	position: sticky;
 	bottom: 0;

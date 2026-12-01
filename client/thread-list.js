@@ -16,6 +16,7 @@ import {
 	waiting,
 	api,
 	openInbox,
+	openUsage,
 	openThread,
 	page,
 	renameThread,
@@ -144,6 +145,20 @@ export function ThreadList() {
 				<${Settings} />
 				<${RunnerList} />
 				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledTaskList} /><//>
+				<${Show} when=${() => server().modules.includes('usage')}>
+					<button
+						class="ghost small foot-toggle usage-toggle"
+						type="button"
+						title="Tokens and cost"
+						aria-pressed=${() => String(page().kind === 'usage')}
+						onClick=${(_event) => {
+							if (page().kind === 'usage') openThread(current())
+							else openUsage()
+						}}
+					>
+						<span>Usage</span>
+					</button>
+				<//>
 				<${FootUpdate} />
 			</footer>
 		</nav>
