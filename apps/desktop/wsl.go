@@ -41,7 +41,9 @@ var wake struct {
 	quit   bool
 }
 
-func stopWaking() {
+// stopWaking stops the wake in flight and any after it; true when there was
+// one.
+func stopWaking() bool {
 	wake.Lock()
 	cancel, done := wake.cancel, wake.done
 	wake.quit = true
@@ -50,6 +52,13 @@ func stopWaking() {
 		cancel()
 		<-done
 	}
+	return cancel != nil
+}
+
+func resumeWaking() {
+	wake.Lock()
+	wake.quit = false
+	wake.Unlock()
 }
 
 // wakeWSL boots WSL's default Linux, or says why it couldn't. Elsewhere it

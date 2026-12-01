@@ -94,6 +94,18 @@ func local(origin string) bool {
 	return false
 }
 
+// port is the window's server's port, the one the house starts ade on.
+func port(origin string) string {
+	u, err := url.Parse(origin)
+	if err != nil {
+		return ""
+	}
+	if p := u.Port(); p != "" {
+		return p
+	}
+	return map[string]string{"http": "80", "https": "443"}[u.Scheme]
+}
+
 // shellQuote quotes s for sh.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
@@ -106,8 +118,8 @@ func runHouse(ctx context.Context, action string, h house) (string, error) {
 	} else {
 		dir = shellQuote(dir)
 	}
-	script := "HOUSE_DIR=" + dir + "\nHOUSE_COMMAND=" + shellQuote(h.command()) + "\nHOUSE_SHELL=" + shellQuote(mygo.App.Version()) +
-		"\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + houseScript
+	script := "HOUSE_DIR=" + dir + "\nHOUSE_COMMAND=" + shellQuote(h.command()) + "\nHOUSE_PORT=" + shellQuote(port(origin)) +
+		"\nHOUSE_SHELL=" + shellQuote(mygo.App.Version()) + "\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + houseScript
 	// The login shell's environment, as in a terminal: PATH with node and ade
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
@@ -176,10 +188,16 @@ func noteLog(out string) {
 	}
 }
 
+// houseMu keeps starts one at a time, and lets leaveHouse wait out one under
+// way before it stops what it started.
+var houseMu sync.Mutex
+
 // startHouse starts the house unless it is set not to; true when it started
 // one, or one this app started is already starting. Otherwise the starting
 // page turns into the error page, saying why.
 func startHouse() bool {
+	houseMu.Lock()
+	defer houseMu.Unlock()
 	h := loadHouse()
 	if !h.starts() {
 		boot.fail("", false)
@@ -209,10 +227,24 @@ func startHouse() bool {
 	return true
 }
 
-func stopHouse() {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+// leaveHouse stops the house's first-time setup, for a switch to another
+// server; a house that has ade set up keeps running. Once it has, it holds
+// houseMu until the app relaunches, so no start slips in after it.
+func leaveHouse() error {
+	// A start still waking WSL stops there, before anything runs in it
+	woke := stopWaking()
+	houseMu.Lock()
+	if woke || !local(origin) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_, _ = runHouse(ctx, "stop", loadHouse())
+	if _, err := runHouse(ctx, "cancel-setup", loadHouse()); err != nil {
+		resumeWaking()
+		houseMu.Unlock()
+		return fmt.Errorf("couldn't stop ade's first-time setup: %w", err)
+	}
+	return nil
 }
 
 // boot is how far the window is from showing ade, for the starting page: the
@@ -259,12 +291,6 @@ func (b *bootState) isStopped() bool {
 	b.Lock()
 	defer b.Unlock()
 	return b.stopped
-}
-
-func (b *bootState) isInstalling() bool {
-	b.Lock()
-	defer b.Unlock()
-	return b.installing
 }
 
 // bootChanged tells the starting page at once, between its own asks.
@@ -415,12 +441,8 @@ func ownerKey() {
 		return
 	}
 	houseKey = key
-	port := u.Port()
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
-	}
 	_ = mygo.Cookies.Set(mygo.Cookie{
-		Name:     "ade_key_" + port,
+		Name:     "ade_key_" + port(origin),
 		Value:    key,
 		Domain:   u.Hostname(),
 		Secure:   u.Scheme == "https",

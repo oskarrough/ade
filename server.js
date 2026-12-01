@@ -4151,6 +4151,7 @@ async function handleRequest(req, res, serve = false) {
 }
 
 /** Finds bun or Node, then hands over to the updater, which keeps the runner up to date with this server */
+/** Its first two lines are how arbe desktop knows ade, before it sends the owner key (apps/desktop main.go adeSays) */
 const runnerScript = (server) => `#!/bin/sh
 # Connects a machine without ade to the ade server at ${server}, with a key from \`ade key laptop\` there:
 #   curl -fsSL ${server}/connect-runner | ADE_KEY=air_… sh -s -- --dir ~/code [--name laptop] [--read-only] [--no-update]

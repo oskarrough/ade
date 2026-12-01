@@ -5,7 +5,8 @@
 //
 //	go run . -url http://localhost:3000
 //
-// The URL is kept in the app's data folder, so later starts need no flag.
+// The URL is kept in the app's data folder, so later starts need no flag, and
+// a start with the same flag again keeps the server you switched to since.
 package main
 
 import (
@@ -14,6 +15,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -37,12 +39,20 @@ var (
 	win     *mygo.Window
 	origin  string // the ade server, as scheme://host:port
 	focused atomic.Bool
+	// switching is on while the switch-server form is up or a switch is
+	// under way: ade coming up then waits behind the form, and closing
+	// keeps the server just chosen.
+	switching atomic.Bool
 )
 
 type settings struct {
 	URL   string `json:"url"`             // the server
 	Last  string `json:"last"`            // the page the window showed when it closed
 	Theme string `json:"theme,omitempty"` // the theme pinned in ade, for the starting page
+	// Flagged is the last -url the app took up. A relaunch, after Switch
+	// server or an update, starts with the same arguments, so the same flag
+	// again changes nothing.
+	Flagged string `json:"flagged,omitempty"`
 }
 
 func settingsPath() string {
@@ -65,12 +75,11 @@ func loadSettings() (s settings) {
 	return s
 }
 
-// startURL is the -url flag, else the page the last run closed on, else
-// localhost:3000.
+// startURL is a -url flag new to the app, else the page the last run closed
+// on, else localhost:3000.
 func startURL(flagged string) string {
-	if flagged != "" {
-		s := loadSettings()
-		s.URL, s.Last = flagged, ""
+	if s := loadSettings(); flagged != "" && flagged != s.Flagged {
+		s.URL, s.Last, s.Flagged = flagged, "", flagged
 		saveSettings(s)
 		return flagged
 	}
@@ -155,15 +164,29 @@ func (Desktop) Menu(ctx context.Context, labels []string) int {
 }
 
 // SetServer points the app at another ade server and starts it again there,
-// so the new server's page is the one trusted. If the user switches away while
-// first-time setup is running locally, stop that setup cleanly.
+// so the new server's page is the one trusted. First-time setup of the house
+// here stops first, a start still under way included.
 func (Desktop) SetServer(raw string) error {
 	found, ok := originOf(raw)
 	if !ok {
 		return fmt.Errorf("%q is not an http or https address", raw)
 	}
-	if boot.isInstalling() {
-		stopHouse()
+	fromForm := switching.Swap(true)
+	if !fromForm {
+		setReturnTo("")
+	}
+	if err := leaveHouse(); err != nil {
+		// From the error page, ade that came up meanwhile still opens
+		if !fromForm {
+			switching.Store(false)
+			returnToMu.Lock()
+			came := returnTo
+			returnToMu.Unlock()
+			if came != "" {
+				mygo.RunOnMain(func() { _ = win.Page().LoadURL(came) })
+			}
+		}
+		return err
 	}
 	s := loadSettings()
 	s.URL, s.Last = found, ""
@@ -212,13 +235,20 @@ func openSwitchServer() {
 		return
 	}
 	mygo.RunOnMain(func() {
-		if current := win.Page().URL(); sameOrigin(current) {
-			returnToMu.Lock()
-			returnTo = current
-			returnToMu.Unlock()
+		current := win.Page().URL()
+		if !sameOrigin(current) {
+			current = ""
 		}
+		setReturnTo(current)
+		switching.Store(true)
 		_ = win.Page().LoadURL(startingURL() + "&switch=1")
 	})
+}
+
+func setReturnTo(page string) {
+	returnToMu.Lock()
+	returnTo = page
+	returnToMu.Unlock()
 }
 
 // CancelSwitch leaves the switch-server view and returns to ade or the starting page.
@@ -226,6 +256,7 @@ func (Desktop) CancelSwitch() {
 	if win == nil {
 		return
 	}
+	switching.Store(false)
 	waiting.Lock()
 	isWaiting := waiting.on
 	waiting.Unlock()
@@ -259,38 +290,57 @@ var waiting struct {
 	target string
 }
 
-func reachable() bool {
-	client := http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get(origin + "/api/server")
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode < 500
-}
+// How the server answers. Only ade gets the window, and with it Desktop and
+// the owner key, so it shows it's ade first, keyless: every ade serves its
+// runner script at /connect-runner. Anything else answering there, a 404 or a
+// 503 say, is a stranger, and holds the port ade would start on.
+type answer int
 
-// ready is whether it's safe to go into ade: the threads list answers with
-// the owner key; a server elsewhere, with no key, once it answers at all.
-// The page itself then says when it has drawn.
-func ready(wait time.Duration) bool {
+const (
+	silent   answer = iota // nothing listens
+	stranger               // something other than ade answers
+	starting               // ade, not yet with your threads
+	threads                // ade, with your threads, or without a key its page asking for one
+)
+
+// adeSays is how ade's runner script begins, in server.js runnerScript.
+const adeSays = "#!/bin/sh\n# Connects a machine without ade to the ade server at "
+
+func ask(wait time.Duration) answer {
 	client := http.Client{Timeout: wait}
+	resp, err := client.Get(origin + "/connect-runner")
+	if err != nil {
+		return silent
+	}
+	head := make([]byte, len(adeSays))
+	_, err = io.ReadFull(resp.Body, head)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || err != nil || string(head) != adeSays {
+		return stranger
+	}
 	req, err := http.NewRequest("GET", origin+"/api/threads", nil)
 	if err != nil {
-		return false
+		return starting
 	}
 	if houseKey != "" {
 		req.Header.Set("Authorization", "Bearer "+houseKey)
 	}
-	resp, err := client.Do(req)
+	resp, err = client.Do(req)
 	if err != nil {
-		return false
+		return starting
 	}
 	resp.Body.Close()
-	if houseKey != "" {
-		return resp.StatusCode == http.StatusOK
+	if resp.StatusCode == http.StatusOK || (houseKey == "" && resp.StatusCode < 500) {
+		return threads
 	}
-	return resp.StatusCode < 500
+	return starting
 }
+
+// ready is whether it's safe to go into ade. The page itself then says when
+// it has drawn.
+func ready(wait time.Duration) bool { return ask(wait) == threads }
+
+func reachable() bool { return ask(3*time.Second) != silent }
 
 //go:embed starting
 var startingFiles embed.FS
@@ -382,7 +432,14 @@ func waitForServer(target string) {
 	waiting.on = false
 	target = waiting.target
 	waiting.Unlock()
-	mygo.RunOnMain(func() { _ = win.Page().LoadURL(target) })
+	mygo.RunOnMain(func() {
+		// The switch-server form stays; Cancel goes into ade
+		if switching.Load() {
+			setReturnTo(target)
+			return
+		}
+		_ = win.Page().LoadURL(target)
+	})
 }
 
 func checkWait(home bool) time.Duration {
@@ -402,19 +459,23 @@ func untilReady(home bool) (waited bool) {
 	if !home {
 		first = 2 * time.Second
 	}
-	if ready(first) {
-		return false
-	}
+	found := ask(first)
 	switch {
+	case found == threads:
+		return false
+	case found == stranger:
 	case !home:
 		boot.fail("", false)
-	case !reachable():
+	case found == silent:
 		boot.set("Starting the server")
 		startHouse()
 	}
 	began := time.Now()
 	var answered time.Time
-	for checks := 1; !ready(checkWait(home)); checks++ {
+	for checks := 1; ; checks++ {
+		if found = ask(checkWait(home)); found == threads {
+			break
+		}
 		if boot.isStopped() {
 			select {
 			case <-time.After(2 * time.Second):
@@ -426,7 +487,10 @@ func untilReady(home bool) (waited bool) {
 			}
 			continue
 		}
-		if reachable() {
+		if found == stranger {
+			// Starting ade here wouldn't help: the port is taken
+			boot.fail("Something other than ade answers at "+origin+". Quit it, or use another server.", true)
+		} else if found != silent {
 			if answered.IsZero() {
 				answered = time.Now()
 			}
@@ -472,7 +536,7 @@ func main() {
 		return
 	}
 	mygo.Bind(Desktop{})
-	mygo.App.OnQuit(stopWaking)
+	mygo.App.OnQuit(func() { stopWaking() })
 	// The starting page, its fonts and ade's styles, which it can't load from
 	// ade while ade is down
 	files, _ := fs.Sub(startingFiles, "starting")
@@ -535,7 +599,7 @@ func main() {
 		win.OnBlur(func() { focused.Store(false) })
 		// Open where you left off next time, as a browser tab would.
 		win.OnClose(func(*mygo.CloseEvent) {
-			if last := win.Page().URL(); sameOrigin(last) {
+			if last := win.Page().URL(); sameOrigin(last) && !switching.Load() {
 				s := loadSettings()
 				s.URL, s.Last = origin, last
 				saveSettings(s)
@@ -553,7 +617,7 @@ func main() {
 				return
 			}
 			go func() {
-				if !reachable() {
+				if !ready(3 * time.Second) {
 					waitForServer(e.URL)
 				}
 			}()
@@ -586,7 +650,17 @@ func main() {
 		}
 		win.Restore()
 		win.Focus()
-		_ = win.Page().LoadURL(origin + "/?thread=" + id)
+		if switching.Load() {
+			return
+		}
+		target := origin + "/?thread=" + url.QueryEscape(id)
+		go func() {
+			if !ready(3 * time.Second) {
+				waitForServer(target)
+				return
+			}
+			mygo.RunOnMain(func() { _ = win.Page().LoadURL(target) })
+		}()
 	})
 	mygo.App.OnSecondInstance(func(args []string, dir string) {
 		if win != nil {

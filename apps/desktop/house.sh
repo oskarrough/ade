@@ -1,8 +1,8 @@
 # arbe desktop's house: starts, updates or tells the state of the ade server and runner it started, in a login shell
-# on the machine (inside WSL on Windows). main.go puts HOUSE_DIR, HOUSE_COMMAND and HOUSE_SCRIPT, this script's own
-# text, above it. The first line it prints is "<WSL distro>:<log file>", the last the state: running, stopped,
-# started, installing or updating; for key, the owner key.
-# It keeps the process group and a token in the pid file; stop it with kill -TERM -- -<pid>, the pid file's first word.
+# on the machine (inside WSL on Windows). main.go puts HOUSE_DIR, HOUSE_COMMAND, HOUSE_PORT, the window's server's
+# port, and HOUSE_SCRIPT, this script's own text, above it. The first line it prints is "<WSL distro>:<log file>", the
+# last the state: running, stopped, started, installing or updating; for key, the owner key.
+# It keeps the process group, a token and the port in the pid file; stop it with kill -TERM -- -<pid>, its first word.
 # Without ade installed, it keeps its own: ade's newest release from GitHub in $own/ade, and Node from nodejs.org in
 # $own/node when the shell has no Node 24 or newer. update stages a newer release in $own/ade.next, never main; the
 # page then offers Update, and the server's restart, or the next start here, takes it up. A release goes in only signed
@@ -14,12 +14,14 @@ own="${XDG_DATA_HOME:-$HOME/.local/share}/arbe-desktop"
 mkdir -p "$state" "$own"
 log="$state/house.log"
 pidfile="$state/house.pid"
+# Holds the house's token while its first-time setup runs
+setup="$state/house.setup"
 [ -n "$HOUSE_SCRIPT" ] && echo "${WSL_DISTRO_NAME:-}:$log"
 
 # The house this app started: the process in the pid file, alive, carrying the token start gave it; nothing else counts
 ours() {
 	[ -r "$pidfile" ] || return 1
-	read -r pid token < "$pidfile" || return 1
+	read -r pid token port < "$pidfile" || return 1
 	[ -n "$pid" ] && kill -0 "$pid" 2> /dev/null || return 1
 	if [ -r "/proc/$pid/environ" ]; then
 		tr '\0' '\n' < "/proc/$pid/environ" | grep -qx "ARBE_DESKTOP_HOUSE=$token"
@@ -211,12 +213,17 @@ again() {
 	printf '%s\n' "$HOUSE_SCRIPT" > "$state/house.sh"
 	action="$1"
 	shift
-	"$@" env HOUSE_DIR="$HOUSE_DIR" HOUSE_COMMAND="$HOUSE_COMMAND" HOUSE_SHELL="${HOUSE_SHELL:-}" HOUSE_SCRIPT= sh "$state/house.sh" "$action" >> "$log" 2>&1 < /dev/null &
+	"$@" env HOUSE_DIR="$HOUSE_DIR" HOUSE_COMMAND="$HOUSE_COMMAND" HOUSE_PORT="${HOUSE_PORT:-}" HOUSE_SHELL="${HOUSE_SHELL:-}" HOUSE_SCRIPT= sh "$state/house.sh" "$action" >> "$log" 2>&1 < /dev/null &
 }
 
 case "${1:-status}" in
 start)
 	if ours; then
+		# An older app's house has no port in its pid file
+		if [ -n "${port:-}" ] && [ -n "${HOUSE_PORT:-}" ] && [ "$port" != "$HOUSE_PORT" ]; then
+			echo "The ade this app started runs on port $port; use that server, or stop that ade first" >&2
+			exit 1
+		fi
 		echo running
 		exit 0
 	fi
@@ -234,7 +241,7 @@ start)
 	command -v mise > /dev/null && group="$group mise exec --"
 	# The token goes in first, so the process carries it while mise installs tools, before it runs anything of ade's
 	again run env ARBE_DESKTOP_HOUSE="$token" $group
-	echo "$! $token" > "$pidfile"
+	echo "$! $token ${HOUSE_PORT:-}" > "$pidfile"
 	sleep 1
 	if ! ours; then
 		echo "ade stopped right after starting. Log: $log" >&2
@@ -248,12 +255,21 @@ start)
 	;;
 run)
 	cd "$HOUSE_DIR" || exit 1
-	own_ade || exec sh -c "$HOUSE_COMMAND"
-	node_on_path || exit 1
-	if [ ! -f "$own/ade/bin.js" ]; then
-		echo "Setting up ade, the first time only"
-		fetch_ade || [ $? -eq 2 ] || exit 1
+	# ade on the port the window waits on, not its default
+	if [ -n "${HOUSE_PORT:-}" ]; then
+		PORT="$HOUSE_PORT"
+		export PORT
 	fi
+	own_ade || exec sh -c "$HOUSE_COMMAND"
+	if [ ! -f "$own/ade/bin.js" ]; then
+		echo "${ARBE_DESKTOP_HOUSE:-}" > "$setup"
+		echo "Setting up ade, the first time only"
+		node_on_path && fetch_ade
+		code=$?
+		rm -f "$setup"
+		[ $code -eq 0 ] || [ $code -eq 2 ] || exit 1
+	fi
+	node_on_path || exit 1
 	take_staged || exit 1
 	# A release that stops before it comes up, with the one before it still in ade.old, makes way for that one again,
 	# and fetch_ade passes it over; the server's restart into a staged release counts too.
@@ -296,10 +312,21 @@ update)
 	*) exit 1 ;;
 	esac
 	;;
-stop)
-	if ours; then
-		kill -TERM -- -"$pid" 2> /dev/null || kill -TERM "$pid" 2> /dev/null
-		rm -f "$pidfile"
+cancel-setup)
+	# First-time setup only, as run marked it; a house with ade set up serves agents, and keeps running
+	if ours && [ "$(cat "$setup" 2> /dev/null)" = "$token" ]; then
+		kill -TERM -"$pid" 2> /dev/null
+		tries=0
+		while kill -0 -"$pid" 2> /dev/null && [ $tries -lt 20 ]; do
+			sleep 0.25
+			tries=$((tries + 1))
+		done
+		kill -KILL -"$pid" 2> /dev/null && sleep 0.5
+		if kill -0 -"$pid" 2> /dev/null; then
+			echo "Process group $pid is still running" >&2
+			exit 1
+		fi
+		rm -rf "$pidfile" "$setup" "$own/ade.staging" "$own/node.next"
 	fi
 	echo stopped
 	;;

@@ -266,6 +266,12 @@
 				align-items: center;
 				gap: var(--space-2);
 			}
+			.public {
+				margin: 0;
+				font-size: var(--text-small);
+				line-height: var(--text-small-line);
+				color: var(--mute);
+			}
 			.feedback-sent {
 				margin-top: var(--space-3);
 				font-size: var(--text-small);
@@ -345,7 +351,7 @@
 				<h1 class="stopped-copy">Couldn’t start ade</h1>
 				<h1 class="waiting-copy">Can’t reach ade</h1>
 				<p class="stopped-copy">
-					ade couldn’t finish starting on this computer. Try again, or send the log to the devs.
+					ade couldn’t finish starting on this computer. Try again, or tell the devs.
 				</p>
 				<p class="waiting-copy">
 					Nothing answers at <code class="server"></code>. Checking every few seconds — ade opens by
@@ -358,15 +364,15 @@
 				</p>
 				<div class="feedback-panel" id="feedback-panel" hidden>
 					<form id="feedback-form">
-						<textarea
-							name="message"
-							rows="3"
-							placeholder="What happened? (optional if the log says enough)"
-						></textarea>
+						<textarea name="message" rows="3" placeholder="What happened?"></textarea>
 						<label class="attach">
-							<input type="checkbox" name="includeLog" checked />
-							<span>Include app version, OS, and startup log</span>
+							<input type="checkbox" name="includeLog" />
+							<span>Attach the startup log and server address</span>
 						</label>
+						<p class="public">
+							Feedback becomes a public issue on GitHub, at oskarrough/ade, with this app’s version
+							and your OS. Anyone can read it.
+						</p>
 						<div class="row">
 							<button type="submit" class="primary" id="feedback-send">Send</button>
 							<button type="button" class="ghost" id="feedback-cancel">Cancel</button>
@@ -487,14 +493,11 @@
 					feedbackError.textContent = 'Write a note first.'
 					return
 				}
-				const parts = []
-				if (includeLog) {
-					const meta = ['arbe desktop', latest.app, latest.platform, 'startup']
-						.filter(Boolean)
-						.join(' · ')
-					parts.push(`[${meta}]`)
-					if (latest.server) parts.push(`Server: ${latest.server}`)
-				}
+				const meta = ['arbe desktop', latest.app, latest.platform, 'startup']
+					.filter(Boolean)
+					.join(' · ')
+				const parts = [`[${meta}]`]
+				if (includeLog && latest.server) parts.push(`Server: ${latest.server}`)
 				if (message) parts.push(message)
 				if (includeLog && hasLog) parts.push(`---\n${latest.note.trim()}`)
 				feedbackSend.disabled = true
@@ -502,6 +505,7 @@
 				try {
 					await mygo.call('Desktop.SendFeedback', parts.join('\n\n'))
 					feedbackForm.message.value = ''
+					feedbackForm.includeLog.checked = false
 					feedbackPanel.hidden = true
 					feedbackSent.hidden = false
 				} catch (error) {
