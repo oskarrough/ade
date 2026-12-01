@@ -1160,8 +1160,17 @@ harness.closed.then(
  */
 let stopping
 const CLOSE_DEADLINE = 5_000
-/** Pi closed, then the SQL tables told of every commit it published, so the next start keeps them */
-const close = () => read.stop(() => harness.close(context))
+const feed = createFeed()
+/** What a runner coming or going set off in the modules, which a stop lets finish before the store closes */
+const heard = new Set()
+/**
+ * The feeds and what the runners set off stop reading first, then Pi closes, then the SQL tables are told of every commit
+ * it published, so the next start keeps them
+ */
+const close = async () => {
+	await Promise.all([feed.stop(), Promise.allSettled(heard)])
+	await read.stop(() => harness.close(context))
+}
 for (const signal of ['SIGINT', 'SIGTERM'])
 	process.on(signal, () => {
 		console.error(`stopped by ${signal}`)
@@ -3485,8 +3494,6 @@ async function compact(id) {
 
 // ── Feed: one versioned stream per socket ────────────────────────────────
 
-const feed = createFeed()
-
 /** Each thread's place, kept from its doc as it changes: archived or not, and its parent */
 const placed = new Map()
 /** Each thread's work tasks heard start and not yet end */
@@ -4514,6 +4521,17 @@ const documentStored = modules.flatMap((module) => module.documentStored ?? [])
 const endedHooks = modules.flatMap((module) => module.ended ?? [])
 /** Told when a runner comes online, `true`, or goes offline, `false` */
 const runnerHooks = modules.flatMap((module) => module.runner ?? [])
+/** Once the house is stopping, a runner going with it is no news */
+const tellRunner = (name, online) => {
+	if (stopping) return
+	for (const hook of runnerHooks) {
+		const hearing = Promise.resolve()
+			.then(() => hook(name, online))
+			.catch((error) => console.error(error))
+			.finally(() => heard.delete(hearing))
+		heard.add(hearing)
+	}
+}
 const uninvitedHooks = modules.flatMap((module) => module.uninvited ?? [])
 harness.observeCommits({
 	advance: (publication) => {
@@ -5056,7 +5074,7 @@ async function upgrade(req, raw, head, serve = false) {
 		if (connection && runners.disconnect(connection)) {
 			console.log(`runner ${name} offline`)
 			feed.touch(['runners', 'bots', 'threads', 'archived', 'thread'])
-			for (const hook of runnerHooks) hook(name, false)
+			tellRunner(name, false)
 		}
 	}
 	socket.on('close', close)
@@ -5132,7 +5150,7 @@ async function upgrade(req, raw, head, serve = false) {
 		})
 	if (connection.phase === 'closed') return
 	feed.touch(['runners', 'bots', 'threads', 'archived', 'thread'])
-	for (const hook of runnerHooks) hook(name, true)
+	tellRunner(name, true)
 	socket.send(JSON.stringify({ op: 'ready' }))
 	if (runner.version && runner.version !== bundle.version) {
 		runners.outdated(connection)
@@ -5222,10 +5240,12 @@ async function saveSettings({ modules: wanted = {}, memory, director, bots, owne
 	return { saved: settings.file, ...restartSoon('settings saved') }
 }
 /**
- * A checkout whose lockfile moved since its last install gets one before it restarts, so new code doesn't start
- * against old packages; if the install fails, this server keeps running
+ * A pnpm checkout whose lockfile moved since its last install gets one before it restarts, so new code doesn't start
+ * against old packages; if the install fails, this server keeps running. An install by npm, pnpm or bun has no
+ * `node_modules/.pnpm` of its own: its packages are its installer's to keep.
  */
 function installed() {
+	if (!existsSync(path.join(root, 'node_modules/.pnpm'))) return true
 	const read = (file) => {
 		try {
 			return readFileSync(path.join(root, file), 'utf8')
@@ -5270,8 +5290,9 @@ async function restart(why, again) {
 		lent?.kill && lent.exitCode === null && lent.signalCode === null
 			? new Promise((resolve) => lent.once('exit', resolve))
 			: undefined
+	stopping ??= close()
 	if (lent?.kill) lent.kill()
-	await Promise.all([(stopping ??= close()), runnerExit])
+	await Promise.all([stopping, runnerExit])
 	if (!again) process.exit(0)
 	try {
 		takeStaged()

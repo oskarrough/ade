@@ -15,6 +15,8 @@ export function createFeed() {
 	const IDLE_MS = 60_000
 	const MAX_DELETED = 500
 	const MAX_IDLE = 64
+	/** Once the store is closing, no view reads it again */
+	let stopped = false
 
 	const parse = (view) => {
 		const [base, search] = view.split('?', 2)
@@ -32,7 +34,7 @@ export function createFeed() {
 	}
 
 	const scheduleFlush = (state) => {
-		if (!state.subs.size || !state.dirty || state.scheduled || state.flushing) return
+		if (stopped || !state.subs.size || !state.dirty || state.scheduled || state.flushing) return
 		state.scheduled = true
 		queueMicrotask(() => {
 			state.scheduled = false
@@ -94,7 +96,7 @@ export function createFeed() {
 	const flushState = (state) => {
 		if (state.flushing) return state.flushing
 		state.flushing = (async () => {
-			while (state.dirty) {
+			while (state.dirty && !stopped) {
 				const work = state.dirty
 				const targetSeq = Math.max(state.dirtySeq ?? seq, seq)
 				state.dirty = false
@@ -181,7 +183,7 @@ export function createFeed() {
 		},
 		subscribe: (socket, view, after, afterBoot) =>
 			onSocket(socket, async () => {
-				if (typeof view !== 'string' || socket.readyState !== 1) return
+				if (stopped || typeof view !== 'string' || socket.readyState !== 1) return
 				const parsed = parse(view)
 				if (!parsed) return
 				const { spec, param, query } = parsed
@@ -273,6 +275,11 @@ export function createFeed() {
 				const at = Math.max(state.seq, seq)
 				sendFrame(socket, view, JSON.stringify({ view, boot, seq: at, put: [], del: [] }), at)
 			}),
+		/** Reads no more, and settles once the reads under way are done, so the store can close under none */
+		stop: () => {
+			stopped = true
+			return Promise.allSettled([...states.values()].map((state) => state.flushing))
+		},
 		disconnect: (socket) => {
 			for (const state of socket.subs?.values() ?? []) {
 				state.subs.delete(socket)
