@@ -85,10 +85,10 @@ srv = await server(
 	{ PATH: `${bin}${path.delimiter}${process.env.PATH}` },
 	{ file: path.join(viaNpm, 'bin.js') },
 )
-const npm = (await api('GET', '/api/server')).json.install
+const { commit, install: npm } = (await api('GET', '/api/server')).json
 check(
-	npm?.by === 'npm' && npm.from === 'github:oskarrough/arbe2#semver:*',
-	'an npm install follows releases',
+	commit === before && npm?.by === 'npm' && npm.from === 'github:oskarrough/arbe2#semver:*',
+	'an npm install knows its commit too, and follows releases',
 	JSON.stringify(npm),
 )
 const npmSaid = await update()

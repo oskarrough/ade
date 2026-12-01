@@ -106,7 +106,19 @@ export function newestIn(refs, ref) {
 	return refs.get(`refs/heads/${ref}`) ?? tag(ref) ?? null
 }
 
-/** The newest commit of what `install` was installed from, from the refs GitHub lists for `git fetch` */
+/** The release tag that names `commit`, or null */
+export const tagIn = (refs, commit) =>
+	[...refs]
+		.map(
+			([name, sha]) =>
+				sha === commit && /^refs\/tags\/(v\d+\.\d+\.\d+)(?:\^\{\})?$/.exec(name)?.[1],
+		)
+		.find(Boolean) ?? null
+
+/**
+ * The newest commit of what `install` was installed from, and the release tag of the commit it runs, if it's one, from
+ * the refs GitHub lists for `git fetch`
+ */
 export async function newestOf(install) {
 	const response = await fetch(
 		`https://github.com/${install.repo}.git/info/refs?service=git-upload-pack`,
@@ -118,7 +130,7 @@ export async function newestOf(install) {
 		const ref = /^(?:0000)?[\da-f]{4}([\da-f]{40}) ([^\0\s]+)/.exec(line)
 		if (ref) refs.set(ref[2], ref[1])
 	}
-	return newestIn(refs, install.ref)
+	return { newest: newestIn(refs, install.ref), tag: tagIn(refs, install.commit) }
 }
 
 /**

@@ -315,7 +315,7 @@ const commands = {
 		console.log(
 			release
 				? `on ${release}; looking for a newer release…`
-				: `on ${short(commit)}, from ${install.from}; fetching the newest with ${install.by}…`,
+				: `on ${install.tag ? `${install.tag} (${short(commit)})` : short(commit)}, from ${install.from}; fetching the newest with ${install.by}…`,
 		)
 		const socket = socketTo()
 		await once(socket, 'open')

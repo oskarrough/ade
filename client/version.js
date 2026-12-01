@@ -16,16 +16,17 @@ const SEEN_VERSION = 'arbe.seenVersion'
 /** A commit that changes nothing a person would notice says so; those fold into one line per group */
 const INTERNAL = /nothing changes for you/i
 
-/** The checkout's commit or the installed release's tag; null for an install that names neither */
+/** The installed release's tag, or the commit a checkout or global install runs */
 const version = () => server().release ?? server().commit
 /** A commit's first seven characters; a release's tag is already short */
 const shortCommit = (version) => (/^[\da-f]{40}$/.test(version) ? version.slice(0, 7) : version)
-/** `version`, shortened to a commit's first seven characters; a release's tag is already short */
-export const shortVersion = () => server().release ?? server().commit?.slice(0, 7)
+/** `version` as shown: a global install's release tag once GitHub names it, else a commit's first seven characters */
+export const shortVersion = () =>
+	server().release ?? server().install?.tag ?? server().commit?.slice(0, 7)
 /** Where the running version lives in the source: a commit's page on a checkout, a release's on an install */
 const sourceHref = () =>
-	server().release
-		? `${REPO}/releases/tag/${server().release}`
+	(server().release ?? server().install?.tag)
+		? `${REPO}/releases/tag/${server().release ?? server().install.tag}`
 		: server().commit && `${REPO}/commit/${server().commit}`
 
 /** Whether the owner's restart is waiting: a server whose code changed, that has a newer release staged, or a global

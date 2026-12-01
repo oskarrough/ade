@@ -3840,8 +3840,11 @@ async function serverInfo(viewer) {
 		release: release?.tag ?? null,
 		/** The newer release or commit its next restart runs */
 		staged: staged?.tag ?? fetched ?? null,
-		/** A global install: which package manager installed it, from what, and the newer commit that has, if any */
-		install: install && { by: install.by, from: install.from, newest: newer },
+		/**
+		 * A global install: which package manager installed it, from what, the release tag of the commit it runs if it's
+		 * one, and the newer commit what it was installed from has, if any
+		 */
+		install: install && { by: install.by, from: install.from, tag, newest: newer },
 		/** Who the server takes the asker to be, for showing; it proves nothing */
 		me: viewer,
 		modules: modules.map((module) => module.name),
@@ -3905,7 +3908,8 @@ const routes = /** @type {[string, Function][]} */ ([
 			ownerOnly(req, 'Only the owner updates the server')
 			if (install) {
 				const now = await fetchNewest(install)
-				fetched = now && now !== install.commit ? now : null
+				// An install of a release from before `.commit` names no commit, but still is the newer one
+				fetched = now !== install.commit ? (now ?? newer) : null
 				feed.touch('server')
 				return {
 					commit: install.commit,
@@ -4204,13 +4208,16 @@ const install = release ? null : findInstall(root)
 let fetched = null
 /** A newer commit of what a global install was installed from, looked for every minute */
 let newer = null
+/** The release a global install runs, once GitHub's tags say its commit is one */
+let tag = null
 if (install) {
 	const look = () =>
 		newestOf(install).then(
 			(found) => {
-				const next = found && found !== install.commit ? found : null
-				if (next === newer) return
+				const next = found.newest && found.newest !== install.commit ? found.newest : null
+				if (next === newer && found.tag === tag) return
 				newer = next
+				tag = found.tag
 				feed.touch('server')
 			},
 			() => {},
