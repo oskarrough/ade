@@ -31,7 +31,6 @@ import { report } from './notice.js'
 import { showMessage } from './search.js'
 import { runnersWith } from './runner.js'
 import { DAYS as DAY_KEYS, runsAfter, span } from './clock.js'
-import { openSide } from './side.js'
 
 /** What a task can run `on`, as the server's hooks.js says it */
 const EVENTS = {
@@ -415,20 +414,11 @@ function TaskLine(props) {
 const threadTasks = (props) =>
 	feedView(() => (props.thread ? `schedule/${props.thread}` : null), { sort: taskSort })
 
-/** Which thread's Scheduled the chat's line asked to be shown */
-const [sought, setSought] = createSignal(null)
-
 /** A thread's tasks as a timetable in its details, the soonest first, then a + that opens the form for it */
 export function ThreadTasks(props) {
-	let list
 	const tasks = threadTasks(props)
-	createEffect(sought, (thread) => {
-		if (thread === undefined || thread !== props.thread) return
-		setSought(null)
-		requestAnimationFrame(() => list?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
-	})
 	return html`
-		<ul class="rows tasks" ref=${(el) => (list = el)}>
+		<ul class="rows tasks">
 			<${For} each=${tasks} keyed=${(task) => task.id}
 				>${(task) =>
 					html`<${TaskLine}
@@ -1223,42 +1213,6 @@ ${() =>
 	`
 }
 
-/**
- * The thread's next scheduled post as a faint line at the end of its chat, where it will land: its ring, who answers,
- * when, its first words, and +N for the rest. Clicked, it opens the thread's details at Scheduled.
- */
-export function NextTask(props) {
-	const tasks = threadTasks(props)
-	const next = () => tasks().find((task) => !task.paused)
-	const when = (task) => {
-		const at = nextOf(task)
-		return task.at === undefined || at.startsWith('in ') || at === 'now' ? at : `at ${at}`
-	}
-	return html`
-		<${Show} when=${next}>
-			<li class="next-task">
-				<button
-					type="button"
-					title=${() => `${whenOf(next())}. Open this thread's scheduled tasks`}
-					onClick=${(_e) => {
-						openSide(props.thread, 'details')
-						setSought(props.thread)
-					}}
-				>
-					<${Show} when=${() => next().from ?? 'none'} keyed
-						>${() => html`<${Ring} task=${() => next()} />`}<//
-					>
-					<span class="who">${() => whoOf(next())}</span>
-					<span class="when">${() => when(next())}</span>
-					<span class="words">${() => firstWords(next())}</span>
-					<${Show} when=${() => tasks().length > 1}
-						><span class="more">${() => `+${tasks().length - 1}`}</span><//
-					>
-				</button>
-			</li>
-		<//>
-	`
-}
 /** A schedule call's own row in the chat, one quiet line: a clock, who, when, the instructions cut off; opened, whole */
 export function ScheduledTaskSet(props) {
 	const when = () => {

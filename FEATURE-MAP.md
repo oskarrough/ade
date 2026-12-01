@@ -152,7 +152,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionSection
   feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
-  schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, NextTask (the chat's last line), OfflineRunner, TaskForm (its timeline), openTaskForm,
+  schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant
   search.js              SearchField, Search, Result, marked, showMessage

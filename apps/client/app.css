@@ -1745,48 +1745,6 @@ svg.ring {
 	}
 }
 
-/* The thread's next scheduled post, faint where it will land at the end of the chat: ring, who, when, first words, +N. */
-.thread > ul > li.next-task {
-	margin-top: var(--space-3);
-
-	> button {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		width: 100%;
-		padding: 0;
-		background: none;
-		border: 0;
-		color: var(--mute);
-		font-size: var(--text-ui);
-		text-align: start;
-		opacity: 0.75;
-		cursor: pointer;
-
-		> :is(svg.ring, .who, .when, .more) {
-			flex: none;
-		}
-
-		> .who {
-			font-weight: 500;
-		}
-
-		> .words {
-			flex: 0 1 auto;
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-		}
-
-		@media (hover: hover) {
-			&:hover {
-				opacity: 1;
-			}
-		}
-	}
-}
-
 /* Pause asks why in a line of its own where the buttons were; Enter pauses, Escape keeps it running. */
 .pause-note {
 	display: flex;
