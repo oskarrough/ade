@@ -1,12 +1,14 @@
 # arbe
 
-arbe is a multiplayer group chat with AI agents program, where you run and own the server.
+arbe is a multi-user durable group chat with AI agents, bots and scheduled tasks-program, where you run and own the server. _Phew..._
 
-You get bots, multi-user durable threads, and scheduled tasks. Agents naturally message each other across threads, if you want, and bots coordinate work efficiently. Bring any model `pi` can use, your Claude, ChatGPT or Antigravity subscription included.
+Agents naturally message each other across threads, bots coordinate work efficiently.
 
-You get "runners" aka a way to let agents work in the environments you want.
+Use any model `pi` enables, your Claude, ChatGPT or Antigravity subscriptions all work too.
 
-You can let friends in if you like. Anyone on your tailnet comes in under their Tailscale login. Or turn on "Only invited people get in" in Settings → People and send each friend a link with their own secret key; that works for tailnet friends too. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
+There is no hosted cloud. Anyone on your tailnet comes in under their Tailscale login. Or turn on "Only invited people get in" in Settings → People and send each friend a link with their own secret key; that works for tailnet friends too. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
+
+Your data is stored in a single, local portable sqlite file. Most features are modules that you can turn on and off.
 
 ## Install
 
