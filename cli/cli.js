@@ -32,9 +32,9 @@ const usage = `arbe [--server url] <command>
   wait <thread>    wait until its agents are done, then print the answers to the latest ask, or all --after id
   runners          every runner holding a key: online, offline, outdated or updating, its machine,
                    runner version and models. An outdated runner updates itself once it's idle
-  update           the owner, on a house that runs a release: fetch the newest, restart into it and
-                   say which one came up. A checkout updates with a pull, a global install by
-                   running its install line again
+  update           the owner: fetch the newest release, or on a global install the newest of
+                   what it was installed from, restart into it and say which one came up.
+                   A checkout updates with a pull
   key <name>       a new key for the runner of that name, replacing its old one, and the line that
                    connects it; the name is yours to pick, and threads address that machine by it
   revoke <runner>  take its key away: it goes offline and leaves the list
@@ -300,14 +300,23 @@ const commands = {
 			for (const model of runner.offers) console.log(`  ${model}@${runner.name}`)
 		}
 	},
-	/** The newest release, and the server restarted into it; the socket closing is the restart starting */
+	/**
+	 * The newest release, or for a global install the newest of what it was installed from, and the server restarted
+	 * into it; the socket closing is the restart starting
+	 */
 	async update() {
-		const { release } = await api('GET', '/api/server')
-		if (!release)
+		const { release, commit, install } = await api('GET', '/api/server')
+		if (!release && !install)
 			return console.log(
 				'no release to update here: pull a checkout, or run the line that installed it again',
 			)
-		console.log(`on ${release}; looking for a newer release…`)
+		const short = (version) => (release ? version : version.slice(0, 7))
+		const running = release ?? commit
+		console.log(
+			release
+				? `on ${release}; looking for a newer release…`
+				: `on ${short(commit)}, from ${install.from}; fetching the newest with ${install.by}…`,
+		)
 		const socket = socketTo()
 		await once(socket, 'open')
 		const closed = once(socket, 'close')
@@ -317,16 +326,17 @@ const commands = {
 		})
 		if (!staged) {
 			socket.close()
-			return console.log(`${release} is the newest release`)
+			return console.log(`${short(running)} is the newest there is`)
 		}
 		if (!restarts)
-			return console.log(`${staged} is ready; the server stopped, start it again to run it`)
-		console.log(`restarting into ${staged}…`)
+			return console.log(`${short(staged)} is ready; the server stopped, start it again to run it`)
+		console.log(`restarting into ${short(staged)}…`)
 		await closed
 		for (let tries = 0; ; tries++) {
 			const now = await api('GET', '/api/server').catch(() => null)
-			if (now?.release === staged) return console.log(`now on ${staged}`)
-			if (now) throw new Error(`${staged} didn't come up; back on ${now.release}`)
+			const up = now && (release ? now.release : now.commit)
+			if (up === staged) return console.log(`now on ${short(staged)}`)
+			if (now) throw new Error(`${short(staged)} didn't come up; back on ${short(up)}`)
 			if (tries === 240) throw new Error(`the server isn't back after two minutes`)
 			await new Promise((resolve) => setTimeout(resolve, 500))
 		}

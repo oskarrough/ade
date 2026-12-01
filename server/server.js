@@ -90,6 +90,7 @@ import {
 } from '../lib/util.js'
 import { addressed, serveImage } from './images.js'
 import { watchVersion } from './version.js'
+import { fetchNewest, findInstall, newestOf } from './install.js'
 import { createFeed } from './feed.js'
 import { createRead } from './read.js'
 import {
@@ -3833,11 +3834,14 @@ async function serverInfo(viewer) {
 		client: version.client,
 		/** The server's code changed since it started: a restart takes it up */
 		stale: version.stale,
-		/** The commit the server's checkout is on, when it runs from one; null for an install */
-		commit: (await git('rev-parse', 'HEAD')) || null,
-		/** The release an installed server runs, and the newer one staged for its next restart */
+		/** The commit a global install or the server's checkout is on; null for a release */
+		commit: install?.commit ?? ((await git('rev-parse', 'HEAD')) || null),
+		/** The release an installed server runs */
 		release: release?.tag ?? null,
-		staged: staged?.tag ?? null,
+		/** The newer release or commit its next restart runs */
+		staged: staged?.tag ?? fetched ?? null,
+		/** A global install: which package manager installed it, from what, and the newer commit that has, if any */
+		install: install && { by: install.by, from: install.from, newest: newer },
 		/** Who the server takes the asker to be, for showing; it proves nothing */
 		me: viewer,
 		modules: modules.map((module) => module.name),
@@ -3893,9 +3897,22 @@ const routes = /** @type {[string, Function][]} */ ([
 			ownerOnly(req, 'Only the owner restarts the server')
 			return restartSoon('updating')
 		},
-		/** Stages the newest release, as arbe desktop's hourly check does, and restarts into it */
+		/**
+		 * Stages the newest release, as arbe desktop's hourly check does, or has a global install's package manager fetch
+		 * the newest of what it was installed from, and restarts into it
+		 */
 		'POST /api/update': async (req) => {
 			ownerOnly(req, 'Only the owner updates the server')
+			if (install) {
+				const now = await fetchNewest(install)
+				fetched = now && now !== install.commit ? now : null
+				feed.touch('server')
+				return {
+					commit: install.commit,
+					staged: fetched,
+					...(fetched && restartSoon(`updating to ${fetched.slice(0, 7)}`)),
+				}
+			}
 			if (!release)
 				throw Object.assign(
 					new Error(
@@ -4180,6 +4197,26 @@ const takeStaged = () => {
 		throw error
 	}
 	console.log(`restart: from ${release.tag} to ${staged.tag}`)
+}
+
+const install = release ? null : findInstall(root)
+/** The commit a global install's package manager fetched, for the next restart to run */
+let fetched = null
+/** A newer commit of what a global install was installed from, looked for every minute */
+let newer = null
+if (install) {
+	const look = () =>
+		newestOf(install).then(
+			(found) => {
+				const next = found && found !== install.commit ? found : null
+				if (next === newer) return
+				newer = next
+				feed.touch('server')
+			},
+			() => {},
+		)
+	look()
+	setInterval(look, 60_000).unref()
 }
 
 /** The client: client/client.html at /, and every module and stylesheet beside it */
@@ -5373,7 +5410,7 @@ function restartSoon(why) {
  * In place: the same process, so its terminal, its process group and arbe desktop's house token stay.
  */
 async function restart(why, again) {
-	if (again && !release && !(await installed())) return
+	if (again && !release && !install && !(await installed())) return
 	console.log(
 		`restart: ${again ? `${why}; restarting` : `${why}; stopped, start it again to take it up`}`,
 	)

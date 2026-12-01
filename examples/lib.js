@@ -144,8 +144,11 @@ export function command(file, args = [], options = {}) {
 	return child
 }
 
-export async function server(env = {}, { cwd, args = ['--no-runner'] } = {}) {
-	const child = Object.assign(start('server/server.js', args, env, cwd), { printed: '' })
+export async function server(
+	env = {},
+	{ cwd, args = ['--no-runner'], file = 'server/server.js' } = {},
+) {
+	const child = Object.assign(start(file, args, env, cwd), { printed: '' })
 	// It prints its ports once it listens, however long a restart's recovery takes; a clock here once ran out under load.
 	// `printed` keeps all it says, for what comes after.
 	const printed = await new Promise((resolve, reject) => {

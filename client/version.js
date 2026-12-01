@@ -4,7 +4,7 @@
  */
 import html from '@solidjs/html'
 import { createSignal, For, onSettled, Show } from 'solid-js'
-import { api, changes, me, restart, restarting, server } from './server.js'
+import { api, changes, me, restart, restarting, server, update } from './server.js'
 import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
 import { desktopVersion, installShellUpdate, shellUpdate } from './desktop.js'
@@ -18,6 +18,8 @@ const INTERNAL = /nothing changes for you/i
 
 /** The checkout's commit or the installed release's tag; null for an install that names neither */
 const version = () => server().release ?? server().commit
+/** A commit's first seven characters; a release's tag is already short */
+const shortCommit = (version) => (/^[\da-f]{40}$/.test(version) ? version.slice(0, 7) : version)
 /** `version`, shortened to a commit's first seven characters; a release's tag is already short */
 export const shortVersion = () => server().release ?? server().commit?.slice(0, 7)
 /** Where the running version lives in the source: a commit's page on a checkout, a release's on an install */
@@ -26,10 +28,10 @@ const sourceHref = () =>
 		? `${REPO}/releases/tag/${server().release}`
 		: server().commit && `${REPO}/commit/${server().commit}`
 
-/** Whether the owner's restart is waiting: a server whose code changed, or that has a newer release staged; in arbe
- * desktop, a newer app */
+/** Whether the owner's restart is waiting: a server whose code changed, that has a newer release staged, or a global
+ * install whose source has a newer commit; in arbe desktop, a newer app */
 const restarts = () =>
-	(server().stale || server().staged) &&
+	(server().stale || server().staged || server().install?.newest) &&
 	server().settings?.restarts &&
 	me() === server().settings.owner
 const updateShown = () => restarts() || Boolean(shellUpdate())
@@ -79,15 +81,24 @@ const groupChanges = (commits, release) => {
 	return groups
 }
 
-/** Restart into the waiting update: the server's own restart, or arbe desktop's install */
+/** Restart into the waiting update: the server's own restart, a global install's fetch first, or arbe desktop's
+ * install */
 function restartUpdate() {
-	return busy(async () => (restarts() ? restart() : installShellUpdate()))
+	return busy(async () =>
+		!restarts()
+			? installShellUpdate()
+			: server().install?.newest && !server().stale && !server().staged
+				? update()
+				: restart(),
+	)
 }
 /** What a waiting update brings: how many commits since the server started, the staged release, or arbe desktop's
  * newer app */
 const updateHead = () => {
 	if (!restarts()) return `arbe desktop ${shellUpdate()} is out`
-	if (server().staged) return `arbe ${server().staged} is ready`
+	if (server().staged) return `arbe ${shortCommit(server().staged)} is ready`
+	if (server().install?.newest && !server().stale)
+		return `arbe ${shortCommit(server().install.newest)} is out`
 	const count = changes().length
 	if (!count) return 'arbe changed since it started'
 	return `${count} change${count === 1 ? '' : 's'} since you restarted`

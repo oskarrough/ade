@@ -24,6 +24,7 @@
 	},
 	"files": [
 		"bin.js",
+		".commit",
 		"server",
 		"runner",
 		"cli",

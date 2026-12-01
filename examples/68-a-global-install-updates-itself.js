@@ -1,0 +1,103 @@
+/** A global install updates with the package manager that installed it, from what it was installed from, and restarts
+ * into the commit it fetched */
+import { execFile } from 'node:child_process'
+import {
+	chmodSync,
+	cpSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { api, base, check, db, done, kill, repo, server } from './lib.js'
+
+const tmp = path.dirname(db)
+const before = 'a'.repeat(40)
+const after = 'b'.repeat(40)
+
+/** arbe as a package manager leaves it: the files, and the commit GitHub wrote into `.commit` */
+const installAt = (folder) => {
+	mkdirSync(folder, { recursive: true })
+	for (const f of readdirSync(repo).filter((f) => /\.(js|json)$/.test(f)))
+		cpSync(path.join(repo, f), path.join(folder, f))
+	for (const d of ['server', 'runner', 'cli', 'lib', 'client', 'modules', 'scripts'])
+		cpSync(path.join(repo, d), path.join(folder, d), { recursive: true })
+	symlinkSync(path.join(repo, 'node_modules'), path.join(folder, 'node_modules'))
+	writeFileSync(path.join(folder, '.commit'), `${before}\n`)
+}
+/** A package manager that writes down how it was run, and installs `after` */
+const manager = (file, installed) => {
+	mkdirSync(path.dirname(file), { recursive: true })
+	writeFileSync(
+		file,
+		`#!/bin/sh\necho "$*" > "${file}.ran"\necho "$BUN_INSTALL" >> "${file}.ran"\necho ${after} > "${installed}/.commit"\n`,
+	)
+	chmodSync(file, 0o755)
+}
+const update = async () =>
+	(
+		await promisify(execFile)(process.execPath, ['bin.js', '--server', base, 'update'], {
+			cwd: repo,
+			timeout: 30000,
+		})
+	).stdout
+
+// bun keeps what it installed from in its global folder's package.json
+const bunHome = path.join(tmp, 'bun')
+const global = path.join(bunHome, 'install', 'global')
+const viaBun = path.join(global, 'node_modules', 'arbe')
+installAt(viaBun)
+writeFileSync(
+	path.join(global, 'package.json'),
+	JSON.stringify({ dependencies: { arbe: 'example/arbe#stable' } }),
+)
+writeFileSync(path.join(global, 'bun.lock'), '{}')
+manager(path.join(bunHome, 'bin', 'bun'), viaBun)
+
+let srv = await server({}, { file: path.join(viaBun, 'bin.js') })
+const info = (await api('GET', '/api/server')).json
+check(
+	info.commit === before &&
+		info.install?.by === 'bun' &&
+		info.install.from === 'example/arbe#stable',
+	'a bun install knows its commit and what it was installed from',
+	JSON.stringify(info.install),
+)
+const said = await update()
+check(said.includes(`now on ${after.slice(0, 7)}`), 'arbe update says which commit came up', said)
+check(
+	readFileSync(path.join(bunHome, 'bin', 'bun.ran'), 'utf8') === `update -g arbe\n${bunHome}\n`,
+	'it updated with the bun that installed it, in its global folder',
+)
+check((await api('GET', '/api/server')).json.commit === after, 'and the server runs the new commit')
+await kill(srv)
+
+// npm keeps nothing, so its install follows releases, as the README's npm line does
+const prefix = path.join(tmp, 'npm')
+const viaNpm = path.join(prefix, 'lib', 'node_modules', 'arbe')
+installAt(viaNpm)
+const bin = path.join(tmp, 'bin')
+manager(path.join(bin, 'npm'), viaNpm)
+srv = await server(
+	{ PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+	{ file: path.join(viaNpm, 'bin.js') },
+)
+const npm = (await api('GET', '/api/server')).json.install
+check(
+	npm?.by === 'npm' && npm.from === 'github:oskarrough/arbe2#semver:*',
+	'an npm install follows releases',
+	JSON.stringify(npm),
+)
+const npmSaid = await update()
+check(
+	npmSaid.includes(`now on ${after.slice(0, 7)}`) &&
+		readFileSync(path.join(bin, 'npm.ran'), 'utf8').split('\n')[0] ===
+			`install -g --prefix ${prefix} --allow-git=all github:oskarrough/arbe2#semver:*`,
+	'and updates with npm, into the same prefix',
+	npmSaid,
+)
+await kill(srv)
+done()

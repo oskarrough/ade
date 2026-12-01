@@ -71,7 +71,9 @@ In `agents/<id>`, each of the thread's agents has three kinds of row, keyed by i
 
 ```
 GET    /api/server                     modules, settings, `me`, who the server takes you for, `client`, what a reload of the page gets,
-                                       and `commit`, the checkout's commit (null for an install)
+                                       `commit`, the checkout's or global install's commit (null for a release), and
+                                       `install`, a global install's {by, from, newest}: its package manager, the line it
+                                       was installed from, and the newer commit that line has now, if any
 GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits since that one, newest first; without
                                        `since`, the newest 20; an installed release gives its release notes instead
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie
@@ -85,7 +87,8 @@ POST   /api/invites {name}             the owner's: {name, key, link}, a key wit
 DELETE /api/invites/:name              the owner's: from the next request the key opens nothing, their sockets close, their runners'
                                        keys go and the scheduled tasks that run as them end
 POST   /api/restart                    the owner’s: {restarts}, whether the server starts again in place or stops
-POST   /api/update                     the owner’s: stages the newest release and restarts if one is staged; 409 from a checkout
+POST   /api/update                     the owner’s: stages the newest release, or has a global install's package manager
+                                       fetch the newest, and restarts into it if there's one; 409 from a checkout
 GET    /api/read                       the SQL tables’ state and row counts; `?check` compares them with the store
 POST   /api/read {rebuild: true}       the owner’s: starts rebuilding those tables
 GET    /api/runners                    each runner's row, every one open to anyone in the house; `offers` are the models pi has scoped there, and
