@@ -268,7 +268,7 @@ export function server(core) {
 		const name = query.get('runner')
 		const runner = name && (await core.known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
-		core.reach([{ runner: name }], by, await core.known())
+		await core.reach([{ runner: name }], by)
 		if (!core.runners.isOnline(name)) return { kind: null }
 		const repo = await repoOf(name, core.folder(runner, { dir: query.get('dir') ?? '' }))
 		return { kind: repo?.kind ?? null }

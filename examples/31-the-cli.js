@@ -32,18 +32,9 @@ const cli = async (...args) => (await output(...args)).stdout
 		timeout: 8000,
 	})
 	check(
-		[
-			'server',
-			'name',
-			'dir',
-			'discover-dirs',
-			'owner',
-			'allow',
-			'read-only',
-			'key',
-			'key-file',
-			'help',
-		].every((option) => stdout.includes(`--${option}`)),
+		['server', 'name', 'dir', 'discover-dirs', 'read-only', 'key', 'key-file', 'help'].every(
+			(option) => stdout.includes(`--${option}`),
+		),
 		'runner --help prints its options without connecting',
 		stdout,
 	)

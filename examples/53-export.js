@@ -5,24 +5,27 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import {
-	createThread,
-	postEntry,
 	answered,
 	api,
 	base,
 	check,
+	createThread,
 	done,
 	owner,
 	person,
+	postEntry,
 	repo,
 	say,
 	scriptedRunner,
 	server,
+	shareRunners,
 	until,
 	view,
 } from './lib.js'
 
 await server({ MODULES: '+bots,+export' })
+// Guests here ask agents on the owner's runners
+shareRunners()
 await scriptedRunner('laptop', () => say('got it'))
 const echo = { runner: 'laptop', model: 'echo/echo' }
 

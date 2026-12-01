@@ -158,7 +158,7 @@ export async function server(core) {
 		const known = await core.known()
 		const runner = name && known[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
-		core.reach([{ runner: name }], by, known)
+		await core.reach([{ runner: name }], by)
 		if (!core.runners.isOnline(name)) throw new Error(`${name} is offline`)
 		return { name, cwd: path.resolve(runner.dir, dir || '.') }
 	}

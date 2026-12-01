@@ -310,6 +310,7 @@ export const {
 	saveBot,
 	forgetBot,
 	revokeRunner,
+	shareRunner,
 	subscribeView,
 	caughtUp,
 	write,
@@ -615,6 +616,16 @@ export const {
 		)
 		yield caughtUp('runners', seq, boot)
 	})
+	/** Shares a runner with everyone in the house, or keeps it to its owner again */
+	const shareRunner = action(function* (name, shared) {
+		setOptimisticRunners((rows) =>
+			rows.map((row) => (row.name === name ? { ...row, shared } : row)),
+		)
+		const { seq, boot } = yield write(`/api/runners/${encodeURIComponent(name)}/shared`, {
+			shared,
+		})
+		yield caughtUp('runners', seq, boot)
+	})
 	onSettled(() => {
 		connect(
 			applyFrame,
@@ -772,6 +783,7 @@ export const {
 		saveBot,
 		forgetBot,
 		revokeRunner,
+		shareRunner,
 		subscribeView,
 		caughtUp,
 		write,
@@ -846,3 +858,7 @@ export const titleOf = (id) => threadOf(id)?.title ?? `thread ${id}`
 
 /** Who the server takes this page for, to show which messages are yours; the server decides who writes, not this */
 export const me = () => server().me ?? ''
+/** Whose a runner is: the guest who made it, else the owner's */
+export const ownerOf = (runner) => runner.by ?? server().settings?.owner
+/** Whether your agents may work on a runner: it's yours, or shared. The server decides; this only spares a refused send */
+export const usable = (runner) => runner.shared || ownerOf(runner) === me()

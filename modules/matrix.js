@@ -11,6 +11,7 @@
 //   3. MODULES=+matrix MATRIX_TOKEN=… MATRIX_ROOMS='#room:matrix.org' MATRIX_USERS='@you:matrix.org' \
 //        MATRIX_AGENT=sonnet@laptop MATRIX_BRIEF='File it with `gh issue create`; answer with the link.' node bin.js
 //      ROOMS and USERS take several, comma-separated. AGENT is model@runner, or a runner for its default model.
+//      Matrix's people aren't the house's, so AGENT's runner, and any a thread there asks, has to be shared.
 //   4. Write `@BOT …` in the room. Its thread shows up in the client, titled `matrix #room:matrix.org: …`.
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
 import { agentTo, speaker, errorLine, finished, background } from '../lib/util.js'

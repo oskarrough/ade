@@ -162,7 +162,7 @@ export function server(core) {
 			: (Object.entries(agents)[0] ?? [])
 		const to = recipient && (await core.agentOf(recipient.conversation, slot))
 		if (!to) return to
-		const small = smallModel(to, await core.known(), 'low', core.runners.isOnline)
+		const small = smallModel(to, await core.known(), 'low', await core.housework(to))
 		await core.runners.online(small.runner, signal)
 		return core.address(small, false, signal)
 	}

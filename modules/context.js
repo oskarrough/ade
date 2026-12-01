@@ -38,7 +38,7 @@ export function server({ runners, known, reach }) {
 		const name = query.get('runner')
 		const runner = name && (await known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
-		reach([{ runner: name }], by, await known())
+		await reach([{ runner: name }], by)
 		if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
 		const dir = path.resolve(runner.dir, query.get('dir') || '.')
 		return { skills: await runners.call(name, { op: 'context', dir, skills: true }, {}) }

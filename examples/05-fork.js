@@ -1,27 +1,30 @@
 /** Forking at any entry, before an agent's first answer included */
 import {
-	createThread,
-	postEntry,
 	answered,
 	answers,
 	api,
 	brief,
 	check,
 	conversationOf,
+	createThread,
 	done,
 	kill,
 	owner,
 	person,
+	postEntry,
 	runner,
 	say,
 	scriptedRunner,
 	server,
+	shareRunners,
 	text,
 	until,
 	view,
 } from './lib.js'
 
 let srv = await server()
+// Guests here ask agents on the owner's runners
+shareRunners()
 let laptop = await runner('laptop')
 const echo = { runner: 'laptop', model: 'echo/echo' }
 

@@ -2,25 +2,28 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
-	createThread,
 	answered,
 	api,
 	check,
 	configDir,
+	createThread,
 	done,
 	newest,
+	routed,
 	say,
 	scriptedRunner,
 	server,
+	shareRunners,
 	sleep,
 	text,
 	until,
 	view,
-	routed,
 } from './lib.js'
 
 writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ director: { burst: 0.3 } }))
 await server({ MODULES: '+bots,-auto-title,-memory' })
+// Guests here ask agents on the owner's runners
+shareRunners()
 /** Each pick's newest message, as the chooser read it */
 const picked = []
 await scriptedRunner('laptop', async (request) => {

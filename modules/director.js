@@ -257,7 +257,7 @@ export function server(core) {
 		}))
 		const setup = participants.find((agent) => !agent.name) ?? participants[0]
 		const chosen = name && agentTo(name.includes('@') ? name : `${name}@${setup.runner}`)
-		// The model it's set to, while its runner is online; else a small one on any runner that is
+		// The model it's set to, while its runner is online; else a small one on a runner the thread's agent could work on
 		const chooser =
 			chosen && core.runners.isOnline(chosen.runner)
 				? chosen
@@ -265,7 +265,7 @@ export function server(core) {
 						chosen ?? { runner: setup.runner, model: setup.model, thinkingLevel: 'off' },
 						await core.known(),
 						'off',
-						core.runners.isOnline,
+						await core.housework(setup),
 					)
 		chooser.thinkingLevel ??= 'off'
 		const timeout = AbortSignal.timeout(timeoutMs)

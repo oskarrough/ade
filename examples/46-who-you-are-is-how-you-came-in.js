@@ -7,21 +7,22 @@ import path from 'node:path'
 import WebSocket from 'ws'
 import { createTLSchema } from '@tldraw/tlschema'
 import {
-	createThread,
-	postEntry,
 	answered,
 	answers,
 	api,
 	base,
 	check,
 	configDir,
+	createThread,
 	db,
 	done,
 	owner,
 	person,
+	postEntry,
 	runner,
-	server,
 	servePort,
+	server,
+	shareRunners,
 	until,
 	view,
 } from './lib.js'
@@ -34,6 +35,8 @@ writeFileSync(
 	JSON.stringify({ owner: 'oskar', ownerLogins: ['oskar@github'] }),
 )
 await server({ MODULES: '+canvas' })
+// Guests here ask agents on the owner's runners
+shareRunners()
 const laptop = await runner('laptop')
 const tailnet = `http://127.0.0.1:${servePort}`
 check(

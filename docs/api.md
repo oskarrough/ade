@@ -90,8 +90,11 @@ GET    /api/runners                    each runner's row; `offers` are the model
                                        default and every model it has run. A `to` asking a level its model
                                        can't use is saved as the nearest one it can, as pi clamps it
 POST   /api/runners {name}             a key, and the commands that connect it: `arbe` with arbe, `connect` without; a name another's
-                                       runner holds is refused. A guest's runner lists `by`, them
+                                       runner holds is refused. A guest's runner lists `by`, them; every row says whether it's `shared`
 DELETE /api/runners/:name              its maker's or the owner's; the name stays its maker's
+POST   /api/runners/:name/shared {shared}  its owner's, its maker or the owner for one without: true runs everyone's work
+                                       there, false only theirs, as a runner starts. Asking an agent on a runner you
+                                       may not use is a 403 that says so
 GET    /api/runners/:name/available    every model pi is logged in for there, as a list of names; the runner row’s `offers` are its scoped ones
 GET    /api/threads                    each thread's row; its `parent`, or `conversation.parent` for a fork, places it in a family
 POST   /api/threads {title, parent?, tools?, key?, body?, to?, images?, steer?, checkout?}  with a body, its first message in the same commit; `checkout: "own"` puts its agent in a checkout of its own (`checkouts`)

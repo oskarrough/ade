@@ -105,7 +105,7 @@ export function server(core) {
 					// Sonnet low on Claude Code's subscription, else Luna on ChatGPT's; a failed login moves on to the next
 					const choices = modelName
 						? [agentTo(modelName.includes('@') ? modelName : `${modelName}@${own.runner}`)]
-						: smallModels(own, await core.known(), 'low', core.runners.isOnline, [
+						: smallModels(own, await core.known(), 'low', await core.housework(own), [
 								'claude-code/claude-sonnet-5-5',
 								'openai-codex/gpt-6-luna',
 							])
