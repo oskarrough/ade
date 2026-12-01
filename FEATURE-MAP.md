@@ -131,6 +131,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the walkthrough and the app's page; the promises every change serves
   client.js              root: the chat, or the live system around it
+  shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
   from-ade.js            this device's `ade.…` localStorage keys moved to `arbe.…` before anything reads them
   server.js              the server as the client sees it: api, write, the one socket, restart and restarting (reload once it's back), in-memory feed store (`subscribeView` with its `heard`, `feedView`, `feedItem`, `caughtUp`),
                          actions (`archiveThread`, `renameThread`, `dismiss`, `forgetBot`, `revokeRunner`), threadOf, familyOf, forksIn, current, page, openThread, fork, earlier, loadEarlier, sending, me

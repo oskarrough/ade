@@ -29,6 +29,7 @@ import { storyDiagram } from './mermaid.js'
 import { Jump, openJump } from './jump.js'
 import { Menu, MoreButton } from './menu.js'
 import { threadMenu } from './thread-list.js'
+import { ShutOut } from './shut-out.js'
 
 function Client() {
 	document.body.classList.toggle('grid', params.has('grid'))
@@ -97,9 +98,7 @@ function Client() {
 			phone.removeEventListener('change', resize)
 		}
 	})
-	return html`<${Show}
-		when=${() => !shutOut()}
-		fallback=${html`<p class="shut-out" role="alert">${shutOut}</p>`}
+	return html`<${Show} when=${() => !shutOut()} fallback=${html`<${ShutOut} />`}
 		>${html`
 			<${Show} when=${() => !sidebarReady()}>
 				<div class="starting" role="status">

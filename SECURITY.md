@@ -48,7 +48,7 @@ The rest is for whoever changes the code: `whoSent` and `answersTo` in server/se
 - The Serve port, the next free one or `SERVE_PORT`, lets in no one without one, whatever `Tailscale-User-Login` says.
 - Both refuse a `Host` they don't answer to (DNS rebinding) and a write whose `Origin` isn't their own page.
 
-An invite link carries its key after `#key=`; the page trades it for the cookie and drops it from the address. A link whose key opens nothing, or a browser whose invite was taken back, gets a page that says so and nothing else. Inviting someone again replaces their key and closes what the old one opened. Uninviting works from the next request: the key opens nothing, their sockets close, their runners' keys go and the tasks that run as them end. An invite under the owner's name opens nothing.
+An invite link carries its key after `#key=`; the page trades it for the cookie and drops it from the address. A browser without a key, with a link whose key opens nothing, or whose invite was taken back, gets a page that says so, a field to paste an invite link into, and where one comes from, and nothing else. Inviting someone again replaces their key and closes what the old one opened. Uninviting works from the next request: the key opens nothing, their sockets close, their runners' keys go and the tasks that run as them end. An invite under the owner's name opens nothing.
 
 Before invites were the only way in, arbe.json could hold `invites` and `ownerLogins`. The server drops both once as it starts, keeping the file as it was beside it as `arbe.json.before-invites-only`.
 

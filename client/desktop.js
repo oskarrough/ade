@@ -81,3 +81,5 @@ export { shellUpdate }
 export const installShellUpdate = () => mygo.call('Desktop.InstallUpdate')
 /** Opens the app's form for another house's invite link or address; null in a browser, which opens the link itself */
 export const joinHouse = mygo ? () => mygo.call('Desktop.JoinHouse').catch(report) : null
+/** Points the app at the house an invite link or address names, starting it again there; null in a browser */
+export const setServer = mygo ? (link) => mygo.call('Desktop.SetServer', link) : null

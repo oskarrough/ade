@@ -31,6 +31,8 @@ export function QuoteButton() {
 		marker?.remove()
 	}
 	const onSelectionChange = () => {
+		// A page that shuts you out drops the app before it settles, and its listeners outlive the button
+		if (!button?.isConnected) return
 		if (touch()) return hide()
 		const selection = document.getSelection()
 		if (!selection || selection.isCollapsed || selection.rangeCount === 0) return hide()

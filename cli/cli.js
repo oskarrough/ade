@@ -109,6 +109,10 @@ async function api(method, route, body) {
 		body: body && JSON.stringify(body),
 	})
 	const json = await res.json()
+	if (res.status === 401 && !ownerKey)
+		throw new Error(
+			`${json.error}. From another machine, set ARBE_OWNER_KEY to the key in the link \`arbe link\` prints on the house's machine.`,
+		)
 	if (!res.ok) throw new Error(json.error ?? res.statusText)
 	return json
 }

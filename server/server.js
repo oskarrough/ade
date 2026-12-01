@@ -628,7 +628,7 @@ const nobody = (req) =>
 	cookieKey(req)
 		? // Only a key that once opened the house becomes the cookie
 			'Your invite to this house was taken back'
-		: 'This house lets in only people with a key: open the invite link you were given, or, as its owner, the one `arbe link` prints on the house’s machine'
+		: 'This house lets in only people with a key'
 // ── Docs and tasks ────────────────────────────────────────────────────────
 
 const KIND = 'arbe.message'
