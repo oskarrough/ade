@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.12
+
+- Starts ade by itself on first launch, with nothing to set up first.
+- Switch server… in the House menu points the window at another ade; switching stops a first-time setup still under way.
+- Send feedback on the error screen: it says plainly that feedback becomes a public GitHub issue, and the startup log and server address go only if you tick them.
+- On Windows, wakes a cold WSL before starting ade, and when WSL can't start, says what to run to fix it.
+- Opens only a server that is ade, starts ade on the port you chose, and says so when something else holds it.
+
 ## 0.1.11
 
 - Opens on a calm Starting ade page instead of a browser error, saying what it's waiting for (WSL, the server, your threads), and goes in once your threads have drawn. A warm start goes straight in.
