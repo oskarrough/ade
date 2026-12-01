@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 git fetch --quiet --tags origin main
+commit=$(git rev-parse origin/main)
 previous=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
 if [ -n "${1:-}" ]; then
 	version="${1#v}"
@@ -27,13 +28,13 @@ if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
 	exit 1
 fi
 if [ -n "$previous" ]; then
-	notes=$(git log --format=%s "$previous..origin/main")
+	notes=$(git log --format=%s "$previous..$commit")
 	[ -n "$notes" ] || {
 		echo "main hasn't changed since $previous" >&2
 		exit 1
 	}
 else
-	notes=$(git log --format=%s -n 20 origin/main)
+	notes=$(git log --format=%s -n 20 "$commit")
 fi
 
 key="${MYGO_UPDATER_PRIVATE_KEY:-$(cat "${MYGO_UPDATER_KEY_FILE:-$HOME/.config/mygo/update-keys/mygo-update.key}")}" || {
@@ -42,7 +43,7 @@ key="${MYGO_UPDATER_PRIVATE_KEY:-$(cat "${MYGO_UPDATER_KEY_FILE:-$HOME/.config/m
 }
 files=$(mktemp -d)
 trap 'rm -rf "$files"' EXIT
-git archive origin/main | tar -x -C "$files"
+git archive "$commit" | tar -x -C "$files"
 digest=$(HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh apps/desktop/house.sh digest "$files" "$tag")
 signature=$(KEY="$key" node -e '
 	const crypto = require("node:crypto")
@@ -54,8 +55,13 @@ signature=$(KEY="$key" node -e '
 	console.log(crypto.sign(null, Buffer.from(process.argv[1], "hex"), privateKey).toString("base64"))
 ' "$digest" "$(sed -n 's/^update_key=//p' apps/desktop/house.sh)")
 
+HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh apps/desktop/house.sh verify "$files" "$tag" "$signature" || {
+	echo "Signature didn't verify against the archived files; aborting $tag" >&2
+	exit 1
+}
+
 git tag --annotate --cleanup=verbatim --message "$notes
 
-Signature: $signature" "$tag" origin/main
+Signature: $signature" "$tag" "$commit"
 git push --quiet origin "refs/tags/$tag"
 echo "Released main as $tag, with $(printf '%s\n' "$notes" | wc -l | tr -d ' ') changes since ${previous:-the start}"

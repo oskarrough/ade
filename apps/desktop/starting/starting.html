@@ -5,8 +5,10 @@
 		<title>arbe desktop</title>
 		<script>
 			// The theme you pinned in ade, which the app remembers for this page; none follows the system
-			const theme = new URLSearchParams(location.search).get('theme')
+			const params = new URLSearchParams(location.search)
+			const theme = params.get('theme')
 			if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+			const switchMode = params.get('switch') === '1'
 		</script>
 		<style>
 			/* ade's own type, colours, button and disclosure, from apps/client/base.css, with the fonts beside this page,
@@ -30,6 +32,7 @@
 				--ink: CanvasText;
 				--mute: color-mix(in srgb, CanvasText 58%, Canvas);
 				--line: color-mix(in srgb, CanvasText 14%, Canvas);
+				--edge: color-mix(in srgb, CanvasText 28%, Canvas);
 				--tint: color-mix(in srgb, CanvasText 5%, Canvas);
 				--wait: #d39a00;
 				--pick: #3b7be0;
@@ -78,12 +81,12 @@
 			main {
 				--app-region: no-drag;
 			}
-			/* Nothing until the app says which page this is, starting or failed */
+			/* Nothing until the app says which page this is, starting, failed or switching */
 			body:not(.told) main {
 				visibility: hidden;
 			}
-			/* Starting, its words wait a moment, so a quick start shows none; an error shows at once */
-			body:not(.failed) main {
+			/* Starting, its words wait a moment on first load so a quick start shows none; once visible or on retry, show at once */
+			body:not(.failed):not(.switching):not(.instant) main {
 				opacity: 0;
 				animation: shows 0.2s cubic-bezier(0.23, 1, 0.32, 1) 0.4s forwards;
 			}
@@ -114,18 +117,40 @@
 					opacity: 0.25;
 				}
 			}
-			body:not(.failed) main {
+			body.stopped h1::before {
+				background: var(--danger);
+				animation: none;
+			}
+			body.switching h1::before {
+				display: none;
+			}
+			body:not(.failed):not(.switching) main {
 				text-align: center;
 			}
-			body:not(.failed) h1 {
+			body:not(.failed):not(.switching) h1 {
 				justify-content: center;
 				font-weight: 500;
 			}
-			body:not(.failed) h1::before {
+			body:not(.failed):not(.switching) h1::before {
 				background: var(--mute);
 			}
-			body:not(.failed) .failed,
-			body.failed .starting {
+			main > .starting,
+			main > .failed,
+			main > .switching-view {
+				display: none;
+			}
+			body:not(.failed):not(.switching) main > .starting {
+				display: block;
+			}
+			body.failed:not(.switching) main > .failed {
+				display: block;
+			}
+			body.switching main > .switching-view {
+				display: block;
+			}
+			body.stopped .waiting-copy,
+			body:not(.stopped) .stopped-copy,
+			body:not(.stopped) #try {
 				display: none;
 			}
 			p {
@@ -166,8 +191,13 @@
 			}
 			.actions {
 				margin-top: var(--space-4);
+				display: flex;
+				align-items: center;
+				gap: var(--space-2);
+				flex-wrap: wrap;
 			}
 			input,
+			textarea,
 			button {
 				font: var(--text-ui) / var(--text-ui-line) var(--font-ui);
 				padding: calc(var(--space-1) + 1px) var(--space-2);
@@ -177,16 +207,81 @@
 				color: var(--ink);
 				min-width: 0;
 			}
+			textarea {
+				width: 100%;
+				resize: vertical;
+			}
 			button {
 				cursor: pointer;
 				user-select: none;
 			}
-			button:active {
+			button:active:not(:disabled) {
 				transform: scale(0.97);
+			}
+			button:disabled {
+				opacity: 0.55;
+				cursor: default;
+			}
+			button.primary {
+				border-color: transparent;
+				background: var(--ink);
+				color: Canvas;
+			}
+			button.primary:disabled {
+				background: var(--edge);
+				opacity: 1;
+			}
+			button.ghost {
+				border-color: transparent;
+				background: none;
+				color: var(--mute);
+			}
+			.feedback-panel {
+				margin-top: var(--space-3);
+				padding-top: var(--space-3);
+				border-top: 1px solid var(--line);
+			}
+			.feedback-panel form {
+				display: flex;
+				flex-direction: column;
+				gap: var(--space-2);
+				margin-top: 0;
+			}
+			.attach {
+				display: flex;
+				align-items: center;
+				gap: var(--space-2);
+				font-size: var(--text-small);
+				line-height: var(--text-small-line);
+				color: var(--mute);
+				user-select: none;
+			}
+			.attach input {
+				padding: 0;
+				margin: 0;
+				width: auto;
+			}
+			.row {
+				display: flex;
+				align-items: center;
+				gap: var(--space-2);
+			}
+			.feedback-sent {
+				margin-top: var(--space-3);
+				font-size: var(--text-small);
+				color: var(--mute);
 			}
 			details {
 				margin-top: var(--space-6);
 				color: var(--mute);
+				text-align: left;
+			}
+			.starting details {
+				font-size: var(--text-small);
+				line-height: var(--text-small-line);
+			}
+			.starting summary {
+				margin-inline: auto;
 			}
 			/* A disclosure points right while closed and down while open, after its line */
 			summary {
@@ -212,12 +307,12 @@
 			details[open] > summary::after {
 				rotate: 90deg;
 			}
-			form {
+			form.server-form {
 				display: flex;
 				gap: var(--space-2);
 				margin-top: var(--space-3);
 			}
-			input {
+			form.server-form input {
 				flex: 1;
 			}
 			output {
@@ -225,6 +320,9 @@
 				margin-top: var(--space-2);
 				color: var(--danger);
 				font-size: var(--text-small);
+			}
+			output:empty {
+				display: none;
 			}
 		</style>
 	</head>
@@ -234,63 +332,195 @@
 				<h1>Starting ade</h1>
 				<p class="step"></p>
 				<p class="detail"></p>
-			</div>
-			<div class="failed">
-				<h1>Can't reach ade</h1>
-				<p>
-					<span class="nothing">Nothing answers at <code class="server"></code>. </span>Trying again
-					every few seconds; ade opens by itself once it's up.
-				</p>
-				<p class="house"></p>
-				<p class="actions"><button type="button" id="try">Try now</button></p>
 				<details>
 					<summary>Use another server</summary>
-					<form>
+					<form class="server-form">
 						<input name="server" spellcheck="false" aria-label="Server address" />
-						<button>Connect</button>
+						<button type="submit">Connect</button>
 					</form>
 					<output></output>
 				</details>
 			</div>
+			<div class="failed">
+				<h1 class="stopped-copy">Couldn’t start ade</h1>
+				<h1 class="waiting-copy">Can’t reach ade</h1>
+				<p class="stopped-copy">
+					ade couldn’t finish starting on this computer. Try again, or send the log to the devs.
+				</p>
+				<p class="waiting-copy">
+					Nothing answers at <code class="server"></code>. Checking every few seconds — ade opens by
+					itself once it’s up.
+				</p>
+				<p class="house"></p>
+				<p class="actions">
+					<button type="button" class="primary" id="try">Try again</button>
+					<button type="button" id="feedback-toggle">Send feedback</button>
+				</p>
+				<div class="feedback-panel" id="feedback-panel" hidden>
+					<form id="feedback-form">
+						<textarea
+							name="message"
+							rows="3"
+							placeholder="What happened? (optional if the log says enough)"
+						></textarea>
+						<label class="attach">
+							<input type="checkbox" name="includeLog" checked />
+							<span>Include app version, OS, and startup log</span>
+						</label>
+						<div class="row">
+							<button type="submit" class="primary" id="feedback-send">Send</button>
+							<button type="button" class="ghost" id="feedback-cancel">Cancel</button>
+						</div>
+						<output id="feedback-error"></output>
+					</form>
+				</div>
+				<p class="feedback-sent" id="feedback-sent" hidden>Sent — thanks.</p>
+				<details>
+					<summary>Use another server</summary>
+					<form class="server-form">
+						<input name="server" spellcheck="false" aria-label="Server address" />
+						<button type="submit">Connect</button>
+					</form>
+					<output></output>
+				</details>
+			</div>
+			<div class="switching-view">
+				<h1>Use another server</h1>
+				<p>
+					Enter an ade server’s address, like <code>http://localhost:3000</code> or a Tailscale
+					address.
+				</p>
+				<form class="server-form">
+					<input name="server" spellcheck="false" aria-label="Server address" />
+					<button type="submit" class="primary">Connect</button>
+					<button type="button" class="ghost" id="cancel-switch">Cancel</button>
+				</form>
+				<output></output>
+			</div>
 		</main>
 		<script>
 			const $ = (selector) => document.querySelector(selector)
-			$('#try').addEventListener('click', () => mygo.call('Desktop.TryNow'))
+			const $$ = (selector) => document.querySelectorAll(selector)
+			let latest = { server: '', note: '', app: '', platform: '' }
+			let first = true
+
+			if (switchMode) {
+				document.body.classList.add('told', 'switching', 'instant')
+			}
+
 			const show = (element, text) => {
 				if (element.textContent !== text) element.textContent = text
 			}
-			let first = true
-			// The app says when anything changes, and is asked twice a second besides
+
 			const render = (boot) => {
+				latest = boot
 				document.body.classList.add('told')
+				if (boot.failed) document.body.classList.add('instant')
 				document.body.classList.toggle('failed', boot.failed)
-				show($('.step'), boot.step)
-				show($('.detail'), boot.detail)
-				show($('.server'), boot.server)
-				if (first) $('form').server.value = boot.server
-				first = false
-				$('.nothing').hidden = Boolean(boot.note)
+				document.body.classList.toggle('stopped', Boolean(boot.failed && boot.stopped))
+				show($('.step'), boot.step ?? '')
+				show($('.detail'), boot.detail ?? '')
+				show($('.server'), boot.server ?? '')
+				if (first && boot.server) {
+					for (const form of $$('form.server-form')) form.server.value = boot.server
+					first = false
+				}
 				const house = $('.house')
-				if (house.textContent !== boot.note) {
-					house.textContent = boot.note
+				const note = boot.note ?? ''
+				if (house.textContent !== note) {
+					house.textContent = note
 					house.scrollTop = house.scrollHeight
 				}
 			}
-			mygo.on('boot', render)
-			const ask = async () => {
-				const boot = await mygo.call('Desktop.Boot').catch(() => null)
-				if (boot) render(boot)
-				setTimeout(ask, 500)
-			}
-			ask()
-			$('form').addEventListener('submit', (event) => {
-				event.preventDefault()
-				const out = $('output')
-				out.textContent = ''
-				mygo.call('Desktop.SetServer', event.target.server.value).catch((error) => {
-					out.textContent = error.message ?? String(error)
-				})
+
+			$('#try').addEventListener('click', () => {
+				// Flip immediately into Starting ade so the click feels instant even before the poll ticks
+				document.body.classList.add('instant')
+				document.body.classList.remove('failed', 'stopped')
+				show($('.step'), 'Starting the server')
+				show($('.detail'), '')
+				$('#feedback-panel').hidden = true
+				mygo.call('Desktop.TryNow').catch(() => {})
 			})
+
+			$('#cancel-switch').addEventListener('click', () => {
+				mygo.call('Desktop.CancelSwitch').catch(() => {})
+			})
+
+			for (const form of $$('form.server-form')) {
+				form.addEventListener('submit', (event) => {
+					event.preventDefault()
+					const out = form.parentElement.querySelector('output')
+					out.textContent = ''
+					mygo.call('Desktop.SetServer', form.server.value).catch((error) => {
+						out.textContent = error.message ?? String(error)
+					})
+				})
+			}
+
+			const feedbackPanel = $('#feedback-panel')
+			const feedbackForm = $('#feedback-form')
+			const feedbackSend = $('#feedback-send')
+			const feedbackError = $('#feedback-error')
+			const feedbackSent = $('#feedback-sent')
+
+			$('#feedback-toggle').addEventListener('click', () => {
+				const opening = feedbackPanel.hidden
+				feedbackPanel.hidden = !opening
+				feedbackSent.hidden = true
+				feedbackError.textContent = ''
+				if (opening) feedbackForm.message.focus()
+			})
+
+			$('#feedback-cancel').addEventListener('click', () => {
+				feedbackPanel.hidden = true
+				feedbackError.textContent = ''
+			})
+
+			feedbackForm.addEventListener('submit', async (event) => {
+				event.preventDefault()
+				feedbackError.textContent = ''
+				const message = feedbackForm.message.value.trim()
+				const includeLog = feedbackForm.includeLog.checked
+				const hasLog = Boolean(latest.note?.trim())
+				if (!message && !(includeLog && hasLog)) {
+					feedbackError.textContent = 'Write a note first.'
+					return
+				}
+				const parts = []
+				if (includeLog) {
+					const meta = ['arbe desktop', latest.app, latest.platform, 'startup']
+						.filter(Boolean)
+						.join(' · ')
+					parts.push(`[${meta}]`)
+					if (latest.server) parts.push(`Server: ${latest.server}`)
+				}
+				if (message) parts.push(message)
+				if (includeLog && hasLog) parts.push(`---\n${latest.note.trim()}`)
+				feedbackSend.disabled = true
+				feedbackSend.textContent = 'Sending…'
+				try {
+					await mygo.call('Desktop.SendFeedback', parts.join('\n\n'))
+					feedbackForm.message.value = ''
+					feedbackPanel.hidden = true
+					feedbackSent.hidden = false
+				} catch (error) {
+					feedbackError.textContent = `Couldn’t send feedback: ${error.message ?? String(error)}`
+				} finally {
+					feedbackSend.disabled = false
+					feedbackSend.textContent = 'Send'
+				}
+			})
+
+			if (window.mygo) {
+				mygo.on('boot', render)
+				const ask = async () => {
+					const boot = await mygo.call('Desktop.Boot').catch(() => null)
+					if (boot) render(boot)
+					setTimeout(ask, 500)
+				}
+				ask()
+			}
 		</script>
 	</body>
 </html>

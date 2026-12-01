@@ -31,13 +31,17 @@ import (
 var houseScript string
 
 type house struct {
-	// Start is whether the app starts the house when nothing answers; nil
-	// until asked.
+	// Start is whether the app starts the house when nothing answers; true by
+	// default (nil means on).
 	Start *bool `json:"start,omitempty"`
 	// Dir is the folder it starts in, the runner's folder; "~" by default.
 	Dir string `json:"dir,omitempty"`
 	// Command starts it, as you would in a terminal there; "ade" by default.
 	Command string `json:"command,omitempty"`
+}
+
+func (h house) starts() bool {
+	return h.Start == nil || *h.Start
 }
 
 func (h house) dir() string {
@@ -148,14 +152,8 @@ func noteLog(out string) {
 // page turns into the error page, saying why.
 func startHouse() bool {
 	h := loadHouse()
-	if h.Start == nil {
-		start := askToStart()
-		h = loadHouse()
-		h.Start = &start
-		saveHouse(h)
-	}
-	if !*h.Start {
-		boot.fail("")
+	if !h.starts() {
+		boot.fail("", false)
 		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -163,15 +161,21 @@ func startHouse() bool {
 	out, err := runHouse(ctx, "start", h)
 	noteLog(out)
 	if err != nil {
-		boot.fail("Couldn't start the house: " + err.Error())
+		boot.fail("Couldn't start ade.\n"+err.Error(), true)
 		return false
 	}
 	boot.Lock()
 	boot.installing = strings.HasSuffix(out, "installing")
-	boot.starting, boot.failed, boot.note = true, false, ""
+	boot.starting, boot.failed, boot.stopped, boot.note = true, false, false, ""
 	boot.Unlock()
 	boot.tell()
 	return true
+}
+
+func stopHouse() {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, _ = runHouse(ctx, "stop", loadHouse())
 }
 
 // boot is how far the window is from showing ade, for the starting page: the
@@ -184,6 +188,7 @@ type bootState struct {
 	installing bool // the house is fetching ade the first time
 	starting   bool // this app started the house and waits for it
 	failed     bool
+	stopped    bool // local startup stopped and won't auto-retry until Try again
 	note       string
 }
 
@@ -198,17 +203,31 @@ func (b *bootState) set(step string) {
 }
 
 // fail turns the starting page into the error page.
-func (b *bootState) fail(note string) {
+func (b *bootState) fail(note string, stopped bool) {
 	b.Lock()
-	b.failed, b.note = true, note
+	b.failed, b.stopped, b.note = true, stopped, note
 	b.Unlock()
 	b.tell()
 }
 
-func (b *bootState) failing() bool {
+// retry switches the page back into Starting ade immediately on click.
+func (b *bootState) retry() {
+	b.Lock()
+	b.failed, b.stopped, b.note, b.step = false, false, "", "Starting the server"
+	b.Unlock()
+	b.tell()
+}
+
+func (b *bootState) isStopped() bool {
 	b.Lock()
 	defer b.Unlock()
-	return b.failed
+	return b.stopped
+}
+
+func (b *bootState) isInstalling() bool {
+	b.Lock()
+	defer b.Unlock()
+	return b.installing
 }
 
 // bootChanged tells the starting page at once, between its own asks.
@@ -223,23 +242,37 @@ func (b *bootState) tell() {
 // Boot is what the starting page shows, asked twice a second: a step under
 // "Starting ade", or, once Failed, the error page with its note.
 type Boot struct {
-	Server string `json:"server"`
-	Step   string `json:"step"`
-	Detail string `json:"detail"`
-	Failed bool   `json:"failed"`
-	Note   string `json:"note"`
+	Server   string `json:"server"`
+	Step     string `json:"step"`
+	Detail   string `json:"detail"`
+	Failed   bool   `json:"failed"`
+	Stopped  bool   `json:"stopped"`
+	Note     string `json:"note"`
+	App      string `json:"app"`
+	Platform string `json:"platform"`
 }
 
 func (Desktop) Boot() Boot {
 	boot.Lock()
 	defer boot.Unlock()
+	state := Boot{
+		Server:   origin,
+		App:      mygo.App.Version(),
+		Platform: runtime.GOOS + "/" + runtime.GOARCH,
+	}
 	if boot.failed {
-		return Boot{Server: origin, Failed: true, Note: boot.note}
+		state.Failed = true
+		state.Stopped = boot.stopped
+		state.Note = boot.note
+		return state
 	}
 	if boot.installing {
-		return Boot{Server: origin, Step: "Setting up ade, the first time only; it takes a minute or two", Detail: lastLines(1)}
+		state.Step = "Setting up ade, the first time only; it takes a minute or two"
+		state.Detail = lastLines(1)
+		return state
 	}
-	return Boot{Server: origin, Step: boot.step}
+	state.Step = boot.step
+	return state
 }
 
 // lastLines is the end of the house log.
@@ -253,7 +286,7 @@ func lastLines(n int) string {
 }
 
 // houseStopped turns the starting page into the error page when the house it
-// waits for stops, with the log's last lines; Try now starts it again.
+// waits for stops, with the log's last lines; Try again starts it again.
 func houseStopped() bool {
 	boot.Lock()
 	starting := boot.starting
@@ -268,9 +301,9 @@ func houseStopped() bool {
 		return false
 	}
 	boot.Lock()
-	boot.starting = false
+	boot.starting, boot.installing = false, false
 	boot.Unlock()
-	boot.fail("The house stopped; the log says why: " + houseLog + "\n" + lastLines(8))
+	boot.fail("ade stopped before it was ready.\nLog: "+houseLog+"\n\n"+lastLines(10), true)
 	return true
 }
 
@@ -281,7 +314,7 @@ func houseStopped() bool {
 func updateHouse() {
 	told := ""
 	for {
-		if h := loadHouse(); h.Start != nil && *h.Start && local(origin) {
+		if h := loadHouse(); h.starts() && local(origin) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			out, _ := runHouse(ctx, "update", h)
 			cancel()
@@ -313,24 +346,6 @@ func tooOld(release, need string) {
 			updater.CheckForUpdates()
 		}
 	})
-}
-
-func askToStart() bool {
-	answer := make(chan bool, 1)
-	mygo.RunOnMain(func() {
-		res, err := mygo.Dialog.Message(mygo.MessageOptions{
-			Parent:  win,
-			Title:   "arbe desktop",
-			Message: "Start ade when it isn't running?",
-			Detail: fmt.Sprintf("Nothing answers at %s. arbe desktop can start the server and a runner here, running %q in your home folder, and leave them running when you close the window. Change it later in the House menu (Alt).",
-				origin, "ade"),
-			Buttons:       []string{"Start ade", "Not now"},
-			DefaultButton: 0,
-			CancelButton:  1,
-		})
-		answer <- err == nil && res.Button == 0
-	})
-	return <-answer
 }
 
 // Login opens pi in a terminal on this machine, to log in to a model with
@@ -409,9 +424,9 @@ func houseItem() *mygo.MenuItem {
 	h := loadHouse()
 	return &mygo.MenuItem{Label: "House", Submenu: []*mygo.MenuItem{
 		{
-			Label:   "Start house when it's down",
+			Label:   "Start ade when it's down",
 			Type:    mygo.MenuItemCheckbox,
-			Checked: h.Start != nil && *h.Start,
+			Checked: h.starts(),
 			Click: func(item *mygo.MenuItem, _ *mygo.Window) {
 				h := loadHouse()
 				on := item.IsChecked()
@@ -426,6 +441,9 @@ func houseItem() *mygo.MenuItem {
 				}
 			},
 		},
+		{Label: "Switch server…", Click: func(*mygo.MenuItem, *mygo.Window) {
+			openSwitchServer()
+		}},
 		{Label: "Open house log", Click: func(*mygo.MenuItem, *mygo.Window) {
 			if houseLog != "" {
 				go mygo.Shell.OpenPath(houseLog)

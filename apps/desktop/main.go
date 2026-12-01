@@ -155,11 +155,15 @@ func (Desktop) Menu(ctx context.Context, labels []string) int {
 }
 
 // SetServer points the app at another ade server and starts it again there,
-// so the new server's page is the one trusted.
+// so the new server's page is the one trusted. If the user switches away while
+// first-time setup is running locally, stop that setup cleanly.
 func (Desktop) SetServer(raw string) error {
 	found, ok := originOf(raw)
 	if !ok {
 		return fmt.Errorf("%q is not an http or https address", raw)
+	}
+	if boot.isInstalling() {
+		stopHouse()
 	}
 	s := loadSettings()
 	s.URL, s.Last = found, ""
@@ -168,13 +172,81 @@ func (Desktop) SetServer(raw string) error {
 	return nil
 }
 
+const feedbackURL = "https://inkast.0sk.ar/6p2svsdt"
+
+// SendFeedback posts plain-text feedback to inkast from Go so it never hits
+// custom-scheme CORS quirks in the system webview.
+func (Desktop) SendFeedback(text string) error {
+	body := strings.TrimSpace(text)
+	if body == "" {
+		return fmt.Errorf("write something first")
+	}
+	if len(body) > 3900 {
+		cut := 3900
+		for cut > 0 && (body[cut]&0xc0) == 0x80 {
+			cut--
+		}
+		body = body[:cut]
+	}
+	client := http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Post(feedbackURL, "text/plain; charset=utf-8", strings.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("feedback server answered %d", resp.StatusCode)
+	}
+	return nil
+}
+
+var (
+	returnToMu sync.Mutex
+	returnTo   string
+)
+
+// openSwitchServer shows the starting page in its switch-server mode, from the
+// House menu, keeping the current ade URL so Cancel goes back to it.
+func openSwitchServer() {
+	if win == nil {
+		return
+	}
+	mygo.RunOnMain(func() {
+		if current := win.Page().URL(); sameOrigin(current) {
+			returnToMu.Lock()
+			returnTo = current
+			returnToMu.Unlock()
+		}
+		_ = win.Page().LoadURL(startingURL() + "&switch=1")
+	})
+}
+
+// CancelSwitch leaves the switch-server view and returns to ade or the starting page.
+func (Desktop) CancelSwitch() {
+	if win == nil {
+		return
+	}
+	waiting.Lock()
+	isWaiting := waiting.on
+	waiting.Unlock()
+	returnToMu.Lock()
+	target := returnTo
+	returnToMu.Unlock()
+	if isWaiting || target == "" {
+		target = startingURL()
+	}
+	mygo.RunOnMain(func() { _ = win.Page().LoadURL(target) })
+}
+
 // The starting page: in front of ade while it comes up, with the step it's
 // on, until your threads load; the error page once something went wrong. It
 // asks how far along things are twice a second.
 var tryNow = make(chan struct{}, 1)
 
-// TryNow checks the server at once, and starts the house again if it stopped.
+// TryNow flips the page straight back into Starting ade and kicks the startup
+// loop to start the house again.
 func (Desktop) TryNow() {
+	boot.retry()
 	select {
 	case tryNow <- struct{}{}:
 	default:
@@ -288,7 +360,7 @@ func waitForServer(target string) {
 
 	shown := time.Now()
 	boot.Lock()
-	boot.step, boot.failed, boot.note, boot.installing, boot.starting = "", false, "", false, false
+	boot.step, boot.failed, boot.stopped, boot.note, boot.installing, boot.starting = "", false, false, "", false, false
 	boot.Unlock()
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
 
@@ -313,6 +385,13 @@ func waitForServer(target string) {
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(target) })
 }
 
+func checkWait(home bool) time.Duration {
+	if home {
+		return 2 * time.Second
+	}
+	return 5 * time.Second
+}
+
 // untilReady waits until ready, saying on the starting page what it waits
 // for, and turning it into the error page when something went wrong: the
 // house stopped, ade hasn't come up in a long while, it answers but not with
@@ -328,21 +407,32 @@ func untilReady(home bool) (waited bool) {
 	}
 	switch {
 	case !home:
-		boot.fail("")
+		boot.fail("", false)
 	case !reachable():
 		boot.set("Starting the server")
 		startHouse()
 	}
 	began := time.Now()
 	var answered time.Time
-	for checks := 1; !ready(5 * time.Second); checks++ {
+	for checks := 1; !ready(checkWait(home)); checks++ {
+		if boot.isStopped() {
+			select {
+			case <-time.After(2 * time.Second):
+			case <-tryNow:
+				began, answered = time.Now(), time.Time{}
+				if home && !reachable() {
+					startHouse()
+				}
+			}
+			continue
+		}
 		if reachable() {
 			if answered.IsZero() {
 				answered = time.Now()
 			}
 			boot.set("Loading your threads")
 			if time.Since(answered) > stuck {
-				boot.fail("ade answers at " + origin + " but hasn't loaded your threads in " + stuck.String() + ". The house log may say why: " + houseLog + "\n" + lastLines(8))
+				boot.fail("ade answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
 			}
 		} else {
 			answered = time.Time{}
@@ -354,26 +444,18 @@ func untilReady(home bool) (waited bool) {
 			}
 			boot.Unlock()
 			if home && time.Since(began) > limit {
-				boot.fail("ade hasn't answered at " + origin + " in " + limit.String() + ". The house log may say why: " + houseLog + "\n" + lastLines(8))
+				boot.fail("ade hasn't answered at "+origin+" in "+limit.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
 			}
 		}
 		select {
 		case <-time.After(time.Second):
 		case <-tryNow:
-			failed := boot.failing()
-			// Stopped, it starts again; slow, it gets another while
-			if failed && home && !reachable() {
-				began = time.Now()
+			began, answered = time.Now(), time.Time{}
+			if home && !reachable() {
 				startHouse()
-			} else if failed {
-				boot.Lock()
-				boot.failed = false
-				boot.Unlock()
-				boot.tell()
-				began, answered = time.Now(), time.Time{}
 			}
 		}
-		if checks%5 == 0 && houseStopped() {
+		if checks%2 == 0 && houseStopped() {
 			answered = time.Time{}
 		}
 	}

@@ -175,7 +175,7 @@ fetch_ade() {
 	echo "Fetching ade $tag"
 	curl -fsSL "https://codeload.github.com/${ADE_REPO:-oskarrough/ade}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
 	if ! verify "$staging" "$tag" "$(field "$found" signature)"; then
-		echo "ade $tag isn't signed with arbe desktop's update key; it stays out" >&2
+		echo "Could not verify ade $tag's release signature; refusing to install it" >&2
 		rm -rf "$staging"
 		return 1
 	fi
@@ -237,7 +237,7 @@ start)
 	echo "$! $token" > "$pidfile"
 	sleep 1
 	if ! ours; then
-		echo "It stopped at once; the log says why: $log" >&2
+		echo "ade stopped right after starting. Log: $log" >&2
 		tail -n 15 "$log" >&2
 		exit 1
 	elif own_ade && [ ! -f "$own/ade/bin.js" ]; then
@@ -296,9 +296,20 @@ update)
 	*) exit 1 ;;
 	esac
 	;;
+stop)
+	if ours; then
+		kill -TERM -- -"$pid" 2> /dev/null || kill -TERM "$pid" 2> /dev/null
+		rm -f "$pidfile"
+	fi
+	echo stopped
+	;;
 digest)
 	# For scripts/release.sh, which signs it
 	digest "$2" "$3"
+	;;
+verify)
+	# For scripts/release.sh, which checks the tag it's about to push
+	verify "$2" "$3" "$4"
 	;;
 key)
 	# The owner key, from beside the store as the CLI reads it, for the window to come in as the owner
