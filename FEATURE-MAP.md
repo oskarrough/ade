@@ -12,9 +12,10 @@ server/
     ownAnswer, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
     botsByName, convertBots           a store whose bots are keyed by name, converted at startup after a backup
     fromAde, convertFromAde           a store with ade's kinds and read tables, renamed to arbe's at startup after a backup
+    (shared runners)                  runners stored with `owner`/`allow` lose them at startup after a backup
     adeCookie                         a browser's key under ade's cookie name, kept again under arbe's
     memberKey                         a bot an older message names, by the thread's `aliases`
-    address, whom, modelOn, reach     whom a `to` asks, on which runner and model
+    address, whom, modelOn            whom a `to` asks, on which runner and model
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
     seat                              marks those visitors, and makes a bot named in `to` a member
     post, append, postEntry           write a message and hand it to each agent it asks; setPaused
@@ -42,7 +43,7 @@ server/
     factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
-    anyRunner, mayRun                 `bash` with a `runner`, and the `runners` tool
+    anyRunner                         `bash` with a `runner`, and the `runners` tool
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     forkThread, seenBy, positionAt      forks
     compact, compactingAt             compaction

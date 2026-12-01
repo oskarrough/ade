@@ -154,17 +154,16 @@ export async function server(core) {
 				followed.set(conversation, { thread: threadId, seen: 0, last: 0 })
 	}
 
-	async function folderOf({ runner: name = undefined, dir = undefined }, by) {
+	async function folderOf({ runner: name = undefined, dir = undefined }) {
 		const known = await core.known()
 		const runner = name && known[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
-		core.reach([{ runner: name }], by, known)
 		if (!core.runners.isOnline(name)) throw new Error(`${name} is offline`)
 		return { name, cwd: path.resolve(runner.dir, dir || '.') }
 	}
 
 	async function bring({ runner, dir, session, title }, by) {
-		const { name, cwd } = await folderOf({ runner, dir }, by)
+		const { name, cwd } = await folderOf({ runner, dir })
 		const listed = await core.runners.call(name, { op: 'pi-session-list', cwd }, {})
 		const found = listed?.find((info) => info.path === session || info.id === session)
 		if (!found) throw new Error(`${name} has no pi session ${session} for ${cwd}`)
@@ -264,7 +263,7 @@ export async function server(core) {
 			return { from: first?.kind === SOURCE ? first.data : null }
 		}
 		if (body !== undefined) return bring(body, by)
-		const { name, cwd } = await folderOf(Object.fromEntries(query), by)
+		const { name, cwd } = await folderOf(Object.fromEntries(query))
 		return core.runners.call(name, { op: 'pi-session-list', cwd }, {})
 	}
 

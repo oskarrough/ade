@@ -6,7 +6,7 @@ That's on purpose. Steering agents together is the point.
 
 Owner-only controls are about who runs the settings. They're not a security line.
 
-A machine that holds things you won't share gets `--owner`, which keeps its runner to yourself, or runs its runner as a separate OS user, or lives on a VPS.
+There's no keeping a runner to yourself: whoever gets in uses every runner. A machine that holds things you won't share runs its runner as a separate OS user, lives on a VPS, or stays out of the house.
 
 Arbe has no accounts and no hosted platform. You run it yourself, as the desktop app or as a Node server, and it trusts how a request arrived, never a name the request gives. Arbe has no sandbox.
 
@@ -23,7 +23,7 @@ A public address, or a tunnel other than Tailscale, isn't built or supported.
 
 ## What they can do
 
-Everyone in the house, owner and guests alike, shares every runner, the server's own included, and can read whatever that runner's user can, the owner key too. Start a runner with `--owner` to keep it to yourself.
+Everyone in the house, owner and guests alike, shares every runner, the server's own included, and can read whatever that runner's user can, the owner key too.
 
 Guests can't change settings, restart the server, remake the SQL tables, see invites or read a hook's secret. Anyone can make bots and scheduled tasks; only the owner or a bot's maker changes or forgets it, and only the owner or whoever a task runs as edits, cancels, pauses, resumes, moves or runs it early. Archiving a thread ends its tasks.
 
@@ -52,7 +52,7 @@ An invite link carries its key after `#key=`; the page trades it for the cookie 
 
 Before invites were the only way in, arbe.json could hold `invites` and `ownerLogins`. The server drops both once as it starts, keeping the file as it was beside it as `arbe.json.before-invites-only`.
 
-A runner shows its key, `air_…`, as a bearer, and keeps it in `~/.config/arbe/key.<name>` (mode 600); the server's own runner holds its key in memory only. A new key for a name cuts off the old one. The server enforces `--owner` and `--allow`; the runner enforces `--read-only`, which refuses writes and commands.
+A runner shows its key, `air_…`, as a bearer, and keeps it in `~/.config/arbe/key.<name>` (mode 600); the server's own runner holds its key in memory only. A new key for a name cuts off the old one. Any runner takes work from anyone in the house; the runner itself enforces `--read-only`, which refuses writes and commands.
 
 Hooks (`+hooks`, off by default) open a third listener, the only one meant for the internet: `POST /hooks/<task id>` and nothing else, with a secret per task and caps on size, time and load. Publishing it with `tailscale funnel` is yours to do; arbe never turns Funnel on. Matrix (`+matrix`, off by default) lets the people in `MATRIX_USERS` ask an agent from a room.
 

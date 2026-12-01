@@ -343,8 +343,7 @@ export function ConnectRunner(props) {
 			<//>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
 			<p class="mute">
-				A runner is shared: everyone in this house can run agents on it, as whoever runs it there.
-				Start it with <code>--owner</code> to keep it to yourself.
+				Everyone in this house uses every runner, and their agents run as whoever runs it there.
 			</p>
 			<${Show} when=${minted}>
 				<p class="mute">On that machine, in the folder agents should start in:</p>

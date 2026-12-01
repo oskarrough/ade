@@ -257,7 +257,7 @@ export function server(core) {
 	})
 
 	/** GET /api/checkouts?runner=&dir= says whether a folder is in a repo, so the picker offers a checkout of its own */
-	async function serve(threadId, query, body, by) {
+	async function serve(threadId, query, body) {
 		if (threadId !== undefined) {
 			await core.conversation(threadId)
 			const doc = await core.snapshot(Checkout, threadId)
@@ -268,7 +268,6 @@ export function server(core) {
 		const name = query.get('runner')
 		const runner = name && (await core.known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
-		core.reach([{ runner: name }], by, await core.known())
 		if (!core.runners.isOnline(name)) return { kind: null }
 		const repo = await repoOf(name, core.folder(runner, { dir: query.get('dir') ?? '' }))
 		return { kind: repo?.kind ?? null }

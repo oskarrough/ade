@@ -178,7 +178,7 @@ export function Sharing() {
 							>
 							so they can reach it, then send an invite link so they can enter, under the name you
 							give. Only people with one get in. Invite only people you’d hand your computer to.
-							Their agents run on your runners as you.</small
+							They use every runner here, and their agents run on yours as you.</small
 						>
 					</div>
 					<form

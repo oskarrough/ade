@@ -15,7 +15,7 @@ import { defineExtension } from '@earendil-works/pi-durable'
 
 export const on = true
 
-export function server({ runners, known, reach }) {
+export function server({ runners, known }) {
 	const section = {
 		key: 'project',
 		tag: false,
@@ -32,13 +32,12 @@ export function server({ runners, known, reach }) {
 			return found ? `${found}\n\n${shown}` : shown
 		},
 	}
-	async function serve(threadId, query, body, by) {
+	async function serve(threadId, query, body) {
 		if (threadId !== undefined || body !== undefined)
 			throw new Error('GET /api/context?runner=&dir= lists the skills in a folder')
 		const name = query.get('runner')
 		const runner = name && (await known())[name]
 		if (!runner) throw new Error(`No runner named ${name}`)
-		reach([{ runner: name }], by, await known())
 		if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
 		const dir = path.resolve(runner.dir, query.get('dir') || '.')
 		return { skills: await runners.call(name, { op: 'context', dir, skills: true }, {}) }
