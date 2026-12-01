@@ -720,6 +720,15 @@ button.list-toggle {
 						overflow: hidden;
 						text-overflow: ellipsis;
 					}
+
+					/* Every step's chevron sits at the end of its first line, so opening only turns it */
+					&::after {
+						margin-left: auto;
+					}
+
+					> :is(.in, .label) {
+						padding-right: var(--space-1);
+					}
 				}
 
 				> li.told.handed > details > summary::before,
@@ -818,7 +827,7 @@ button.list-toggle {
 						grid-row: 1;
 					}
 
-					/* Line 1: the other side, its model and a post's mark; line 2, under it: the brief and the chevron. A long
+					/* Line 1: the other side, its model, a post's mark and the chevron; line 2, under it: the brief. A long
 					   title gives way with …, so the model and the mark stay in sight on a narrow screen. */
 					.tool {
 						grid-column: 2;
@@ -850,14 +859,8 @@ button.list-toggle {
 
 					&::after {
 						grid-column: 3;
-						grid-row: 2;
-					}
-
-					/* Open, the whole message takes line 2's place, so the chevron goes up beside the title */
-					details[open] > & {
-						&::after {
-							grid-row: 1;
-						}
+						grid-row: 1;
+						align-self: baseline;
 					}
 
 					.mark {
