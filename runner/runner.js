@@ -22,7 +22,7 @@ import {
 	resolveModelScopeWithDiagnostics,
 	SettingsManager,
 } from '@earendil-works/pi-coding-agent'
-import { dataDir, load, moveFromAde, ownerKeyHere } from '../server/modules.js'
+import { dataDir, localServer, load, moveFromAde, ownerKeyHere } from '../server/modules.js'
 import { box, boxLogin } from './box.js'
 import { runnerBundle, serveRunner } from './protocol.js'
 
@@ -84,10 +84,11 @@ if (args.help) {
   arbe runner rename <old> <new> calls a runner something else; a connected one keeps working.`)
 	process.exit(0)
 }
+const startDir = path.resolve(args.dir?.[0] ?? process.cwd())
 /** Named after its folder, as a runner's name is a word: anything else becomes a dash; a rename in the house wins (below) */
 let name =
 	args.name ||
-	path.basename(path.resolve(args.dir?.[0] ?? process.cwd())).replace(/[^\w.-]+/g, '-') ||
+	path.basename(startDir).replace(/[^\w.-]+/g, '-') ||
 	os.hostname().replace(/[^\w.-]+/g, '-')
 /** A word as a shell reads it back: quoted when it holds anything but plain characters */
 const quoted = (word) =>
@@ -95,10 +96,9 @@ const quoted = (word) =>
 /** The `arbe runner` that starts this one again, with its flags but never its key, `more` in place of those it names */
 const again = (...more) => {
 	const kept = []
-	const flags = argv
-	for (let index = 0; index < flags.length; index++) {
-		const [flag, value] = flags[index].split('=')
-		if (![...more, '--key'].includes(flag)) kept.push(flags[index])
+	for (let index = 0; index < argv.length; index++) {
+		const [flag, value] = argv[index].split('=')
+		if (![...more, '--key'].includes(flag)) kept.push(argv[index])
 		else if (value === undefined) index++
 	}
 	return ['arbe runner', ...[...kept, ...more].map(quoted)].join(' ')
@@ -130,11 +130,7 @@ const saved = (() => {
 })()
 // It starts as it last connected, when named, or in the folder its key was saved in; flags given replace what's kept
 const remembered =
-	!lent &&
-	!args['key-file'] &&
-	(args.name || saved?.dir === path.resolve(args.dir?.[0] ?? process.cwd()))
-		? saved
-		: undefined
+	!lent && !args['key-file'] && (args.name || saved?.dir === startDir) ? saved : undefined
 args.docker ??= remembered?.docker ?? false
 const roots = [
 	...new Set((args.dir ?? remembered?.dirs ?? [process.cwd()]).map((dir) => path.resolve(dir))),
@@ -144,7 +140,7 @@ const server = new URL(
 	args.server ?? remembered?.server ?? (process.env.ARBE_SERVER || 'http://localhost:3000'),
 ).origin
 /** The house is on this machine, dialled by its localhost name */
-const local = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(server)
+const local = localServer(server)
 // What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine
 process.env.ARBE_AGENT_OF = server
 /**
@@ -174,7 +170,6 @@ if (!args.name && saved?.dir && saved.dir !== dir && args.key === saved.key)
 /** Its terminal's lines, kept beside the server's store; the server's own runner prints into the server's log */
 const logFile = path.join(dataDir(), `runner.${name}.log`)
 if (!lent) {
-	mkdirSync(dataDir(), { recursive: true })
 	// Only its owner reads it: it can hold what agents ran and printed
 	appendFileSync(logFile, '', { mode: 0o600 })
 	chmodSync(logFile, 0o600)
@@ -264,7 +259,7 @@ if (args.docker) {
 				stop(
 					`A box can't have ${root}: it holds ${what}, which would make its agents you. Name the project folder:\n  ${again('--dir', '~/code/project')}`,
 				)
-	if (args.login) process.exit(await boxLogin({ name }))
+	if (args.login) process.exit(boxLogin(name))
 	if (local)
 		stop(
 			`A box reaches the house over the network, never this machine's localhost, where it would count as the owner. Name the house's tailnet address, as Runners shows it:\n  ${again('--server', 'https://<machine>.ts.net')}`,
@@ -485,8 +480,7 @@ const offers = async () => {
 	}
 }
 
-/** Whether it said its default model doesn't resolve */
-let told = false
+let warnedDefault = false
 async function connect() {
 	const { model, thinkingLevel, error } = defaultModel()
 	const query = new URLSearchParams({
@@ -504,7 +498,7 @@ async function connect() {
 		...(process.env.ARBE_BOX ? { box: '1' } : {}),
 	})
 	// Once, not at every reconnect; threads that name a model still work
-	if (error && !told) {
+	if (error && !warnedDefault) {
 		const loggedIn = (await models.getAvailable().catch(() => [])).some(
 			({ provider }) => provider !== 'echo',
 		)
@@ -513,7 +507,7 @@ async function connect() {
 				? `pi's default model doesn't resolve: ${error}. Threads that name no model fail on ${name} until you set one in pi (/model).`
 				: "pi isn't logged in, so only echo answers: install pi (`npm i -g @earendil-works/pi-coding-agent`), run `pi`, then `/login`.",
 		)
-		told = true
+		warnedDefault = true
 	}
 	for (const folder of folders()) query.append('folder', folder)
 	const socket = new WebSocket(`${server.replace(/^http/, 'ws')}/ws?${query}`, {

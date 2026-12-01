@@ -78,37 +78,29 @@ const peek = (name, command, input) =>
 	)
 const docker = (args, options = {}) => spawnSync('docker', args, { encoding: 'utf8', ...options })
 
-/** pi packages from npm or git that this machine's pi has and the box's doesn't */
-function missingPackages(name) {
-	const listed = (text) => {
-		try {
-			return (JSON.parse(text).packages ?? []).map((item) => item.source ?? item)
-		} catch {
-			return []
-		}
-	}
-	let here = []
+function piSettings(name = undefined) {
 	try {
-		here = listed(readFileSync(path.join(getAgentDir(), 'settings.json'), 'utf8'))
-	} catch {}
-	const there = listed(peek(name, 'cat ~/.pi/agent/settings.json').stdout)
-	return here.filter((source) => /^(npm:|git:|https?:)/.test(source) && !there.includes(source))
+		return JSON.parse(
+			name === undefined
+				? readFileSync(path.join(getAgentDir(), 'settings.json'), 'utf8')
+				: peek(name, 'cat ~/.pi/agent/settings.json 2>/dev/null || echo {}').stdout,
+		)
+	} catch {
+		return undefined
+	}
 }
 
-/** This machine's pi defaults the box's pi doesn't have yet, written into its settings; the box's own stay */
-function carryDefaults(name) {
-	const read = (text) => {
-		try {
-			return JSON.parse(text)
-		} catch {
-			return undefined
-		}
-	}
-	let here = {}
+function packageSources(settings) {
 	try {
-		here = read(readFileSync(path.join(getAgentDir(), 'settings.json'), 'utf8')) ?? {}
-	} catch {}
-	const there = read(peek(name, 'cat ~/.pi/agent/settings.json 2>/dev/null || echo {}').stdout)
+		return (settings?.packages ?? []).map((item) => item.source ?? item)
+	} catch {
+		return []
+	}
+}
+
+function carryDefaults(name) {
+	const here = piSettings() ?? {}
+	const there = piSettings(name)
 	if (!there) return
 	const missing = [
 		'defaultProvider',
@@ -128,18 +120,21 @@ function carryDefaults(name) {
 /** The box built, with this machine's pi extensions added to its home; false, and said why, when it can't be */
 function ready(name) {
 	if (docker(['info'], { stdio: 'ignore' }).status !== 0) {
-		say("Docker isn't running here. Start it, then run this again.")
+		console.log("Docker isn't running here. Start it, then run this again.")
 		return false
 	}
 	const first = docker(['image', 'inspect', image], { stdio: 'ignore' }).status !== 0
 	console.log(first ? 'Building the box, a few minutes the first time…' : 'Building the box…')
 	const built = docker(['build', '-q', '-t', image, '-'], { input: dockerfile })
 	if (built.status !== 0) {
-		say(`Building the box failed:\n${built.stderr}`)
+		console.log(`Building the box failed:\n${built.stderr}`)
 		return false
 	}
 
-	const packages = missingPackages(name)
+	const there = packageSources(piSettings(name))
+	const packages = packageSources(piSettings()).filter(
+		(source) => /^(npm:|git:|https?:)/.test(source) && !there.includes(source),
+	)
 	if (packages.length)
 		console.log(
 			`Adding your pi extensions: ${packages.map((source) => source.replace(/^npm:/, '').split('/').at(-1)).join(', ')}`,
@@ -155,7 +150,7 @@ function ready(name) {
 }
 
 /** A shell in the box's home, as `arbe runner --docker --login`, to sign in to its models and GitHub. Answers its exit code. */
-export async function boxLogin({ name }) {
+export function boxLogin(name) {
 	if (!ready(name)) return 1
 	console.log(
 		[
@@ -193,10 +188,12 @@ export async function box({ server, name, key, dirs, flags, loginLine }) {
 		name,
 		"grep -q '\"' ~/.pi/agent/auth.json 2>/dev/null || test -s ~/.claude/.credentials.json || test -s ~/.codex/auth.json",
 	)
-	if (logins.status !== 0)
-		return say(
+	if (logins.status !== 0) {
+		console.log(
 			`\n${name}'s box needs a model login. Sign in to one in its shell, then start ${name} again:\n\n  ${loginLine}\n`,
 		)
+		return 1
+	}
 
 	console.log('Starting the box…')
 	const container = `arbe-runner-${name}`
@@ -226,13 +223,7 @@ exec node ~/.local/share/arbe/runner-updater.js "$server" --name "$name" --key-f
 		],
 		{ stdio: 'inherit', env: { ...process.env, ARBE_KEY: key } },
 	)
-	// Stopping this stops the box, which goes with it
 	for (const signal of ['SIGINT', 'SIGTERM'])
 		process.on(signal, () => docker(['stop', '-t', '5', container], { stdio: 'ignore' }))
 	return new Promise((resolve) => child.on('exit', (code) => resolve(code ?? 0)))
-}
-
-function say(message) {
-	console.log(message)
-	return 1
 }

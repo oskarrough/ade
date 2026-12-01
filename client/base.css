@@ -852,7 +852,7 @@ button[data-danger]:focus-visible:not(:disabled) {
 
 /* A row tints on hover only where clicking anywhere on it does something: one filled by a single .row button or
    link. Where a row holds its own separate buttons instead, only they answer hover; it's their default border
-   change. A module's .about (picked out by its expand button) is itself the click target for everything but its
+   change. A module's text (picked out by its expand button) is itself the click target for everything but its
    switch, so it tints on its own; People reuses the same markup for a row that answers nowhere but its switch, so
    it's left out. */
 @media (hover: hover) and (pointer: fine) {

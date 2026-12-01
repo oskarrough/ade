@@ -81,7 +81,9 @@ export function loadEnvFile() {
 	return file
 }
 
-/** Default store and log folder: $XDG_DATA_HOME/arbe */
+export const localServer = (server) =>
+	/^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(server)
+
 /** The owner key beside this machine's store, or '' where there is none or it can't be read */
 export function ownerKeyHere() {
 	const store = process.env.DB_PATH || path.join(dataDir(), 'arbe.sqlite')
@@ -92,6 +94,7 @@ export function ownerKeyHere() {
 	}
 }
 
+/** Default store and log folder: $XDG_DATA_HOME/arbe */
 export function dataDir() {
 	const dir = path.join(
 		process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'),

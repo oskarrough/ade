@@ -7,7 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
-import { moveFromAde, ownerKeyHere } from '../server/modules.js'
+import { localServer, moveFromAde, ownerKeyHere } from '../server/modules.js'
 
 moveFromAde()
 
@@ -98,8 +98,7 @@ const {
 })
 
 /** The owner's key: ARBE_OWNER_KEY when given; on the server's own machine, the one beside its store */
-const local = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(flags.server)
-const ownerKey = process.env.ARBE_OWNER_KEY || (local ? ownerKeyHere() : '')
+const ownerKey = process.env.ARBE_OWNER_KEY || (localServer(flags.server) ? ownerKeyHere() : '')
 const auth = ownerKey ? { authorization: `Bearer ${ownerKey}` } : {}
 const socketTo = () => new WebSocket(`${flags.server.replace(/^http/, 'ws')}/ws`, { headers: auth })
 
