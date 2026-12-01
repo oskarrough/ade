@@ -5095,11 +5095,15 @@ async function mintKey(name, server, requestKey, by = owner) {
 		return was !== all[name]
 	})
 	if (replaced) runners.kick(name, 4001, `${name}'s key was replaced`)
+	// A runner last seen in a Docker box gets its box back
+	const box = Boolean((await known())[name]?.box)
+	const docker = box ? ' --docker' : ''
 	return {
 		name,
 		key,
-		arbe: `ARBE_KEY=${key} arbe runner --server ${server} --name ${name}`,
-		connect: `curl -fsSL ${server}/connect-runner | ARBE_KEY=${key} sh -s -- --name ${name} --dir .`,
+		box,
+		arbe: `ARBE_KEY=${key} arbe runner --server ${server} --name ${name}${docker}`,
+		connect: `curl -fsSL ${server}/connect-runner | ARBE_KEY=${key} sh -s -- --name ${name} --dir .${docker}`,
 	}
 }
 async function revoke(name, requestKey, by = owner) {

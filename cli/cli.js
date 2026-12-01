@@ -355,9 +355,12 @@ const commands = {
 				'arbe key <name>: name the runner, as threads will address it, like\n  arbe key laptop',
 			)
 		const had = (await api('GET', '/api/runners')).find((runner) => runner.name === name)
-		const { key, arbe, connect } = await api('POST', '/api/runners', { name })
+		const { arbe, connect } = await api('POST', '/api/runners', { name })
+		const heading = had
+			? `A new key for ${name}${had.online ? ', which is cut off until it runs this' : ''}; the old one stops working.`
+			: `A key for ${name}.`
 		console.log(
-			`${had ? `This replaces ${name}'s key: ${name}${had.online ? ' is cut off and' : ''} stays offline until it connects with the line below.` : `A key for the new runner ${name}.`}\n\nOn the runner's machine, in the folder agents should start in:\n  ${arbe}\nwithout arbe installed there:\n  ${connect}\nOn this machine, \`arbe runner --name ${name}\` alone does it.\nTo keep it in a Docker box, so agents see only its folder, add --docker to either line.\n\nARBE_KEY=${key}`,
+			`${heading} In the folder agents should use, run:\n  ${arbe}\nor, without arbe there:\n  ${connect}`,
 		)
 	},
 	async runner() {

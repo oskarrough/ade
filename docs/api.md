@@ -100,6 +100,7 @@ GET    /api/runners                    each runner's row, every one open to anyo
                                        true for one that last connected from `arbe runner --docker`'s box
 POST   /api/runners {name}             a key, and the commands that connect it: `arbe` with arbe, `connect` without; a name another's
                                        runner holds is refused. A guest's runner lists `by`, them
+                                       For a runner whose row has `box`, both commands end in `--docker`
 DELETE /api/runners/:name              its maker's or the owner's; the name stays its maker's
 POST   /api/runners/:name/rename {name}  a new name, anyone's to give: what asks it follows, a connected one keeps working;
                                        a name a runner or a bot has is refused

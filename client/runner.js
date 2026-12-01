@@ -296,23 +296,24 @@ const [boxed, setBoxed] = createSignal(false)
 /** The commands that connect the runner just added, as shown and copied: in a Docker box, they say so */
 function Commands() {
 	const [copied, setCopied] = createSignal('')
-	const line = (which) => `${minted()[which]}${boxed() ? ' --docker' : ''}`
+	const line = (which) => `${minted()[which]}${boxed() && !minted().box ? ' --docker' : ''}`
 	const copy = (which) =>
 		navigator.clipboard
 			.writeText(line(which))
 			.then(() => setCopied(which))
 			.catch(report)
 	const unreachable = () => minted().address === null
+	const inBox = () => boxed() || Boolean(minted().box)
 	return html`
 		<div>
-			<${Show} when=${() => boxed() && unreachable()}>
+			<${Show} when=${() => inBox() && unreachable()}>
 				<p class="mute">
 					A box reaches this house over the network, and nobody can yet. Run
 					<code>tailscale serve --bg ${() => minted().servePort}</code> here, then get the command
 					again.
 				</p>
 			<//>
-			<${Show} when=${() => !(boxed() && unreachable())}>
+			<${Show} when=${() => !(inBox() && unreachable())}>
 				<p class="mute">Run this in the folder agents should use:</p>
 				<div class="command">
 					<pre>${() => line('arbe')}</pre>
