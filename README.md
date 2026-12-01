@@ -17,11 +17,17 @@ There is no hosted cloud, and no accounts. You own the server and everything is 
 
 I recommend the desktop apps:
 
-- [Linux](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz) (or `curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh`)
-- [macOS](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg) (or `curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh`)
-- [Windows](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe)
+- [Linux arbe.tar.gz](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz) 
+- [macOS arbe.dmg](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg)
+- [Windows arbe.exe](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe)
 
-... but you can also run it directly:
+Or one-liner for Linux and macOS:
+
+```shell
+curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh
+```
+
+Or run it via npx:
 
 ```bash
 npx --allow-git=all github:oskarrough/arbe2#semver:*
