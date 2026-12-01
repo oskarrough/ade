@@ -31,7 +31,7 @@ To update, the page's Update button restarts the server in place when its code c
 What it runs lives in `house.json` beside the app's settings (`%AppData%\arbe desktop` on Windows): `start`, `dir` (default `~`) and `command` (default `ade`). Or set it once from a terminal:
 
 ```
-"arbe desktop.exe" -house ~/sites/ade -house-command "SERVE_PORT=3001 ade"
+"arbe desktop.exe" -house ~/sites/arbe2 -house-command "SERVE_PORT=3001 ade"
 "arbe desktop.exe" -house off
 ```
 
