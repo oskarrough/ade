@@ -33,7 +33,7 @@ import { marked, showMessage } from './search.js'
 import { setArchivedPage, setCreatingBot } from './thread-list.js'
 import { openTaskForm } from './schedule.js'
 import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
-import { openVersion } from './settings.js'
+import { openFeedback, openVersion } from './settings.js'
 
 const RECENT = 'ade.recent'
 const readRecent = () => {
@@ -143,6 +143,7 @@ export function Jump() {
 				run: () => toStep('theme'),
 			},
 			{ label: 'What changed', run: openVersion },
+			{ label: 'Send feedback', run: openFeedback },
 			on('usage') && { label: 'Usage', run: openUsage },
 		]
 			.filter(Boolean)

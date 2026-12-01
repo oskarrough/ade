@@ -2901,6 +2901,49 @@ body.resizing {
 	}
 }
 
+.feedback-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-2) var(--space-4);
+
+	> p {
+		margin: 0;
+	}
+
+	> textarea {
+		width: 100%;
+		resize: vertical;
+	}
+
+	.feedback-attach {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+		color: var(--mute);
+		user-select: none;
+
+		> input {
+			width: auto;
+			margin: 0;
+		}
+	}
+
+	.feedback-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+	}
+
+	.feedback-error {
+		color: var(--danger);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+	}
+}
+
 /* A done topic's check sits where an open one's dot does. */
 .recap .rows > li > svg.icon {
 	margin-inline: calc((var(--dot) - var(--icon)) / 2);
