@@ -13,6 +13,27 @@ const open = () =>
 		socket.onerror = reject
 	})
 
+/** A view's rows as a client folds its frames, once they reach `seq`. A frame can carry rows read after the seq it's
+ * stamped with, and a later frame leaves out a row that hasn't changed since, so a write shows in the folded rows, not
+ * necessarily in a frame at or past its seq */
+const rowsAt = (frames, view, seq) => {
+	const rows = new Map()
+	let at = -1
+	for (const frame of frames) {
+		if (frame.view !== view) continue
+		if (frame.reset) rows.clear()
+		for (const { key, row } of frame.put ?? []) rows.set(key, row)
+		for (const key of frame.del ?? []) rows.delete(key)
+		at = frame.seq
+	}
+	return at >= seq ? rows : null
+}
+const reached = (frames, view, seq, test) =>
+	until(async () => {
+		const rows = rowsAt(frames, view, seq)
+		return rows && test(rows) ? rows : null
+	})
+
 const { socket, frames } = await open()
 socket.send(JSON.stringify({ sub: 'runners' }))
 const boot = await until(async () => frames.find((frame) => frame.view === 'runners'))
@@ -46,7 +67,15 @@ const added = await until(async () =>
 	),
 )
 check(
-	Boolean(added) && added.seq >= minted.json.seq,
+	Boolean(added) &&
+		Boolean(
+			await reached(
+				frames,
+				'runners',
+				minted.json.seq,
+				(rows) => rows.get('laptop')?.online === false,
+			),
+		),
 	'the feed puts the minted runner at or past the write seq',
 	JSON.stringify([minted.json, added]),
 )
@@ -110,11 +139,11 @@ check(
 	'revoking a runner returns seq and retrying with the same key succeeds idempotently',
 	JSON.stringify([revoked.json, retriedRevoke.json]),
 )
-const deleted = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === 'runners' && frame.seq >= revoked.json.seq && frame.del?.includes('desktop'),
-	),
+const deleted = await reached(
+	again.frames,
+	'runners',
+	revoked.json.seq,
+	(rows) => !rows.has('desktop'),
 )
 check(
 	Boolean(deleted),
@@ -152,16 +181,9 @@ const madeBot = await api('POST', '/api/bots', {
 	instructions: 'You are ada.',
 	key: 'make-ada',
 })
-const botPut = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === 'bots' &&
-			!frame.reset &&
-			frame.seq >= madeBot.json.seq &&
-			frame.put?.some((item) => item.key === madeBot.json.home),
-	),
-)
-const ada = botPut?.put.find((item) => item.key === madeBot.json.home)?.row
+const ada = (
+	await reached(again.frames, 'bots', madeBot.json.seq, (rows) => rows.has(madeBot.json.home))
+)?.get(madeBot.json.home)
 check(
 	Boolean(ada) &&
 		typeof ada.color === 'number' &&
@@ -174,13 +196,11 @@ check(
 )
 const forgot = await api('DELETE', '/api/bots/ada?key=forget-ada')
 const forgotAgain = await api('DELETE', '/api/bots/ada?key=forget-ada')
-const botDel = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === 'bots' &&
-			frame.seq >= forgot.json.seq &&
-			frame.del?.includes(madeBot.json.home),
-	),
+const botDel = await reached(
+	again.frames,
+	'bots',
+	forgot.json.seq,
+	(rows) => !rows.has(madeBot.json.home),
 )
 check(
 	forgot.status === 200 && forgotAgain.status === 200 && Boolean(botDel),
@@ -198,16 +218,14 @@ await until(
 )
 const parent = (await api('POST', '/api/threads', { title: 'parent' })).json
 const child = (await api('POST', '/api/threads', { title: 'child', parent: parent.id })).json
-const childPut = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === 'threads' &&
-			!frame.reset &&
-			frame.seq >= child.seq &&
-			frame.put?.some((item) => item.key === parent.id && item.row.family?.length === 2),
-	),
-)
-const parentRow = childPut?.put.find((item) => item.key === parent.id)?.row
+const parentRow = (
+	await reached(
+		again.frames,
+		'threads',
+		child.seq,
+		(rows) => rows.get(parent.id)?.family?.length === 2,
+	)
+)?.get(parent.id)
 check(
 	Boolean(parentRow) &&
 		parentRow.family.map((member) => `${member.id}:${member.depth}`).join(',') ===
@@ -217,6 +235,7 @@ check(
 	JSON.stringify(parentRow),
 )
 // Renaming updates only that row, idempotently per key
+const beforeRename = again.frames.length
 const renamed = await api('POST', `/api/threads/${child.id}/title`, {
 	title: 'renamed child',
 	key: 'ren-1',
@@ -225,43 +244,41 @@ const renamedAgain = await api('POST', `/api/threads/${child.id}/title`, {
 	title: 'renamed child',
 	key: 'ren-1',
 })
-const renamePut = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === 'threads' &&
-			frame.seq >= renamed.json.seq &&
-			frame.put?.some((item) => item.key === child.id && item.row.title === 'renamed child'),
-	),
+const renamePut = await reached(
+	again.frames,
+	'threads',
+	renamed.json.seq,
+	(rows) => rows.get(child.id)?.title === 'renamed child',
 )
+const putSince = again.frames
+	.slice(beforeRename)
+	.filter((frame) => frame.view === 'threads')
+	.flatMap((frame) => frame.put ?? [])
 check(
 	renamed.status === 201 &&
 		renamedAgain.status === 201 &&
 		Boolean(renamePut) &&
-		renamePut.put.length === 1,
+		putSince.length === 1 &&
+		putSince[0].key === child.id,
 	'renaming a thread updates only that row on the feed',
-	JSON.stringify([renamed.json, renamePut]),
+	JSON.stringify([renamed.json, putSince]),
 )
 // Archiving deletes from threads (and updates parent family) and puts on archived
 const archived = await api('POST', `/api/threads/${child.id}/archive`, {
 	archived: true,
 	key: 'arch-1',
 })
-const archDel = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === 'threads' &&
-			frame.seq >= archived.json.seq &&
-			frame.del?.includes(child.id) &&
-			frame.put?.some((item) => item.key === parent.id && item.row.family?.length === 1),
-	),
+const archDel = await reached(
+	again.frames,
+	'threads',
+	archived.json.seq,
+	(rows) => !rows.has(child.id) && rows.get(parent.id)?.family?.length === 1,
 )
-const archPut = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === 'archived' &&
-			frame.seq >= archived.json.seq &&
-			frame.put?.some((item) => item.key === child.id && item.row.archived === true),
-	),
+const archPut = await reached(
+	again.frames,
+	'archived',
+	archived.json.seq,
+	(rows) => rows.get(child.id)?.archived === true,
 )
 check(
 	Boolean(archDel && archPut),
@@ -283,16 +300,9 @@ const firstMsg = (
 		key: 'msg-key-1',
 	})
 ).json
-const firstPut = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === `thread/${room}` &&
-			!frame.reset &&
-			frame.seq >= firstMsg.seq &&
-			frame.put?.some((item) => item.key === firstMsg.entry),
-	),
-)
-const ownerRow = firstPut?.put.find((item) => item.key === firstMsg.entry)?.row
+const ownerRow = (
+	await reached(again.frames, `thread/${room}`, firstMsg.seq, (rows) => rows.has(firstMsg.entry))
+)?.get(firstMsg.entry)
 check(
 	Boolean(ownerRow) &&
 		ownerRow.voice === 'mine' &&
@@ -371,13 +381,11 @@ const extraPut = await until(async () =>
 	),
 )
 const taken = await api('POST', `/api/threads/${slowThread}/withdraw`, { entry: extra.entry })
-const extraDel = await until(async () =>
-	again.frames.find(
-		(frame) =>
-			frame.view === `thread/${slowThread}` &&
-			frame.seq >= taken.json.seq &&
-			frame.del?.includes(extra.entry),
-	),
+const extraDel = await reached(
+	again.frames,
+	`thread/${slowThread}`,
+	taken.json.seq,
+	(rows) => !rows.has(extra.entry),
 )
 check(
 	Boolean(extraPut) && taken.status === 201 && Boolean(extraDel),

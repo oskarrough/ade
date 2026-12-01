@@ -27,10 +27,14 @@ const voiceInPrompt = JSON.stringify(voice).slice(1, -1)
 await server({ MODULES: '+bots' })
 /** Pi carries the system prompt in system messages: what each runner was last asked with */
 const prompt = {}
+/** What each bot was last asked with, since another bot on the same runner can answer after her */
+const promptOf = {}
 /** The tools each runner's agent was last offered, as its codemode section lists them */
 const offered = {}
 const route = (runner) => (request) => {
 	prompt[runner] = JSON.stringify(request.messages.filter((m) => m.role === 'system'))
+	const bot = /You are the bot (\S+?),/.exec(prompt[runner])?.[1]
+	if (bot) promptOf[bot] = prompt[runner]
 	const listed = request.messages.findLast((m) => m.sections?.codemode)?.sections.codemode ?? ''
 	offered[runner] = [...listed.matchAll(/### `(\w+)`/g)].map(([, name]) => name)
 	const last = request.messages.findLast((m) => m.role !== 'system')
@@ -175,7 +179,7 @@ check(
 await api('POST', '/api/bots', { name: 'bot1', to: 'echo/echo@laptop' })
 
 await postEntry(home, 'make wren', 'bot1')
-await answered(home, 3)
+await answered(home, 4)
 const wren = (await bots()).find((b) => b.name === 'wren')
 const runnerName = await api('POST', '/api/bots', { name: 'desk', to: 'echo/echo@desk' })
 const nameless = await api('POST', '/api/bots', { name: 'rex' })
@@ -193,11 +197,11 @@ await postEntry(home, 'ask wren', 'bot1')
 await answered(home, 5)
 const side = (await api('GET', '/api/threads')).json.find((t) => t.parent === home)
 check(
-	/The other bots? (is|are) .*\bwren\b/.test(prompt.laptop) &&
+	/The other bots? (is|are) .*\bwren\b/.test(promptOf.bot1) &&
 		side?.agents.map((a) => a.name).join() === 'wren' &&
-		answers(await (await api('GET', `/api/threads/${side.id}`)).json)[0]?.data.author === 'wren',
+		answers(await answered(side.id))[0]?.data.author === 'wren',
 	'a bot knows the other bots by name, and asks one with post',
-	JSON.stringify([side, prompt.laptop]),
+	JSON.stringify([side, promptOf.bot1]),
 )
 const [askedWren] = (await api('GET', `/api/threads/${wren.home}/bots?asked=${side.id}`)).json
 check(
