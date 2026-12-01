@@ -175,7 +175,7 @@ export function Devices(props) {
 					<button type="button" class="small" onClick=${(_event) => joinHouse()}>Join…</button>
 				</li>
 			<//>
-			<${Show} when=${() => props.owns()}>
+			<${Show} when=${() => props.owns}>
 				<li class="wide connect-runner" data-find="devices">
 					<div>
 						<span>Your other devices</span>
