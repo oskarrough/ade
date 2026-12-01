@@ -1,12 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 /**
  * The box: git, gh, node, pi, Claude Code, Codex, agy, agent-browser with a headless Chrome, and portless, and a firewall in
  * front of Docker Desktop's ways back to this machine's localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
- * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as `node` with every
+ * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as this machine's user, at its home path, with every
  * capability dropped, so they can't take the firewall down. npm skips install scripts, so Claude Code's, which puts its
  * native binary in place, runs by hand. agent-browser's Chrome goes in /opt, outside root's home, where `node` can run it;
  * it and portless have a layer of their own, after the slow ones, so changing the script below still rebuilds in seconds.
@@ -41,22 +42,70 @@ done
 for ip in $(getent ahosts host.docker.internal gateway.docker.internal http.docker.internal | cut -d' ' -f1 | sort -u); do
   case $ip in *:*) ip6tables -I OUTPUT -d $ip -j REJECT ;; *) iptables -I OUTPUT -d $ip -j REJECT ;; esac
 done
-exec setpriv --reuid=node --regid=node --init-groups --inh-caps=-all --bounding-set=-all env HOME=/home/node PATH="$agents" "$@"
+# The agents' user is the host's, with its name, ids and home, so ~ and file owners mean the same on both sides
+sed -i '/^node:/d' /etc/passwd /etc/group /etc/shadow
+echo "$ARBE_USER:x:$ARBE_UID:$ARBE_GID::$HOME:/bin/bash" >> /etc/passwd
+echo "$ARBE_USER:x:$ARBE_GID:" >> /etc/group
+exec setpriv --reuid="$ARBE_UID" --regid="$ARBE_GID" --init-groups --inh-caps=-all --bounding-set=-all env USER="$ARBE_USER" PATH="$HOME/.local/bin:$agents" "$@"
 SH
-ENV PATH=/home/node/.local/bin:$PATH
-WORKDIR /home/node
+COPY --chmod=755 <<'SH' /usr/local/bin/settle
+#!/bin/sh
+# As root, with only the box's home mounted: hands it to the host's user, and moves a home made under another path
+# or user, /home/node before, by rewriting that path in its text files and links. Then makes the folders' parents
+# as the user, so the mounts inside home don't leave root-owned folders behind.
+set -e
+cd "$HOME"
+mkdir -p .config/arbe
+now="$HOME $ARBE_UID:$ARBE_GID"
+was=$(cat .config/arbe/box-home 2>/dev/null || echo /home/node 1000:1000)
+if [ "$was" != "$now" ]; then
+  old=$(echo "$was" | cut -d" " -f1)
+  if [ "$old" != "$HOME" ]; then
+    grep -rlIZ -F -e "$old" . | xargs -0r sed -i "s#$old#$HOME#g"
+    find . -type l -lname "$old*" | while read -r link; do
+      ln -sfn "$(readlink "$link" | sed "s#^$old#$HOME#")" "$link"
+    done
+  fi
+  [ -e .profile ] || cp -rn /etc/skel/. .
+  echo "$now" > .config/arbe/box-home
+  chown -hR "$ARBE_UID:$ARBE_GID" .
+fi
+chown "$ARBE_UID:$ARBE_GID" .
+for dir in "$@"; do
+  setpriv --reuid="$ARBE_UID" --regid="$ARBE_GID" --clear-groups mkdir -p "$(dirname "$dir")"
+done
+SH
 ENTRYPOINT ["box"]
 `
 const image = 'arbe-runner'
 
-/** `docker run` for this runner's box: its home a volume of its own, so logins and extensions outlast it */
+/** Who the box's agents are: this machine's user, home and ids, so `~/…` and the owner of what they write match it here */
+const { username } = os.userInfo()
+const [uid, gid] = [os.userInfo().uid, os.userInfo().gid].map((id) => (id < 0 ? 1000 : id))
+const home = os.homedir()
+const as = [
+	'-e',
+	`HOME=${home}`,
+	'-e',
+	`ARBE_USER=${username}`,
+	'-e',
+	`ARBE_UID=${uid}`,
+	'-e',
+	`ARBE_GID=${gid}`,
+	'-w',
+	home,
+]
+/** The box's home: a volume of its own, so logins and extensions outlast it */
+const volume = (name) => ['-v', `arbe-runner-${name}:${home}`]
+
+/** `docker run` for this runner's box */
 const run = (name, ...more) => [
 	'run',
 	'--rm',
 	'--cap-add',
 	'NET_ADMIN',
-	'-v',
-	`arbe-runner-${name}:/home/node`,
+	...volume(name),
+	...as,
 	...more,
 ]
 /** A look into the box's home that reaches nothing, so it needs no firewall and no capabilities */
@@ -71,11 +120,11 @@ const peek = (name, command, input) =>
 			'--cap-drop',
 			'ALL',
 			'--user',
-			'node',
+			`${uid}:${gid}`,
 			'--entrypoint',
 			'sh',
-			'-v',
-			`arbe-runner-${name}:/home/node`,
+			...volume(name),
+			...as,
 			image,
 			'-c',
 			command,
@@ -123,8 +172,8 @@ function carryDefaults(name) {
 	)
 }
 
-/** The box built, with this machine's pi extensions added to its home; false, and said why, when it can't be */
-function ready(name) {
+/** The box built, its home settled for this machine's user and `dirs`, with this machine's pi extensions added; false, and said why, when it can't be */
+function ready(name, dirs = []) {
 	if (docker(['info'], { stdio: 'ignore' }).status !== 0) {
 		console.log("Docker isn't running here. Start it, then run this again.")
 		return false
@@ -134,6 +183,22 @@ function ready(name) {
 	const built = docker(['build', '-q', '-t', image, '-'], { input: dockerfile })
 	if (built.status !== 0) {
 		console.log(`Building the box failed:\n${built.stderr}`)
+		return false
+	}
+	const settled = docker([
+		'run',
+		'--rm',
+		'--network',
+		'none',
+		'--entrypoint',
+		'settle',
+		...volume(name),
+		...as,
+		image,
+		...dirs.filter((dir) => dir.startsWith(`${home}/`)),
+	])
+	if (settled.status !== 0) {
+		console.log(`Setting up the box's home failed:\n${settled.stderr}`)
 		return false
 	}
 
@@ -189,7 +254,7 @@ export function boxLogin(name) {
  * and prints `loginLine`, which opens a shell to sign in. Answers its exit code.
  */
 export async function box({ server, name, key, dirs, flags, loginLine }) {
-	if (!ready(name)) return 1
+	if (!ready(name, dirs)) return 1
 	const logins = peek(
 		name,
 		"grep -q '\"' ~/.pi/agent/auth.json 2>/dev/null || test -s ~/.claude/.credentials.json || test -s ~/.codex/auth.json",
