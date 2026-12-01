@@ -1,7 +1,7 @@
 /** An @mention asks only when the @s open the message: those bots answer once without joining, and a reply with no @
  * goes back to them. An @ further in only refers to a bot; the message goes where it would have without it. A bot's
- * answer follows the same rule: it hands over only to the bots its opening @s name. In a new thread, the opening @s are
- * the whole list too, and the model picked for it becomes its agent without being asked. */
+ * answer follows the same rule: it hands over only to the bots its opening @s name. Opening @s are the whole list even
+ * beside a `to`, as a pick sends; in a new thread the model picked for it becomes its agent without being asked. */
 import {
 	answered,
 	answers,
@@ -99,6 +99,24 @@ check(
 			.map((entry) => [entry.data.author, entry.data.body]),
 	),
 )
+const { id: solo } = (await api('POST', '/api/threads', { title: 'another solo chat' })).json
+await api('POST', `/api/threads/${solo}/entries`, { body: 'hi', to: 'echo/echo@laptop' })
+await answered(solo)
+await api('POST', `/api/threads/${solo}/entries`, {
+	body: '@Lens what now?',
+	to: 'echo/echo@laptop',
+})
+thread = await answered(solo, 2)
+check(
+	thread.entries.findLast((entry) => entry.data.body === '@Lens what now?')?.data.to?.join() ===
+		'Lens' &&
+		answers(thread)
+			.map((entry) => entry.data.author)
+			.join() === 'echo@laptop,Lens',
+	'opening @s ask only those bots even when the message names a model in `to`, as a pick in the composer does',
+	JSON.stringify(answers(thread).map((entry) => [entry.data.author, entry.data.to])),
+)
+
 const fresh = (
 	await api('POST', '/api/threads', {
 		title: 'a new plan',

@@ -2720,9 +2720,9 @@ async function decide(
 	// Naming a bot that isn't here asks it, so the message isn't free for the director to pick for
 	if (directed?.direct) return joining.length ? { to: joining } : { to: [], direct: true }
 	if (directed) return { ...directed, to: and(directed.to) }
-	if (explicit) return { to: and(await explicit()) }
-	// Opening @s ask those bots alone, as they would a member
+	// Opening @s ask those bots alone, whomever `to` names, as they would a member
 	if (joining.length) return { to: joining }
+	if (explicit) return { to: await explicit() }
 	if (director) {
 		const here = await agentsHere(id)
 		if (here.length > 1) {

@@ -4,8 +4,8 @@
  * Send posts under the draft's key, which empties it there in the same step. A new thread's draft goes into the thread
  * its Send creates, under the same key.
  * Asking a thread's agent as another model switches it. A pick is one model plus any bots; in a bot's home, it is the bot's model.
- * The bots the text's opening @s name, as it reads now, are asked too: alone without a pick, alone when one is already
- * here, and alone in a new thread, whose picked model then becomes its agent without being asked.
+ * The bots the text's opening @s name, as it reads now, are the only ones asked, whatever is picked; a new thread's
+ * picked model then becomes its agent without being asked.
  * In a group thread, a message whose sender chose no one goes without `to`, and a choice holds for one message.
  * The inbox mounts the same composer under each question (`inbox`): it sends as the thread's own would, without opening it.
  */
@@ -998,25 +998,16 @@ const mentionedBots = (thread) => {
 		? bots.filter((bot) => mentions(text, bot.name)).map(botAgent)
 		: []
 }
-/** Whether the draft's mentions overrule what you picked: the server lets a mention of a member win, and any in a new thread */
+/** Whether the draft's opening @s overrule what you picked, as they always do */
 const overruled = (thread) => {
 	const chosen = pick(thread)
-	return Boolean(
-		chosen &&
-		!chosen.held &&
-		mentionedBots(thread).some(
-			(to) =>
-				!thread || here(thread).some((agent) => !agent.visiting && agent.to?.name === to.name),
-		),
-	)
+	return Boolean(chosen && !chosen.held && mentionedBots(thread).length)
 }
-/** Whom the message asks: the bots it @mentions, beside the model and bots you picked unless they overrule it, else the pick or the thread's */
+/** Whom the message asks: the bots its opening @s name, and only them, else the pick or the thread's */
 export const recipients = (thread = current()) => {
 	const named = mentionedBots(thread)
-	const chosen = pick(thread)
-	if (named.length && (!chosen || chosen.held || overruled(thread))) return named
-	const asked = [agent(thread), ...askedBots(thread)].filter(Boolean)
-	return [...asked, ...named.filter((to) => !asked.some((one) => one.name === to.name))]
+	if (named.length) return named
+	return [agent(thread), ...askedBots(thread)].filter(Boolean)
 }
 /** A bot by its name, an agent by its model, then its thinking, as `pi --model model:thinking` takes them; the provider only when it bills per use, since that's who charges; the runner is the picker's to show. Without thinking asked, it keeps the running level, or the runner's known pi default. */
 const recipientWords = (to, thread) => {
