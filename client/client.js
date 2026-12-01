@@ -26,6 +26,8 @@ import { System } from './system.js'
 import { Tutorial } from './tutorial.js'
 import { storyDiagram } from './mermaid.js'
 import { Jump, openJump } from './jump.js'
+import { Menu, MoreButton } from './menu.js'
+import { threadMenu } from './thread-list.js'
 
 function Client() {
 	document.body.classList.toggle('grid', params.has('grid'))
@@ -119,27 +121,35 @@ function Client() {
 						<button type="button" aria-label="All threads" onClick=${backToList}>
 							<${Icon} name="back" />
 						</button>
-						<button
-							class="ghost thread-name"
-							type="button"
-							aria-pressed=${() => String(Boolean(sideOf(current())))}
-							style=${() => tintOf(current())}
-							onClick=${() => page().kind === 'threads' && toggleShown(current())}
-						>
-							<${Dot}
-								state=${() => (page().kind === 'threads' ? threadOf(current())?.status : '')}
-							/>
-							<span
-								>${() => {
-									const here = page()
-									if (here.kind === 'inbox')
-										return `Inbox${waiting().length ? ` ${waiting().length}` : ''}`
-									if (here.kind === 'search') return `Search: ${here.query}`
-									if (here.kind === 'usage') return 'Usage'
-									return current() ? titleOf(current()) : 'New thread'
-								}}</span
+						<div class="title-pill">
+							<button
+								class="ghost thread-name"
+								type="button"
+								aria-pressed=${() => String(Boolean(sideOf(current())))}
+								style=${() => tintOf(current())}
+								onClick=${() => page().kind === 'threads' && toggleShown(current())}
 							>
-						</button>
+								<${Dot}
+									state=${() => (page().kind === 'threads' ? threadOf(current())?.status : '')}
+								/>
+								<span
+									>${() => {
+										const here = page()
+										if (here.kind === 'inbox')
+											return `Inbox${waiting().length ? ` ${waiting().length}` : ''}`
+										if (here.kind === 'search') return `Search: ${here.query}`
+										if (here.kind === 'usage') return 'Usage'
+										return current() ? titleOf(current()) : 'New thread'
+									}}</span
+								>
+							</button>
+							<${Show} when=${() => page().kind === 'threads' && current()}>
+								<${MoreButton}
+									items=${() =>
+										threadMenu(current(), { archived: threadOf(current())?.archived, open: false })}
+								/>
+							<//>
+						</div>
 						<${Show} when=${() => server().modules.includes('jump')}>
 							<button type="button" aria-label="Jump to…" onClick=${() => openJump()}>
 								<${Icon} name="search" />
@@ -148,6 +158,7 @@ function Client() {
 					</header>
 					<${System} />
 					<${Show} when=${() => server().modules.includes('jump')}><${Jump} /><//>
+					<${Menu} />
 					<${Tutorial} story=${() => !chat()} />
 				<//>
 			<//>

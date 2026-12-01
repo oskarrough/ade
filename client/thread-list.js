@@ -30,7 +30,8 @@ import { doing, shortLabel, formatAgent, writtenTo } from './agent.js'
 import { agoNow, lasted } from './time.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
-import { copyText, nativeMenu } from './desktop.js'
+import { copyText } from './desktop.js'
+import { withMenu } from './menu.js'
 import { openSide } from './side.js'
 import { openTaskForm, ScheduledTaskList } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
@@ -250,7 +251,7 @@ function NewRow(props) {
 	`
 }
 
-/** A thread's right-click menu in arbe desktop: used by thread rows and the thread header pill. A row passes its own onRename to edit itself in place; without one, Rename opens the thread details and focuses its title field there. */
+/** A thread's menu: its row's, and the title pill's. A row passes its own onRename to edit itself in place; without one, Rename opens the thread details and focuses its title field there. */
 export const threadMenu = (id, { archived = false, open = true, onRename } = {}) => {
 	const paused = !!threadOf(id)?.paused
 	return [
@@ -301,6 +302,9 @@ export const rename = (id) => {
 	requestAnimationFrame(() => {
 		const field = document.querySelector(`input[aria-label="${label}"]`)
 		if (!(field instanceof HTMLInputElement)) return
+		// It sits in the folded Settings
+		const fold = field.closest('details')
+		if (fold) fold.open = true
 		field.focus()
 		field.select()
 	})
@@ -322,14 +326,12 @@ export function ThreadItem(props) {
 				class="row"
 				href=${() => hrefOf(props.thread.id)}
 				onClick=${(event) => (editing() ? event.preventDefault() : followThread(event, props.thread.id))}
-				onContextMenu=${(event) =>
-					nativeMenu(
-						event,
-						threadMenu(props.thread.id, {
-							archived: props.archived,
-							onRename: () => setEditing(true),
-						}),
-					)}
+				ref=${withMenu(() =>
+					threadMenu(props.thread.id, {
+						archived: props.archived,
+						onRename: () => setEditing(true),
+					}),
+				)}
 			>
 				<${Dot} state=${() => props.thread.status} />
 				<${Show} when=${editing} fallback=${html`<span>${() => props.thread.title}</span>`}>

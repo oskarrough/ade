@@ -533,8 +533,27 @@ button.list-toggle {
 			font: inherit;
 			font-weight: 400;
 
-			/* A raised pill of its own, opaque so the chat never shows through it. */
-			> button {
+			/* A raised pill of its own, opaque so the chat never shows through it; its "…" joined at the end. */
+			> button.more {
+				flex: none;
+				margin-inline-start: 1px;
+				border-start-start-radius: 0;
+				border-end-start-radius: 0;
+				background: var(--tint);
+
+				@media (hover: hover) {
+					&:hover {
+						background: var(--selected-surface);
+					}
+				}
+			}
+
+			> button:has(+ button.more) {
+				border-start-end-radius: 0;
+				border-end-end-radius: 0;
+			}
+
+			> button:not(.more) {
 				flex: 1;
 				max-width: none;
 				margin: 0;
@@ -1981,6 +2000,36 @@ svg.ring {
 		max-height: min(40dvh, 20rem);
 	}
 
+	/* A thing's menu: as wide as its words, a line between its groups; a phone's is a sheet like any popover. */
+	&.menu {
+		width: max-content;
+		min-width: 12rem;
+		max-width: min(20rem, var(--popover-available-width));
+		padding: var(--space-1);
+
+		@media (max-width: 700px) {
+			width: auto;
+			max-width: none;
+		}
+
+		outline: none;
+
+		.model {
+			align-items: center;
+			color: var(--ink);
+
+			&:disabled {
+				color: var(--mute);
+				cursor: default;
+			}
+		}
+
+		.separator {
+			margin: var(--space-1) var(--space-2);
+			border-top: 1px solid var(--line);
+		}
+	}
+
 	&:is(.mentions, .jump) .model {
 		align-items: baseline;
 
@@ -2788,8 +2837,15 @@ body.resizing {
 			justify-self: end;
 		}
 
-		.thread-name {
+		.title-pill {
+			display: flex;
+			justify-content: center;
+			min-width: 0;
 			max-width: calc(100vw - 8rem);
+		}
+
+		.thread-name {
+			max-width: none;
 			color: var(--ink);
 		}
 	}
@@ -3649,4 +3705,13 @@ body.resizing {
 	display: flex;
 	flex: none;
 	gap: var(--space-1);
+}
+
+/* A long press opens a thing's menu, so a finger resting on a row or the title doesn't also select it or call up the system's link preview. */
+@media (pointer: coarse) {
+	:is(.thread-list .row, .thread-name, button.more) {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
 }

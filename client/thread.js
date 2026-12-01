@@ -68,7 +68,8 @@ import {
 } from './run.js'
 import { Break, breakOf, Stamp } from './time.js'
 import { appendQuote, Composer } from './composer.js'
-import { copyText, nativeMenu, selectedIn } from './desktop.js'
+import { copyText, selectedIn } from './desktop.js'
+import { MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
 import { ImportPiSession } from './pi-sessions.js'
@@ -503,6 +504,7 @@ export function Thread(props) {
 		}
 		requestAnimationFrame(look)
 	}
+	const pillMenu = () => threadMenu(props.id, { archived: thread()?.archived, open: false })
 	const titleClick = () =>
 		current() !== props.id ? openThread(props.id) : toggleSide(props.id, 'details')
 	let list,
@@ -814,16 +816,14 @@ export function Thread(props) {
 						aria-pressed=${() => String(sideOf(props.id)?.key === 'details')}
 						style=${() => tintOf(props.id)}
 						onClick=${titleClick}
-						onContextMenu=${(event) =>
-							props.id &&
-							nativeMenu(
-								event,
-								threadMenu(props.id, { archived: thread()?.archived, open: false }),
-							)}
+						ref=${withMenu(() => props.id && pillMenu())}
 					>
 						<span>${() => (props.id ? thread()?.title : 'a new thread')}</span>
 						<${Dot} state=${() => thread()?.status} />
 					</button>
+					<${Show} when=${() => props.id}>
+						<${MoreButton} items=${pillMenu} />
+					<//>
 				</h2>
 				<${Show} when=${() => props.id && columns().length > 1}>
 					<button
@@ -1005,7 +1005,7 @@ function Message(props) {
 	const withdraw = busy(() =>
 		api(`/api/threads/${props.thread}/withdraw`, { entry: props.entry.id }),
 	)
-	/** Its right-click menu in arbe desktop: the selection, else the whole message, quoted or copied, its fork, and its story */
+	/** Its menu: the selection, else the whole message, quoted or copied, its fork, and its story */
 	const messageMenu = (element) => {
 		const text = selectedIn(element) || data().body || ''
 		// Into the composer on screen, the column's, as the Quote button does: a bot's home shows its side questions' answers too
@@ -1030,9 +1030,10 @@ function Message(props) {
 		<li
 			data-message=${() => props.at}
 			data-entry=${() => props.entry.id}
-			onContextMenu=${(event) =>
-				// An image or a link keeps the webview's own menu: Copy image, Copy link
-				event.target.closest('img, a[href]') || nativeMenu(event, messageMenu(event.currentTarget))}
+			ref=${withMenu((element, target) =>
+				// An image or a link keeps the browser's own menu: Copy image, Copy link
+				target.closest('img, a[href]') ? undefined : messageMenu(element),
+			)}
 			class=${() => ({
 				sending: arriving,
 				handed: litIn(props.thread, props.entry.id),

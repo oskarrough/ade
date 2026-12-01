@@ -189,7 +189,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   settings.js            Settings: Sharing, Runners, Bots, Memory, Director, Modules, About arbe (Join another house, in arbe desktop) and Send feedback as Sections; the unsaved bar
   people.js              Settings' Sharing, for everyone: the house's name, version and address, or Unreachable with the step that fixes Serve (server.js serveFix); the owner and each guest with their link (OwnLink, POST /api/link) and, for the owner, Copy link, Remove, Invite someone (the name, then its steps: Unreachable's fix, the share link with Open Tailscale, and Copy message) and Remove others
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
-  desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
+  desktop.js             desktopMenu, arbe desktop's native menus; clearOfControls, pane headers clear of the window buttons
+  menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
   system.js, wires.js    the live system diagram and its wires
   panel-toggle.js        PanelToggle, the two panels' mirrored icon; the thread list's ListToggle, listShut (this device's), toggleList, Cmd/Ctrl-B
   tutorial.js            walkthrough buttons
@@ -239,7 +240,7 @@ Where a feature lives:
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
-- Right-click menus: desktop.js nativeMenu, thread-list.js threadMenu, thread.js messageMenu, bot.js botMenu.
+- Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu, thread.js messageMenu, bot.js botMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
 - The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts, messageIds and `close`, which has read.stop tell the tables of every commit, docs/server.md.
 - A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings, `openRunners` (the foot's `RunnersButton` and Jump) its Runners; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.

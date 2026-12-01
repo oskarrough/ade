@@ -23,7 +23,8 @@ import {
 } from './server.js'
 import { formatAgent, liveOf } from './agent.js'
 import { agent, openPicker } from './composer.js'
-import { copyText, nativeMenu } from './desktop.js'
+import { copyText } from './desktop.js'
+import { withMenu } from './menu.js'
 import { Dot, Switch } from './dot.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
@@ -51,7 +52,7 @@ export function botThreads(bot) {
 	return { own: own.map(threadOf).filter(Boolean), elsewhere: elsewhere.map(threadOf) }
 }
 
-/** A bot row's right-click menu in arbe desktop */
+/** A bot row's menu */
 const botMenu = (bot) => [
 	{ label: 'Open', run: () => openThread(bot.home) },
 	{
@@ -77,7 +78,7 @@ export function BotItem(props) {
 				href=${() => hrefOf(props.bot.home)}
 				title=${() => (cards ? undefined : props.bot.instructions.split('\n')[0])}
 				onClick=${(event) => followThread(event, props.bot.home)}
-				onContextMenu=${(event) => nativeMenu(event, botMenu(props.bot))}
+				ref=${withMenu(() => botMenu(props.bot))}
 			>
 				<${Dot} state=${() => props.bot.status} />
 				<span style=${() => colorOf(props.bot.name)}>${() => props.bot.name}</span>
