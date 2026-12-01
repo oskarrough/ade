@@ -76,7 +76,7 @@ server/
                          leftovers: an off module's `off(core)` settles the tasks it left
 runner/
   runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine
-  box.js                 `--docker`: the box's image, its firewall, logins and pi extensions, and the runner started inside it
+  box.js                 `--docker`: the box's image, its firewall, logins and pi extensions, and the runner started inside it; boxLogin, `--login`'s shell
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli/

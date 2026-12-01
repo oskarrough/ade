@@ -23,7 +23,7 @@ import {
 	SettingsManager,
 } from '@earendil-works/pi-coding-agent'
 import { dataDir, load, moveFromAde, ownerKeyHere } from '../server/modules.js'
-import { box } from './box.js'
+import { box, boxLogin } from './box.js'
 import { runnerBundle, serveRunner } from './protocol.js'
 
 // Prefer the installed pi's default; an internal path change must not stop the runner.
@@ -56,6 +56,7 @@ const { values: args } = parseArgs({
 		'discover-dirs': { type: 'boolean', default: false },
 		'read-only': { type: 'boolean', default: false },
 		docker: { type: 'boolean', default: false },
+		login: { type: 'boolean', default: false },
 		key: { type: 'string' },
 		'key-file': { type: 'string' },
 		help: { type: 'boolean', short: 'h' },
@@ -73,6 +74,7 @@ if (args.help) {
   --discover-dirs   offer git and jj checkouts beneath the folders
   --read-only       refuse writes and commands
   --docker          run in a Docker box that sees only these folders, with its own logins
+  --login           with --docker, open a shell in the box to sign in to its models
   --key key         runner key (else the one saved for its name, then ARBE_KEY)
   --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
   -h, --help        print these options
@@ -220,6 +222,8 @@ const save = () => {
 	writeFileSync(keyFile, JSON.stringify({ key: args.key, dir, name }), { mode: 0o600 })
 }
 // In a box, the runner inside dials the house itself; this one only builds and starts it
+if (args.login && !args.docker)
+	stop(`--login signs a Docker box in. Add --docker:\n  ${again('--docker')}`)
 if (args.docker) {
 	const real = (folder) => {
 		try {
@@ -240,6 +244,7 @@ if (args.docker) {
 				stop(
 					`A box can't have ${root}: it holds ${what}, which would make its agents you. Name the project folder:\n  ${again('--dir', '~/code/project')}`,
 				)
+	if (args.login) process.exit(await boxLogin({ name }))
 	if (local)
 		stop(
 			`A box reaches the house over the network, never this machine's localhost, where it would count as the owner. Name the house's tailnet address, as Runners shows it:\n  ${again('--server', 'https://<machine>.ts.net')}`,
@@ -252,6 +257,7 @@ if (args.docker) {
 			name,
 			key: args.key,
 			dirs: roots,
+			loginLine: again('--login'),
 			flags: [
 				...(args['read-only'] ? ['--read-only'] : []),
 				...(args['discover-dirs'] ? ['--discover-dirs'] : []),
@@ -460,6 +466,8 @@ const offers = async () => {
 	}
 }
 
+/** Whether it said its default model doesn't resolve */
+let told = false
 async function connect() {
 	const { model, thinkingLevel, error } = defaultModel()
 	const query = new URLSearchParams({
@@ -475,15 +483,17 @@ async function connect() {
 		...(launched ? { updates: '1' } : {}),
 		...(args['read-only'] ? { readOnly: '1' } : {}),
 	})
-	if (error) {
+	// Once, not at every reconnect; threads that name a model still work
+	if (error && !told) {
 		const loggedIn = (await models.getAvailable().catch(() => [])).some(
 			({ provider }) => provider !== 'echo',
 		)
 		console.log(
 			loggedIn
-				? `pi's default model doesn't resolve: ${error}`
+				? `pi's default model doesn't resolve: ${error}. Threads that name no model fail on ${name} until you set one in pi (/model).`
 				: "pi isn't logged in, so only echo answers: install pi (`npm i -g @earendil-works/pi-coding-agent`), run `pi`, then `/login`.",
 		)
+		told = true
 	}
 	for (const folder of folders()) query.append('folder', folder)
 	const socket = new WebSocket(`${server.replace(/^http/, 'ws')}/ws?${query}`, {

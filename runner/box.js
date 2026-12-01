@@ -4,16 +4,18 @@ import path from 'node:path'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 /**
- * The box: git, node, pi, Claude Code and agy, and a firewall in front of Docker Desktop's ways back to this machine's
+ * The box: git, node, pi, Claude Code, Codex and agy, and a firewall in front of Docker Desktop's ways back to this machine's
  * localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
  * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as `node` with every
- * capability dropped, so they can't take the firewall down.
+ * capability dropped, so they can't take the firewall down. npm skips install scripts, so Claude Code's, which puts its
+ * native binary in place, runs by hand.
  */
 const dockerfile = String.raw`FROM node:24-slim
-RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables \
+RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables procps \
  && rm -rf /var/lib/apt/lists/* \
  && npm i -g --no-audit --no-fund npm@latest \
- && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code \
+ && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code @openai/codex \
+ && cd /usr/local/lib/node_modules/@anthropic-ai/claude-code && node install.cjs && cd / \
  && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
 COPY --chmod=755 <<'SH' /usr/local/bin/box
 #!/bin/sh
@@ -47,6 +49,29 @@ const run = (name, ...more) => [
 	`arbe-runner-${name}:/home/node`,
 	...more,
 ]
+/** A look into the box's home that reaches nothing, so it needs no firewall and no capabilities */
+const peek = (name, command, input) =>
+	docker(
+		[
+			'run',
+			'-i',
+			'--rm',
+			'--network',
+			'none',
+			'--cap-drop',
+			'ALL',
+			'--user',
+			'node',
+			'--entrypoint',
+			'sh',
+			'-v',
+			`arbe-runner-${name}:/home/node`,
+			image,
+			'-c',
+			command,
+		],
+		{ input: input ?? '' },
+	)
 const docker = (args, options = {}) => spawnSync('docker', args, { encoding: 'utf8', ...options })
 
 /** pi packages from npm or git that this machine's pi has and the box's doesn't */
@@ -62,22 +87,52 @@ function missingPackages(name) {
 	try {
 		here = listed(readFileSync(path.join(getAgentDir(), 'settings.json'), 'utf8'))
 	} catch {}
-	const there = listed(
-		docker([...run(name, image), 'cat', '/home/node/.pi/agent/settings.json']).stdout,
-	)
+	const there = listed(peek(name, 'cat ~/.pi/agent/settings.json').stdout)
 	return here.filter((source) => /^(npm:|git:|https?:)/.test(source) && !there.includes(source))
 }
 
-/**
- * Runs this runner in a Docker box instead: the folders mounted at their own paths, its own logins, and the house
- * reached over the network with this runner's key, never through this machine's localhost. Answers its exit code.
- */
-export async function box({ server, name, key, dirs, flags }) {
-	if (docker(['info'], { stdio: 'ignore' }).status !== 0)
-		return say("Docker isn't running here. Start it, then run this again.")
+/** This machine's pi defaults the box's pi doesn't have yet, written into its settings; the box's own stay */
+function carryDefaults(name) {
+	const read = (text) => {
+		try {
+			return JSON.parse(text)
+		} catch {
+			return undefined
+		}
+	}
+	let here = {}
+	try {
+		here = read(readFileSync(path.join(getAgentDir(), 'settings.json'), 'utf8')) ?? {}
+	} catch {}
+	const there = read(peek(name, 'cat ~/.pi/agent/settings.json 2>/dev/null || echo {}').stdout)
+	if (!there) return
+	const missing = [
+		'defaultProvider',
+		'defaultModel',
+		'defaultThinkingLevel',
+		'enabledModels',
+	].filter((key) => here[key] !== undefined && there[key] === undefined)
+	if (!missing.length) return
+	for (const key of missing) there[key] = here[key]
+	peek(
+		name,
+		'mkdir -p ~/.pi/agent && cat > ~/.pi/agent/settings.json',
+		JSON.stringify(there, null, 2),
+	)
+}
+
+/** The box built, with this machine's pi extensions added to its home; false, and said why, when it can't be */
+function ready(name) {
+	if (docker(['info'], { stdio: 'ignore' }).status !== 0) {
+		say("Docker isn't running here. Start it, then run this again.")
+		return false
+	}
 	console.log(`Building ${name}'s box (a few minutes the first time)…`)
 	const built = docker(['build', '-q', '-t', image, '-'], { input: dockerfile })
-	if (built.status !== 0) return say(`Building the box failed:\n${built.stderr}`)
+	if (built.status !== 0) {
+		say(`Building the box failed:\n${built.stderr}`)
+		return false
+	}
 
 	const packages = missingPackages(name)
 	if (packages.length)
@@ -89,24 +144,46 @@ export async function box({ server, name, key, dirs, flags }) {
 		if (added.status !== 0)
 			console.log(`  couldn't add ${source}: ${added.stderr.trim().split('\n').at(-1)}`)
 	}
+	carryDefaults(name)
 
-	const logins = docker([
-		...run(name, image),
-		'sh',
-		'-c',
-		"grep -q '\"' ~/.pi/agent/auth.json 2>/dev/null || test -s ~/.claude/.credentials.json",
-	])
+	return true
+}
+
+/** A shell in the box's home, as `arbe runner --docker --login`, to sign in to its models. Answers its exit code. */
+export async function boxLogin({ name }) {
+	if (!ready(name)) return 1
+	console.log(
+		[
+			'',
+			`This is ${name}'s box, with its own home. Sign in to any of these, skip the rest:`,
+			'',
+			'  claude                     Claude Code, with your subscription',
+			'  codex login --device-auth  Codex, with your ChatGPT plan',
+			'  agy                        Antigravity, with your Google account',
+			'  pi                         then /login, to connect pi to them or to another provider',
+			'',
+			`Type exit when you're done, and start ${name} again without --login.`,
+			`Anyone using ${name} spends these logins.`,
+			'',
+		].join('\n'),
+	)
+	return docker([...run(name, '-it', image), 'bash'], { stdio: 'inherit' }).status ?? 1
+}
+
+/**
+ * Runs this runner in a Docker box instead: the folders mounted at their own paths, its own logins, and the house
+ * reached over the network with this runner's key, never through this machine's localhost. Without a login it stops
+ * and prints `loginLine`, which opens a shell to sign in. Answers its exit code.
+ */
+export async function box({ server, name, key, dirs, flags, loginLine }) {
+	if (!ready(name)) return 1
+	const logins = peek(
+		name,
+		"grep -q '\"' ~/.pi/agent/auth.json 2>/dev/null || test -s ~/.claude/.credentials.json || test -s ~/.codex/auth.json",
+	)
 	if (logins.status !== 0)
 		return say(
-			[
-				'',
-				`${name}'s box needs a model login. Run this, type /login, pick one, then quit:`,
-				'',
-				`  docker ${['run', '-it', ...run(name, image, 'pi').slice(1)].join(' ')}`,
-				'',
-				`For Claude Code, put claude in place of pi at the end. Then start ${name} again.`,
-				`Anyone using ${name} spends that login.`,
-			].join('\n'),
+			`\n${name}'s box needs a model login. Sign in to one in its shell, then start ${name} again:\n\n  ${loginLine}\n`,
 		)
 
 	console.log(`Starting ${name} in its box…`)
