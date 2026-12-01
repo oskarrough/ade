@@ -82,9 +82,12 @@ node_on_path() {
 
 # The newest release on GitHub, a tag v<major>.<minor>.<patch>: prints its tag and commit, and writes it as JSON to $1
 # with its notes and signature, from the tag's message, and the arbe desktop it needs, from its package.json, unchecked
-# until fetch_arbe has verified the files. ARBE_REPO and ARBE_TAGS point a rehearsal elsewhere.
+# until fetch_arbe has verified the files. The tags come from the list git fetches, which GitHub doesn't count against
+# its API's 60 requests an hour; the tag's message, through the API, only for a tag $1 doesn't already hold.
+# ARBE_REPO and ARBE_TAGS point a rehearsal elsewhere.
 newest_release() {
 	node --input-type=module -e '
+		const { readFileSync, writeFileSync } = await import("node:fs")
 		const [file, repo, prefix] = process.argv.slice(1)
 		const get = async (route) => {
 			const response = await fetch(`https://api.github.com/repos/${repo}/git/${route}`, {
@@ -93,28 +96,42 @@ newest_release() {
 			if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
 			return response.json()
 		}
-		const version = (ref) => ref.slice(`refs/tags/${prefix}`.length).split(".").map(Number)
-		const newer = (a, b) => version(a.ref).reduce((sign, n, i) => sign || Math.sign(n - version(b.ref)[i]), 0) > 0
-		const refs = (await get(`matching-refs/tags/${prefix}`)).filter((ref) => {
-			const parts = version(ref.ref)
-			return parts.length === 3 && parts.every((n) => Number.isInteger(n) && n >= 0)
-		})
-		if (!refs.length) throw new Error(`${repo} has no release yet`)
-		const newest = refs.reduce((best, ref) => (newer(ref, best) ? ref : best))
-		const tag = newest.ref.slice("refs/tags/".length)
-		let commit = newest.object.sha, at = "", notes = [], signature = ""
-		if (newest.object.type === "tag") {
-			const object = await get(`tags/${commit}`)
-			commit = object.object.sha
-			at = object.tagger.date
-			notes = object.message.split("\n").map((line) => line.trim()).filter(Boolean)
-			signature = notes.find((line) => line.startsWith("Signature: "))?.slice("Signature: ".length) ?? ""
-			notes = notes.filter((line) => !line.startsWith("Signature: "))
+		const listed = await fetch(`https://github.com/${repo}.git/info/refs?service=git-upload-pack`)
+		if (!listed.ok) throw new Error(`GitHub answered ${listed.status}`)
+		// Lines of "<sha> refs/tags/<tag>", and for an annotated tag another, "<commit> refs/tags/<tag>^{}"
+		const refs = new Map()
+		for (const [, sha, name, peeled] of (await listed.text()).matchAll(/([0-9a-f]{40}) refs\/tags\/([^\s^]+)(\^\{\})?/g)) {
+			const ref = refs.get(name) ?? { tag: name, sha, commit: sha }
+			if (peeled) ref.commit = sha
+			else ref.sha = sha
+			refs.set(name, ref)
 		}
-		const shell = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/package.json`)
-			.then((response) => response.json())
-			.then((json) => json.engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? "", () => "")
-		;(await import("node:fs")).writeFileSync(file, JSON.stringify({ tag, commit, at, notes, signature, shell }) + "\n")
+		const version = (tag) => tag.slice(prefix.length).split(".").map(Number)
+		const newer = (a, b) => version(a.tag).reduce((sign, n, i) => sign || Math.sign(n - version(b.tag)[i]), 0) > 0
+		const tags = [...refs.values()].filter(({ tag }) => {
+			const parts = version(tag)
+			return tag.startsWith(prefix) && parts.length === 3 && parts.every((n) => Number.isInteger(n) && n >= 0)
+		})
+		if (!tags.length) throw new Error(`${repo} has no release yet`)
+		const { tag, sha, commit } = tags.reduce((best, ref) => (newer(ref, best) ? ref : best))
+		let known
+		try {
+			known = JSON.parse(readFileSync(file, "utf8"))
+		} catch {}
+		if (known?.tag !== tag || known?.commit !== commit) {
+			let at = "", notes = [], signature = ""
+			if (sha !== commit) {
+				const object = await get(`tags/${sha}`)
+				at = object.tagger.date
+				notes = object.message.split("\n").map((line) => line.trim()).filter(Boolean)
+				signature = notes.find((line) => line.startsWith("Signature: "))?.slice("Signature: ".length) ?? ""
+				notes = notes.filter((line) => !line.startsWith("Signature: "))
+			}
+			const shell = await fetch(`https://raw.githubusercontent.com/${repo}/${commit}/package.json`)
+				.then((response) => response.json())
+				.then((json) => json.engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? "", () => "")
+			writeFileSync(file, JSON.stringify({ tag, commit, at, notes, signature, shell }) + "\n")
+		}
 		console.log(`${tag} ${commit}`)
 	' "$1" "${ARBE_REPO:-oskarrough/arbe2}" "${ARBE_TAGS:-v}"
 }
@@ -197,7 +214,7 @@ fetch_arbe() {
 	fi
 	echo "Installing its packages"
 	(cd "$staging" && npm install --omit=dev --no-audit --no-fund --no-update-notifier --loglevel=error) || return 1
-	mv "$found" "$staging/.release"
+	cp "$found" "$staging/.release"
 	rm -rf "$release.next" && mv "$staging" "$release.next"
 }
 

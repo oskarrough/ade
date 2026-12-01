@@ -3,6 +3,7 @@
 ## 0.1.14
 
 - Join a friend's house by pasting the invite link they sent: the window comes in under the name they invited you as. On first launch the app asks whether to start your own house or join one, and Join another house… sits in Cmd-K and Settings → Devices.
+- Notices a new arbe desktop, or a new release of arbe, within moments: it looks at launch, whenever you come back to the window, and every 10 minutes, instead of once an hour.
 
 ## 0.1.13
 

@@ -377,26 +377,27 @@ func houseStopped() bool {
 	return true
 }
 
-// updateHouse stages arbe's newest release beside the one the app keeps,
-// checking every hour; the page then offers Update, which restarts into it.
+// updateHouse stages arbe's newest release beside the one the app keeps, when
+// watchUpdates looks; the page then offers Update, which restarts into it.
 // A house running arbe you installed is left alone. A release that needs a
 // newer app than this one isn't staged: the app says so, once a release.
 func updateHouse() {
-	told := ""
-	for {
-		if h := loadHouse(); h.starts() && local(origin) {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			out, _ := runHouse(ctx, "update", h)
-			cancel()
-			last := out[strings.LastIndex(out, "\n")+1:]
-			if fields := strings.Fields(last); len(fields) == 3 && fields[0] == "needs-shell" && fields[1] != told {
-				told = fields[1]
-				tooOld(fields[1], fields[2])
-			}
-		}
-		time.Sleep(time.Hour)
+	h := loadHouse()
+	if !h.starts() || !local(origin) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	out, _ := runHouse(ctx, "update", h)
+	cancel()
+	last := out[strings.LastIndex(out, "\n")+1:]
+	if fields := strings.Fields(last); len(fields) == 3 && fields[0] == "needs-shell" && fields[1] != toldTooOld {
+		toldTooOld = fields[1]
+		tooOld(fields[1], fields[2])
 	}
 }
+
+// toldTooOld is the release tooOld last told you about.
+var toldTooOld string
 
 // tooOld tells you a release of arbe needs a newer arbe desktop, and offers
 // the app's own update; until then the house keeps the release it has.

@@ -8,7 +8,7 @@ arbe in its own window: the page an arbe server serves, in the system's webview 
 - While the window is in the background, a thread that finishes or waits for you shows a notification; clicking it opens the thread. On Windows these are the notification area's toasts.
 - Right-click a thread in the sidebar, or a message, for a real menu: Rename, Fork, Archive; Quote, Copy. The menus are the client's (client/desktop.js), so a browser keeps its own.
 - On plain http over Tailscale, where the page gets no clipboard, copying goes through the app.
-- It updates itself: 10 seconds after launch and every hour, it checks this repo's `desktop-v*` releases and shows the update window when there's a newer one.
+- It updates itself: 10 seconds after launch, whenever you come back to the window (at most every 5 minutes) and every 10 minutes, it reads the repo's latest release, a `desktop-v*` one, and shows the update window when there's a version it hasn't shown yet. A version you put off with Later comes back an hour on. Neither this nor the look for arbe's releases below uses GitHub's API, which allows 60 requests an hour per address without a login; arbe's asks it once per new release.
 
 Changes to arbe itself need none of this: the window loads the client from the server, and arbe has releases of its own (`pnpm release`). A new desktop release is only for changes in this folder. The update window is the updater's own: it can't check quietly without installing unasked, so a newer app still opens it, and if you put it off, the page's Update opens it again.
 
@@ -18,7 +18,7 @@ When the window's address is on this machine (localhost) and nothing answers, ar
 
 On Windows it wakes WSL first and gives it two minutes to boot. When WSL can't start, Couldn't start arbe says why in words you can act on: WSL isn't installed (`wsl --install`), it has no Linux yet (`wsl --install -d Ubuntu`), or virtualization is off; anything else shows what WSL said. A start that runs out of time says so, rather than a bare exit status.
 
-If arbe isn't installed there, the app keeps its own: the first start fetches arbe's newest release (a `v*` tag, never main) and its packages into `~/.local/share/arbe-desktop/arbe`, and Node into `~/.local/share/arbe-desktop/node` when the shell has no Node 24 or newer. That takes a minute or so, and the waiting page shows each step. Every hour after, the app looks for a newer release and readies it in `arbe.next` beside that copy; the page offers Update, and the restart, or the house's next start, swaps it in. Nothing needs installing first.
+If arbe isn't installed there, the app keeps its own: the first start fetches arbe's newest release (a `v*` tag, never main) and its packages into `~/.local/share/arbe-desktop/arbe`, and Node into `~/.local/share/arbe-desktop/node` when the shell has no Node 24 or newer. That takes a minute or so, and the waiting page shows each step. At the same times as it looks for its own update, the app looks for a newer release and readies it in `arbe.next` beside that copy; the page offers Update, and the restart, or the house's next start, swaps it in. Nothing needs installing first.
 
 A release goes in only if its files match the signature in its tag, made with the update key below, so neither GitHub nor anyone between can hand the app other code. It also has to fit: a release names the oldest arbe desktop it works in, `engines["arbe-desktop"]` in its package.json, and an older app keeps the release it has and says it needs updating, with a button that opens its update window. The release it replaced stays in `arbe.old` until the new one is listening; if it stops before that, the house goes back to `arbe.old` and passes that release over until there's a newer one. Settings shows both versions, arbe's and the app's.
 
@@ -59,7 +59,7 @@ GOTOOLCHAIN=auto go tool mygo build -platform windows/amd64   # dist/windows-amd
 1. Add a section to the top of `CHANGELOG.md`, `## 0.1.7` with a few lines under it, and push it to main. Its version is the app's version, and its lines are the notes the update window shows.
 2. Run `pnpm desktop:release`.
 
-That tags main `desktop-v0.1.7` and pushes the tag. GitHub Actions ([desktop-release.yml](../.github/workflows/desktop-release.yml)) checks the tag against `CHANGELOG.md`, builds Windows, Linux and macOS, signs the updates, uploads them and publishes the release as the repo's latest. Installed apps find it within the hour, or 10 seconds after they next start. If a build fails, "Re-run failed jobs" builds it again into the same draft.
+That tags main `desktop-v0.1.7` and pushes the tag. GitHub Actions ([desktop-release.yml](../.github/workflows/desktop-release.yml)) checks the tag against `CHANGELOG.md`, builds Windows, Linux and macOS, signs the updates, uploads them and publishes the release as the repo's latest. Installed apps find it within 10 minutes, or as soon as you come back to their window. If a build fails, "Re-run failed jobs" builds it again into the same draft.
 
 Each release also carries copies under names without the version, so these links always get the newest:
 
@@ -67,7 +67,7 @@ Each release also carries copies under names without the version, so these links
 - https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg (one app for Apple silicon and Intel)
 - https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz, or `curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh`, which installs it in `~/.local`
 
-The versioned files beside them are what updates use: apps look for the newest `desktop-v*` release and its `update-<platform>.json`, so renaming those would strand installs.
+The versioned files beside them are what updates use: apps read `update-<platform>.json` from the latest release, and from the newest `desktop-v*` one, so renaming those would strand installs. For the same reason arbe's own releases stay tags, never GitHub releases, which would take over latest.
 
 ## The update key
 

@@ -656,8 +656,8 @@ func main() {
 	// arbe while arbe is down
 	files, _ := fs.Sub(startingFiles, "starting")
 	mygo.SetFrontend(files)
-	// Checks 10 seconds after launch and every hour after, showing the update
-	// window when a new version is out.
+	// Its own check, through GitHub's API, an hour after the last: it offers
+	// again a version you put off. watchUpdates opens it as soon as one is out.
 	mygo.Use(updater.New(updater.Options{Interval: time.Hour}))
 
 	mygo.App.WhenReady(func() {
@@ -678,10 +678,7 @@ func main() {
 		// Alt, or F10, opens it in the window's corner
 		mygo.App.SetMenu(houseMenu())
 		findLog()
-		go func() {
-			time.Sleep(10 * time.Second)
-			updateHouse()
-		}()
+		go watchUpdates()
 		start := startURL(*flagURL)
 		found, ok := originOf(start)
 		if !ok {
@@ -714,7 +711,7 @@ func main() {
 			},
 		})
 		win.OnReadyToShow(win.Show)
-		win.OnFocus(func() { focused.Store(true); mygo.ClearNotifications() })
+		win.OnFocus(func() { focused.Store(true); mygo.ClearNotifications(); wantLook() })
 		win.OnBlur(func() { focused.Store(false) })
 		// Open where you left off next time, as a browser tab would.
 		win.OnClose(func(*mygo.CloseEvent) {
