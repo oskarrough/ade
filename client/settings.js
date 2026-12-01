@@ -2,7 +2,7 @@
  * options, every module on or off, and About arbe. Saving restarts the server. */
 import html from '@solidjs/html'
 import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
-import { me, restart, restarting, server, setChat } from './server.js'
+import { me, openUsage, restart, restarting, server, setChat } from './server.js'
 import { Devices, forgetLink, invited, loadInvites, People } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
@@ -401,6 +401,31 @@ export function Settings() {
 			`,
 		},
 		{
+			id: 'usage',
+			label: 'Usage',
+			module: 'usage',
+			find: () => [{ id: 'usage', label: 'Open usage', text: 'tokens cost spend' }],
+			page: () =>
+				html`<ul class="rows">
+					<li data-find="usage">
+						<div>
+							<span>Open usage</span>
+							<small>Tokens and cost at list price, by day, thread and model.</small>
+						</div>
+						<button
+							type="button"
+							class="small"
+							onClick=${(_event) => {
+								panel.hidePopover()
+								openUsage()
+							}}
+						>
+							Open usage
+						</button>
+					</li>
+				</ul>`,
+		},
+		{
 			id: 'about',
 			label: 'About arbe',
 			find: () => [
@@ -457,7 +482,12 @@ export function Settings() {
 			page: () => html`<${Feedback} />`,
 		},
 	]
-	const shownSections = () => sections.filter((section) => !section.owner || owns())
+	const shownSections = () =>
+		sections.filter(
+			(section) =>
+				(!section.owner || owns()) &&
+				(!section.module || server().modules.includes(section.module)),
+		)
 	return html`
 		<${Popover}
 			class="settings"

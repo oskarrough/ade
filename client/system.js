@@ -162,7 +162,7 @@ function ListEdge() {
 		row.style.width = ''
 		return list(edge).getBoundingClientRect().width - room + needs
 	}
-	/** As narrow as the list's foot and top row let it: the gear, Runners, Scheduled and Usage on one line, and Update too
+	/** As narrow as the list's foot and top row let it: the gear, Runners and Scheduled on one line, and Update too
 	 * when `update`; the toggle, New thread and New bot beside a search field still wide enough to type in */
 	const least = (edge, update = false) => {
 		const foot = list(edge).querySelector('.list-foot')
