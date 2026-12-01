@@ -96,7 +96,8 @@ GET    /api/runners                    each runner's row, every one open to anyo
                                        `thinkingLevels` maps a model to the levels it can use, as pi's Shift+Tab
                                        cycles them (`["off"]` for one that doesn't think), for its offers, its
                                        default and every model it has run. A `to` asking a level its model
-                                       can't use is saved as the nearest one it can, as pi clamps it
+                                       can't use is saved as the nearest one it can, as pi clamps it. `box` is
+                                       true for one that last connected from `arbe runner --docker`'s box
 POST   /api/runners {name}             a key, and the commands that connect it: `arbe` with arbe, `connect` without; a name another's
                                        runner holds is refused. A guest's runner lists `by`, them
 DELETE /api/runners/:name              its maker's or the owner's; the name stays its maker's

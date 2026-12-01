@@ -5409,6 +5409,7 @@ async function upgrade(req, raw, head, serve = false) {
 			? url.searchParams.getAll('folder')
 			: [query('dir') || '/'],
 		readOnly: query('readOnly') === '1',
+		box: query('box') === '1',
 		version: query('version'),
 		model: query('model'),
 		...(query('thinkingLevel') && { thinkingLevel: query('thinkingLevel') }),

@@ -482,6 +482,7 @@ async function connect() {
 		instance,
 		...(launched ? { updates: '1' } : {}),
 		...(args['read-only'] ? { readOnly: '1' } : {}),
+		...(process.env.ARBE_BOX ? { box: '1' } : {}),
 	})
 	// Once, not at every reconnect; threads that name a model still work
 	if (error && !told) {

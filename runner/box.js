@@ -195,6 +195,8 @@ export async function box({ server, name, key, dirs, flags, loginLine }) {
 			...dirs.flatMap((dir) => ['-v', `${dir}:${dir}`]),
 			'-e',
 			'ARBE_KEY',
+			'-e',
+			'ARBE_BOX=1',
 			image,
 			'sh',
 			'-c',
