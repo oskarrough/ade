@@ -1,8 +1,9 @@
 /**
  * Jump: Cmd-K or Ctrl-K (and -O) opens one field over everything, the model picker's frame. Empty, it lists the threads
- * you opened last, then the actions; typed, the threads whose title has every word (archived ones too), the bots, the
- * actions, and with search on, the messages that match. The arrows walk the rows, Enter goes, Escape closes. An action
- * can open a second step in the same list, like "Choose theme"'s three choices; Escape there goes back to the first
+ * you opened last, the thread in view's own menu under its name, then the actions; typed, the threads whose title has
+ * every word (archived ones too), the bots, the actions, found by their name or a word they also answer to ("new task"),
+ * and with search on, the messages that match. The arrows walk the rows, Enter goes, Escape closes. An action can open a
+ * second step in the same list, like "Choose theme"'s three choices; Escape there goes back to the first
  * step instead of closing. On a phone it's a sheet, opened from the bar's search button.
  */
 import html from '@solidjs/html'
@@ -30,7 +31,7 @@ import { Icon } from './icons.js'
 import { placePopover } from './popover.js'
 import { listKeys } from './list-keys.js'
 import { marked, showMessage } from '../modules/search/client.js'
-import { setArchivedPage, setCreatingBot } from './thread-list.js'
+import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
 import { openTaskForm } from './schedule.js'
 import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
 import { openFeedback, openVersion } from './settings.js'
@@ -67,8 +68,31 @@ const fit = (text, name) => {
 	if (words.startsWith(typed)) return 1
 	return words.split(/[^\p{L}\p{N}]+/u).some((word) => word.startsWith(typed)) ? 2 : 3
 }
-/** Who wins a tie between sections: a bot, then an action, then threads; there are few of the first two, and their names are what you'd type */
-const TIE = { Bots: 0.5, Actions: 0.25 }
+/** Who wins a tie between sections: a bot, then the open thread's actions, then the rest, then threads; there are few of the first ones, and their names are what you'd type */
+const TIE = { bots: 0.5, thread: 0.375, actions: 0.25 }
+/** Other words an action answers to, so you find it by what you mean as well as by its name */
+const ALSO = {
+	'New thread': 'start chat conversation',
+	'New bot': 'create agent',
+	'Scheduled tasks': 'timers cron jobs',
+	'Schedule a task': 'new task timer cron remind later',
+	'Choose theme': 'dark light mode appearance colors',
+	'What changed': 'changelog version update news',
+	'Send feedback': 'bug report idea',
+	'Rename…': 'title name',
+	'Regenerate title': 'rename name new title auto',
+	Fork: 'branch copy split',
+	'Copy link': 'url share address',
+	'Schedule a task…': 'new task timer cron remind later',
+	Pause: 'stop hold halt',
+	Resume: 'continue unpause start',
+	Archive: 'hide close done delete',
+	Unarchive: 'restore bring back',
+}
+/** How well an action fits: by its name, or behind any match by name, by the words it also answers to */
+const fitAction = (text, label) =>
+	Math.min(fit(text, label), ALSO[label] ? fit(text, ALSO[label]) + 2.5 : 4)
+const findsAction = (text, label) => matches(text, `${label} ${ALSO[label] ?? ''}`)
 /** An open popover that Jump opening would close: any but a manual one, like the @ list */
 const OTHER_OPEN = '[popover]:not([popover="manual"], .jump):popover-open'
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -132,11 +156,16 @@ export function Jump() {
 			!phone() && { label: listLabel(), note: listKey, run: toggleList },
 			{ label: 'Settings', run: press('.settings-toggle') },
 			{ label: 'Runners', run: press('.runner-toggle') },
-			on('schedule') && { label: 'Scheduled tasks', run: press('.schedule-toggle') },
 			on('schedule') && {
-				label: 'Schedule a task',
-				run: () => openTaskForm(current() ?? undefined),
+				label: 'Scheduled tasks',
+				run: press('.schedule-toggle'),
 			},
+			// With a thread open, its own section's Schedule a task does this
+			on('schedule') &&
+				!current() && {
+					label: 'Schedule a task',
+					run: () => openTaskForm(current() ?? undefined),
+				},
 			{
 				label: 'Choose theme',
 				note: THEME_LABEL[theme()],
@@ -150,6 +179,20 @@ export function Jump() {
 		]
 			.filter(Boolean)
 			.map((action) => ({ ...action, key: `action ${action.label}` }))
+
+	/** The thread in view's own menu, the one its right-click opens */
+	const threadActions = () => {
+		const id = current()
+		if (!id) return null
+		const row = threadOf(id)
+		return {
+			key: 'thread',
+			title: row?.title || `thread ${id}`,
+			options: threadMenu(id, { archived: !!row?.archived, open: false })
+				.filter(Boolean)
+				.map((action) => ({ ...action, key: `thread action ${action.label}` })),
+		}
+	}
 
 	const threadOption = (row) => ({
 		key: `thread ${row.id}`,
@@ -203,16 +246,26 @@ export function Jump() {
 					title: 'Recent',
 					options: [...lately, ...rest].slice(0, 8).map(threadOption),
 				},
+				threadActions(),
 				{ title: 'Actions', options: actions() },
-			]
+			].filter(Boolean)
 		}
 		const text = search()
 		const shown = hits().for === text ? hits().rows : []
 		const best = (section) =>
-			Math.min(...section.options.map((option) => option.fit ?? 4)) - (TIE[section.title] ?? 0)
+			Math.min(...section.options.map((option) => option.fit ?? 4)) - (TIE[section.key] ?? 0)
+		const own = threadActions()
 		return [
 			{ title: 'Threads', options: found() },
+			own && {
+				...own,
+				options: own.options
+					.filter((action) => findsAction(text, action.label))
+					.map((action) => ({ ...action, fit: fitAction(text, action.label) }))
+					.sort((a, b) => a.fit - b.fit),
+			},
 			{
+				key: 'bots',
 				title: 'Bots',
 				options: bots
 					.filter((bot) => matches(text, bot.name))
@@ -228,10 +281,11 @@ export function Jump() {
 					.sort((a, b) => a.fit - b.fit),
 			},
 			{
+				key: 'actions',
 				title: 'Actions',
 				options: actions()
-					.filter((action) => matches(text, action.label))
-					.map((action) => ({ ...action, fit: fit(text, action.label) }))
+					.filter((action) => findsAction(text, action.label))
+					.map((action) => ({ ...action, fit: fitAction(text, action.label) }))
 					.sort((a, b) => a.fit - b.fit),
 			},
 			{
@@ -257,7 +311,7 @@ export function Jump() {
 					: [],
 			},
 		]
-			.filter((section) => section.options.length)
+			.filter((section) => section?.options.length)
 			.sort((a, b) => best(a) - best(b))
 	})
 	const close = () => panel.hidePopover()
@@ -333,7 +387,7 @@ export function Jump() {
 					ref=${(el) => (list = el)}
 					aria-label=${() => (step() === 'theme' ? 'Theme' : 'Threads, bots and actions')}
 				>
-					<${For} each=${sections} keyed=${(section) => section.title}>
+					<${For} each=${sections} keyed=${(section) => section.key ?? section.title}>
 						${(section) => html`
 							<li role="presentation">
 								<h3>${() => section().title}</h3>
