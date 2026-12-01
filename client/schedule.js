@@ -451,6 +451,10 @@ export const openTaskForm = (thread, task = undefined) => setAsked(formFor(threa
 /** A group shows this many tasks until its +N opens the rest */
 const FOLDED = 3
 
+let showList
+/** Opens every task in the house, from Jump */
+export const openScheduled = () => showList?.()
+
 /**
  * Every task in the house, in a popover from the list's foot, as one timetable per thread: the thread whose next run
  * comes first on top, each folded to its next three and a +N. New task opens the form over it. Fetched when it
@@ -473,6 +477,9 @@ export function ScheduledTaskList() {
 		}
 		return [...byThread].map(([thread, list]) => ({ thread, tasks: list }))
 	})
+	showList = () => {
+		if (!panel.matches(':popover-open')) panel.showPopover()
+	}
 	// The thread's details or the jump list ask for the form
 	createEffect(asked, (wish) => {
 		if (!wish) return

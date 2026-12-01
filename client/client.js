@@ -5,6 +5,7 @@ import { Icon } from './icons.js'
 import { render } from '@solidjs/web'
 import { createEffect, Errored, Loading, onSettled, Show } from 'solid-js'
 import {
+	archivedThreads,
 	backToList,
 	chat,
 	current,
@@ -146,7 +147,10 @@ function Client() {
 							<${Show} when=${() => page().kind === 'threads' && current()}>
 								<${MoreButton}
 									items=${() =>
-										threadMenu(current(), { archived: threadOf(current())?.archived, open: false })}
+										threadMenu(current(), {
+											archived: archivedThreads.some((row) => row.id === current()),
+											open: false,
+										})}
 								/>
 							<//>
 						</div>

@@ -18,6 +18,8 @@ import { Runners } from './runner.js'
 import { joinHouse } from './desktop.js'
 
 let openPage
+/** Opens Settings on its list, from Jump */
+export const openSettings = () => openPage?.('')
 /** Opens Settings on What changed, from Jump */
 export const openVersion = () => openPage?.('changes')
 /** Opens Settings on Runners, from the list's foot and Jump */

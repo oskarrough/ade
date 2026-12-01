@@ -10,6 +10,7 @@ import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'solid-js'
 import {
 	api,
+	archivedThreads,
 	besideKey,
 	bots,
 	colorOf,
@@ -33,9 +34,9 @@ import { placePopover } from './popover.js'
 import { listKeys } from './list-keys.js'
 import { marked, showMessage } from '../modules/search/client.js'
 import { setArchivedPage, setCreatingBot, threadMenu } from './thread-list.js'
-import { openTaskForm } from './schedule.js'
+import { openScheduled, openTaskForm } from './schedule.js'
 import { chooseTheme, LABEL as THEME_LABEL, theme, THEMES } from './theme.js'
-import { openFeedback, openRunners, openVersion } from './settings.js'
+import { openFeedback, openRunners, openSettings, openVersion } from './settings.js'
 import { listKey, listLabel, toggleList } from './panel-toggle.js'
 
 const RECENT = 'arbe.recent'
@@ -99,10 +100,10 @@ const OTHER_OPEN = '[popover]:not([popover="manual"], .jump):popover-open'
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 const phone = () => matchMedia('(max-width: 700px)').matches
 const on = (module) => server().modules.includes(module)
-/** One of the list foot's buttons, pressed; on a phone the list comes in first, since its popovers sit in it */
-const press = (selector) => () => {
+/** Opens one of the list foot's popovers; on a phone the list comes in first, since they sit in it */
+const inList = (open) => () => {
 	if (phone()) drawer('list')
-	document.querySelector(selector)?.click()
+	open()
 }
 
 export function Jump() {
@@ -155,11 +156,11 @@ export function Jump() {
 				run: openInbox,
 			},
 			!phone() && { label: listLabel(), note: listKey, run: toggleList },
-			{ label: 'Settings', run: press('.settings-toggle') },
+			{ label: 'Settings', run: inList(openSettings) },
 			{ label: 'Runners', run: openRunners },
 			on('schedule') && {
 				label: 'Scheduled tasks',
-				run: press('.schedule-toggle'),
+				run: inList(openScheduled),
 			},
 			// With a thread open, its own section's Schedule a task does this
 			on('schedule') &&
@@ -186,7 +187,8 @@ export function Jump() {
 	const threadActions = () => {
 		const id = current()
 		if (!id) return null
-		const row = threadOf(id)
+		// An archived thread isn't in the open list, so its row comes from the archived one
+		const row = threadOf(id) ?? archivedThreads.find((each) => each.id === id)
 		return {
 			key: 'thread',
 			title: row?.title || `thread ${id}`,

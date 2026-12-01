@@ -177,7 +177,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant
-  jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms
+  jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, openThemeMenu, ThemeMenu
   usage.js               Usage, Mix, Days, ThreadUsage
   inbox.js               Inbox, brief, Question, Failed, Finished, Meta, RecapLine
