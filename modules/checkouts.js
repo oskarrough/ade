@@ -6,8 +6,8 @@
 import path from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
-import { remoteEnv } from '../remote.js'
-import { AGENT, background, finished } from '../util.js'
+import { remoteEnv } from '../runner/protocol.js'
+import { AGENT, background, finished } from '../lib/util.js'
 
 /**
  * Which repo a folder is in, the nearest where one is nested in another: its kind, the checkout it's in, that repo's

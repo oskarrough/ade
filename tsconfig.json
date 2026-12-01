@@ -11,11 +11,17 @@
 	},
 	"include": [
 		"*.js",
+		"server/*.js",
+		"runner/*.js",
+		"cli/*.js",
+		"lib/*.js",
+		"client/**/*.js",
 		"modules/**/*.js",
 		"scripts/**/*.js",
 		"examples/**/*.js",
-		"apps/**/*.js",
-		"apps/client/browser-modules.d.ts"
+		"desktop/*.js",
+		"docs/**/*.js",
+		"client/browser-modules.d.ts"
 	],
 	"exclude": ["node_modules", ".work"]
 }

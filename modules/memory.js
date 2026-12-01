@@ -19,7 +19,7 @@ import {
 	defineTool,
 	hook,
 } from '@earendil-works/pi-durable'
-import { messageText } from '../remote.js'
+import { messageText } from '../runner/protocol.js'
 import {
 	complete,
 	AGENT,
@@ -31,7 +31,7 @@ import {
 	finished,
 	background,
 	smallModel,
-} from '../util.js'
+} from '../lib/util.js'
 
 export const on = true
 

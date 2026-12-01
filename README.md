@@ -18,7 +18,7 @@ Download arbe desktop:
 - [macOS](https://github.com/oskarrough/ade/releases/latest/download/arbe-desktop-mac.dmg)
 - [Windows](https://github.com/oskarrough/ade/releases/latest/download/arbe-desktop-windows.exe). The app alone joins someone else's server; to run your own, you need WSL, where the app starts it for you.
 
-They aren't code-signed yet, so Windows and macOS warn the first time; [the app's README](apps/desktop/README.md#unsigned-for-now) says how past it.
+They aren't code-signed yet, so Windows and macOS warn the first time; [the app's README](desktop/README.md#unsigned-for-now) says how past it.
 
 ## Browser usage
 

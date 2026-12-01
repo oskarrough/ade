@@ -307,7 +307,7 @@ person: the title, who wrote in it, then each message as "**author** · time" wi
 shell result folds into one line. Both read without ade installed, and the route reaches a server anywhere, not
 only its own machine; `ade export <dir>` fetches it and writes the files.
 
-Outside the API, `/` serves the page, its assets alongside it and its dependencies under `/packages/`. Runners fetch `/connect-runner`, `/runner/updater.js` and `/runner/bundle`, then connect to `/ws?runner=name` ([runner protocol](../remote.js)).
+Outside the API, `/` serves the page, its assets alongside it and its dependencies under `/packages/`. Runners fetch `/connect-runner`, `/runner/updater.js` and `/runner/bundle`, then connect to `/ws?runner=name` ([runner protocol](../runner/protocol.js)).
 
 The CLI is the same API from a terminal:
 
@@ -347,7 +347,7 @@ MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/ade
 MEMORY_MODEL=sonnet@laptop npx --allow-git=all github:oskarrough/ade
 ```
 
-From a clone, use `node server.js` in place of `npx --allow-git=all github:oskarrough/ade`.
+From a clone, use `node bin.js` in place of `npx --allow-git=all github:oskarrough/ade`.
 
 Threads and conversations live in `${XDG_DATA_HOME:-~/.local/share}/ade/ade.sqlite`, with its `-wal`, `-shm`, `.lock` and the server's output in `ade.log` beside it. Every folder you start in sees the same threads. Settings stay in `${XDG_CONFIG_HOME:-~/.config}/ade/ade.json`. `DB_PATH=other.sqlite` selects another store and logs to `other.log` beside it; it does not move settings.
 

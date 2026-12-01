@@ -1,9 +1,9 @@
 /** Polishes a default thread title once after its first answer, leaving chosen titles alone.
  */
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
-import { messageText } from '../remote.js'
-import { complete, AGENT, agentTo, background, finished, smallModels } from '../util.js'
-import { defaultTitle } from '../apps/client/title.js'
+import { messageText } from '../runner/protocol.js'
+import { complete, AGENT, agentTo, background, finished, smallModels } from '../lib/util.js'
+import { defaultTitle } from '../client/title.js'
 import { messagesAt } from './memory.js'
 
 export const on = true

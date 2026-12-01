@@ -24,8 +24,8 @@ export const on = false
 
 export async function server(core) {
 	// Server-only files, which a runner doesn't have
-	const { AGENT, writtenTo } = await import('../util.js')
-	const { defaultTitle } = await import('../apps/client/title.js')
+	const { AGENT, writtenTo } = await import('../lib/util.js')
+	const { defaultTitle } = await import('../client/title.js')
 	/** The thread's first entry says which pi session it came from; its messages are the other kind, so nothing else reads it */
 	const SOURCE = 'ade.pi-session'
 	// The thread contract's two kinds of entry, as server.js writes them

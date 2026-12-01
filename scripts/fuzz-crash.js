@@ -102,7 +102,7 @@ async function api(method, route, body) {
 let server
 let boots = 0
 async function up() {
-	server = launch('server.js', ['--no-runner'])
+	server = launch('server/server.js', ['--no-runner'])
 	boots++
 	const end = Date.now() + 20000
 	while (Date.now() < end) {
@@ -474,7 +474,7 @@ try {
 	await up()
 	owner = (await api('GET', '/api/server')).me
 	const { key } = await api('POST', '/api/runners', { name: 'bot' })
-	launch('runner.js', ['--server', base, '--name', 'bot', '--dir', dir], {
+	launch('runner/runner.js', ['--server', base, '--name', 'bot', '--dir', dir], {
 		HOME: home,
 		ADE_KEY: key,
 	})

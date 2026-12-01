@@ -27,7 +27,7 @@ const output = (...args) =>
 const cli = async (...args) => (await output(...args)).stdout
 
 {
-	const { stdout } = await promisify(execFile)(process.execPath, ['runner.js', '--help'], {
+	const { stdout } = await promisify(execFile)(process.execPath, ['runner/runner.js', '--help'], {
 		cwd: repo,
 		timeout: 8000,
 	})
@@ -173,7 +173,7 @@ check(
 )
 const asAgent = await promisify(execFile)(
 	process.execPath,
-	['cli.js', '--server', base, 'post', '--to', 'echo/echo@laptop', 'from an agent shell'],
+	['cli/cli.js', '--server', base, 'post', '--to', 'echo/echo@laptop', 'from an agent shell'],
 	{
 		cwd: repo,
 		timeout: 8000,

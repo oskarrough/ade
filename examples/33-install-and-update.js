@@ -59,15 +59,15 @@ check((await ask(id, 1)).includes('echo@fresh heard'), 'an agent on it answers')
 /** A deploy: the server again, from a copy whose runner differs by one line */
 const deployed = path.join(tmp, 'deployed')
 mkdirSync(deployed)
-for (const f of readdirSync(repo).filter((f) => /\.(js|html|json)$/.test(f)))
+for (const f of readdirSync(repo).filter((f) => /\.(js|json)$/.test(f)))
 	cpSync(path.join(repo, f), path.join(deployed, f))
-for (const d of ['apps', 'modules'])
+for (const d of ['server', 'runner', 'cli', 'lib', 'client', 'modules', 'scripts'])
 	cpSync(path.join(repo, d), path.join(deployed, d), { recursive: true })
 symlinkSync(path.join(repo, 'node_modules'), path.join(deployed, 'node_modules'))
-appendFileSync(path.join(deployed, 'remote.js'), '// deployed\n')
+appendFileSync(path.join(deployed, 'runner', 'protocol.js'), '// deployed\n')
 srv.kill('SIGTERM')
 await new Promise((r) => srv.on('exit', r))
-srv = command(process.execPath, ['server.js'], {
+srv = command(process.execPath, ['bin.js'], {
 	cwd: deployed,
 	// Its own ports again: left to itself, Serve's would take the first free one after PORT, which another example may
 	// take before it listens
@@ -86,7 +86,7 @@ const updated = await until(async () => {
 	return (
 		r?.online &&
 		!r.outdated &&
-		readFileSync(path.join(installed, 'remote.js'), 'utf8').includes('// deployed')
+		readFileSync(path.join(installed, 'runner', 'protocol.js'), 'utf8').includes('// deployed')
 	)
 }, 60000)
 check(updated, 'after the deploy the runner fetches the new one, restarts and reconnects')
@@ -100,7 +100,7 @@ await runner('checkout')
 await until(async () => (await runnerOf('checkout'))?.online)
 const checkout = await runnerOf('checkout')
 check(checkout?.outdated && checkout.online, 'a runner from a checkout is outdated, and stays up')
-const stoppable = start('runner-updater.js', [base, '--name', 'stoppable', '--dir', dir], {
+const stoppable = start('runner/runner-updater.js', [base, '--name', 'stoppable', '--dir', dir], {
 	HOME,
 	ADE_HOME: installed,
 	ADE_KEY: await keyFor('stoppable'),

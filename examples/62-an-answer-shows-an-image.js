@@ -19,7 +19,7 @@ import {
 } from './lib.js'
 
 await server()
-copyFileSync(path.join(repo, 'apps/client/icons/192.png'), path.join(dir, 'shot.png'))
+copyFileSync(path.join(repo, 'client/icons/192.png'), path.join(dir, 'shot.png'))
 await scriptedRunner('laptop', () =>
 	say(
 		`Here it is:\n\n![the icon](shot.png)\n\nand ![](${path.join(dir, 'gone.png')}) too. ` +

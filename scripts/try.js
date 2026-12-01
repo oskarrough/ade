@@ -10,7 +10,7 @@
  * Everything the server and runner print goes in server.log where it starts, each line stamped with the time. */
 import path from 'node:path'
 import { api, base, hookPort, logTo, runner, server, servePort, shellEnv } from '../examples/lib.js'
-import { personas } from '../echo.js'
+import { personas } from './echo.js'
 
 // No scratch run reaches a paid model: the provider keys in your shell stay out of the server and runner it starts
 for (const name of Object.keys(process.env))
@@ -41,5 +41,5 @@ await api('POST', `/api/threads/${thread.id}/entries`, {
 console.log(`ade at ${base}/?thread=${thread.id}
 serve http://127.0.0.1:${servePort} (people come in by Tailscale-User-Login)${hookPort ? `\nhooks http://127.0.0.1:${hookPort}/hooks/<task id> (outside events, with hooks on)` : ''}
 the bot works in ${process.cwd()}; send to echo/try@bot, "post" or "slow" in a message for more
-bots: ${Object.keys(personas).join(', ')}; from a terminal: export ADE_SERVER=${base}; node cli.js post --to bot1 hi
+bots: ${Object.keys(personas).join(', ')}; from a terminal: export ADE_SERVER=${base}; node bin.js post --to bot1 hi
 stop: kill ${process.pid}`)

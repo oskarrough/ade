@@ -7,8 +7,10 @@ export default defineConfig({
 	overrides: [
 		{
 			files: [
-				'apps/client/**/*.js',
-				'apps/desktop/*.js',
+				'client/**/*.js',
+				'modules/*/client.js',
+				'modules/canvas/tldraw.js',
+				'desktop/*.js',
 				'scripts/page-spy.js',
 				'scripts/solid-attribution.js',
 			],

@@ -46,9 +46,9 @@
 import { createHash } from 'node:crypto'
 import { arr, bool, num, obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import { defineExtension, defineSignal, defineTask, defineTool } from '@earendil-works/pi-durable'
-import { AGENT, background, finished, keyOf, storedTo, writtenTo } from '../util.js'
-import { defaultTitle } from '../apps/client/title.js'
-import { clockTime, DAYS, instant, lastRun, nextRun, span } from '../apps/client/clock.js'
+import { AGENT, background, finished, keyOf, storedTo, writtenTo } from '../lib/util.js'
+import { defaultTitle } from '../client/title.js'
+import { clockTime, DAYS, instant, lastRun, nextRun, span } from '../client/clock.js'
 import { EVENTS, Hooked, issue } from './hooks.js'
 import { CheckRun, MOST, outcomeOf } from './check.js'
 

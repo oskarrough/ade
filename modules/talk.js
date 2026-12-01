@@ -4,9 +4,9 @@
  */
 import { num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
-import { messageText } from '../remote.js'
-import { AGENT, exactTo, writtenTo, said, mentioned } from '../util.js'
-import { defaultTitle } from '../apps/client/title.js'
+import { messageText } from '../runner/protocol.js'
+import { AGENT, exactTo, writtenTo, said, mentioned } from '../lib/util.js'
+import { defaultTitle } from '../client/title.js'
 
 export const on = true
 

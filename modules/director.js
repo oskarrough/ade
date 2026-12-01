@@ -23,7 +23,7 @@
  */
 import { defineExtension, defineSignal, defineTask } from '@earendil-works/pi-durable'
 import { obj } from '@earendil-works/pi-schema'
-import { messageText } from '../remote.js'
+import { messageText } from '../runner/protocol.js'
 import {
 	complete,
 	AGENT,
@@ -35,7 +35,7 @@ import {
 	finished,
 	PAUSED,
 	errorLine,
-} from '../util.js'
+} from '../lib/util.js'
 
 export const on = true
 

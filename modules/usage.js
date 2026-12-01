@@ -23,8 +23,8 @@
  */
 import { DatabaseSync } from 'node:sqlite'
 import { defineDoc, UsageDoc } from '@earendil-works/pi-durable'
-import { AGENT } from '../util.js'
-import { midnight } from '../apps/client/clock.js'
+import { AGENT } from '../lib/util.js'
+import { midnight } from '../client/clock.js'
 
 export const on = false
 

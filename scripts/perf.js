@@ -130,7 +130,7 @@ async function measure() {
 	process.on('SIGINT', () => process.exit(130))
 	/** A server on the copy and its address, counting its reads when `hooked` */
 	const boot = async (hooked) => {
-		const server = fork(path.join(repo, 'server.js'), ['--no-runner'], {
+		const server = fork(path.join(repo, 'server', 'server.js'), ['--no-runner'], {
 			cwd: work,
 			env: hooked ? { ...env, ADE_PERF_HOOK: '1' } : env,
 			execArgv: hooked ? ['--import', import.meta.filename] : [],
@@ -310,7 +310,7 @@ async function measure() {
 	// ── Socket and a post under load: three scripted runs while the page watches ──
 	const { key } = await api('POST', '/api/runners', { name: 'perf' })
 	const runner = fork(
-		path.join(repo, 'runner.js'),
+		path.join(repo, 'runner', 'runner.js'),
 		['--server', base, '--name', 'perf', '--dir', folder],
 		{ cwd: folder, env: { ...env, ADE_KEY: key, HOME: work }, silent: true },
 	)

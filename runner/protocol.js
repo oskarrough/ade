@@ -1,0 +1,670 @@
+/** The runner protocol, both ends */
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { existsSync } from 'node:fs'
+import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
+import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
+import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
+import { ExecutionError, FileError } from '@earendil-works/pi-durable/env'
+import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
+import { tryEcho } from '../scripts/echo.js'
+import { listPiSessions, readPiSession, writePiSession } from '../modules/pi-sessions.js'
+
+/** What a runner is made of, as the server ships it */
+const RUNNER_FILES = [
+	'runner/runner.js',
+	'runner/protocol.js',
+	'scripts/echo.js',
+	'server/modules.js',
+	'modules/status.js',
+	'modules/context.js',
+	'modules/pi-sessions.js',
+]
+const RUNNER_PACKAGES = [
+	'@earendil-works/chord',
+	'@earendil-works/pi-ai',
+	'@earendil-works/pi-coding-agent',
+	'@earendil-works/pi-durable',
+]
+export async function runnerBundle(dir) {
+	const files = Object.fromEntries(
+		await Promise.all(
+			RUNNER_FILES.map(async (file) => [file, await readFile(path.join(dir, file), 'utf8')]),
+		),
+	)
+	// Updaters installed while the runner was runner.js at the top start that file; it hands over to where it is now
+	files['runner.js'] = "import './runner/runner.js'"
+	const require = createRequire(path.join(dir, 'package.json'))
+	const dependencies = Object.fromEntries(
+		await Promise.all(
+			RUNNER_PACKAGES.map(async (packageName) => {
+				// These manifests needn't be exported. Node's search paths also work in Bun runners.
+				const file = require.resolve
+					.paths(packageName)
+					.map((root) => path.join(root, packageName, 'package.json'))
+					.find(existsSync)
+				return [packageName, JSON.parse(await readFile(file, 'utf8')).version]
+			}),
+		),
+	)
+	return {
+		version: createHash('sha256')
+			.update(JSON.stringify([files, dependencies]))
+			.digest('hex')
+			.slice(0, 12),
+		files,
+		dependencies,
+	}
+}
+
+function encode(value) {
+	return JSON.stringify(value, function (key, item) {
+		// A Buffer turns itself into JSON before this sees it; its bytes are still the holder's
+		if (this[key] instanceof Uint8Array)
+			return { $bytes: Buffer.from(this[key]).toString('base64') }
+		if (item instanceof FileError || item instanceof ExecutionError)
+			return {
+				$error: item.constructor.name,
+				code: item.code,
+				message: item.message,
+				path: item instanceof FileError ? item.path : undefined,
+				spillPath: item instanceof ExecutionError ? item.spillPath : undefined,
+			}
+		return item
+	})
+}
+function decode(text) {
+	return JSON.parse(text, (key, item) => {
+		if (item?.$bytes !== undefined) return new Uint8Array(Buffer.from(item.$bytes, 'base64'))
+		if (item?.$error === 'FileError') return new FileError(item.code, item.message, item.path)
+		if (item?.$error === 'ExecutionError')
+			return Object.assign(
+				new ExecutionError(item.code, item.message),
+				item.spillPath ? { spillPath: item.spillPath } : {},
+			)
+		return item
+	})
+}
+
+const READERS = {
+	openTextLineReader: ['readLine', 'close'],
+	openBinaryReader: ['info', 'read', 'scanLines', 'close'],
+	openDirReader: ['next', 'close'],
+}
+const CHANGES = [
+	'writeFile',
+	'appendFile',
+	'truncateFile',
+	'renameFile',
+	'createDir',
+	'remove',
+	'exec',
+]
+const FS = [
+	'absolutePath',
+	'joinPath',
+	'readTextFile',
+	'readTextLines',
+	'readBinaryFile',
+	'writeFile',
+	'appendFile',
+	'truncateFile',
+	'flushFile',
+	'renameFile',
+	'fileInfo',
+	'listDir',
+	'canonicalPath',
+	'exists',
+	'createDir',
+	'remove',
+	'createTempDir',
+	'createTempFile',
+	...Object.keys(READERS),
+]
+
+/**
+ * A runner's connection goes `authenticating` → `registering` → `online` → `closed`, and only an online one takes
+ * calls; an outdated one that can update itself goes `updating` once it has none open, and takes no more. One map holds
+ * each name's current connection. A name belongs to one runner process: its own reconnect replaces its old
+ * connection, while another process under the name is refused until the first is gone. A closed one never comes back.
+ * @typedef {{ name: string, instance: string, updates: boolean, outdated?: boolean, phase: 'authenticating' | 'registering' | 'online' | 'updating' | 'closed', end: (code?: number, reason?: string) => void, calls: Set<number>, send?: (value: unknown) => void, held?: Map<string, unknown[]> }} Connection
+ */
+export function createRunners() {
+	/** @type {Map<string, Connection>} */
+	const connections = new Map()
+	/** Names told to update that went to do it, until they connect again */
+	const updated = new Set()
+	const waiting = new Map()
+	const calls = new Map()
+	let next = 0
+	const current = (name) => {
+		const connection = connections.get(name)
+		return connection?.phase === 'online' ? connection : undefined
+	}
+
+	function online(name, signal) {
+		signal?.throwIfAborted()
+		if (current(name)) return Promise.resolve()
+		return new Promise((resolve, reject) => {
+			const done = (fn) => () => {
+				const pending = waiting.get(name)
+				pending?.delete(ready)
+				if (!pending?.size) waiting.delete(name)
+				signal?.removeEventListener('abort', cancel)
+				fn(signal?.reason)
+			}
+			const ready = done(resolve)
+			const cancel = done(reject)
+			waiting.set(name, (waiting.get(name) ?? new Set()).add(ready))
+			signal?.addEventListener('abort', cancel, { once: true })
+		})
+	}
+
+	/** An outdated connection with nothing open is told to update; one that updates itself takes no more calls first */
+	function update(connection) {
+		if (!connection.outdated || connection.phase !== 'online' || connection.calls.size) return
+		connection.outdated = false
+		if (connection.updates) connection.phase = 'updating'
+		connection.send({ op: 'update' })
+	}
+
+	/** `message` can be a function of what the connection holds, made as it is sent */
+	async function call(name, message, { signal = undefined, onMessage = undefined }) {
+		while (!current(name)) await online(name, signal)
+		signal?.throwIfAborted()
+		const connection = current(name)
+		const id = ++next
+		if (typeof message === 'function') message = message(connection.held)
+		return new Promise((resolve, reject) => {
+			const done = (fn) => (value) => {
+				calls.delete(id)
+				connection.calls.delete(id)
+				signal?.removeEventListener('abort', cancel)
+				update(connection)
+				fn(value)
+			}
+			const cancel = () => {
+				// The runner is told to stop, but local cancellation never waits for its reply.
+				done(reject)(signal.reason ?? new Error('aborted'))
+				if (connection.phase !== 'closed') connection.send({ id, op: 'cancel' })
+			}
+			calls.set(id, {
+				connection,
+				op: message.op,
+				what: message.model ?? message.method,
+				onMessage,
+				resolve: done(resolve),
+				reject: done(reject),
+			})
+			connection.calls.add(id)
+			signal?.addEventListener('abort', cancel, { once: true })
+			connection.send({ id, ...message })
+		})
+	}
+
+	/** Closes a connection, taking its calls down with it. True when it was the name's current one. */
+	function disconnect(connection) {
+		const was = connection.phase
+		connection.phase = 'closed'
+		for (const id of connection.calls)
+			calls
+				.get(id)
+				?.reject(
+					new Error(
+						`runner ${connection.name}: connection lost; the command may have run, partly or fully: check its effects before retrying`,
+					),
+				)
+		if (connections.get(connection.name) !== connection) return false
+		connections.delete(connection.name)
+		if (was === 'updating') updated.add(connection.name)
+		return true
+	}
+
+	return {
+		call,
+		online,
+		isOnline: (name) => Boolean(current(name)),
+		tell: (name, message) => current(name)?.send(message),
+		working: (name) =>
+			[...calls.values()]
+				.filter((call) => call.connection.name === name)
+				.map(({ op, what }) => ({ op, what })),
+		/** Told to update, and gone or going to do it */
+		updating: (name) => updated.has(name) || connections.get(name)?.phase === 'updating',
+		/**
+		 * A connection that has yet to show its key; `end` closes its socket, with a code or at once. `instance` is the
+		 * runner process's own, and `updates` that it can update itself.
+		 */
+		connection: (name, end, { instance = '', updates = false } = {}) => ({
+			name,
+			instance,
+			updates,
+			phase: 'authenticating',
+			end,
+			calls: new Set(),
+		}),
+		/**
+		 * Its key held: it takes the name, replacing its own process's older connection or one going to update. While
+		 * another process holds the name it's refused with 4009, which the runner doesn't retry.
+		 */
+		register(connection) {
+			if (connection.phase !== 'authenticating') return false
+			const old = connections.get(connection.name)
+			if (
+				old &&
+				(old.phase === 'updating' || (old.instance && old.instance === connection.instance))
+			) {
+				disconnect(old)
+				old.end()
+			} else if (old) {
+				connection.phase = 'closed'
+				connection.end(4009, `${connection.name} is already online`)
+				return false
+			}
+			connection.phase = 'registering'
+			connections.set(connection.name, connection)
+			updated.delete(connection.name)
+			return true
+		},
+		/** Registered and still current: it takes calls from now on */
+		connect(connection, send) {
+			if (connection.phase !== 'registering') return false
+			connection.send = (value) => send(encode(value))
+			connection.held = new Map()
+			connection.phase = 'online'
+			for (const resolve of waiting.get(connection.name) ?? []) resolve()
+			waiting.delete(connection.name)
+			return true
+		},
+		/** It runs another version than the server's: it's told to update once nothing it's doing would be cut off */
+		outdated(connection) {
+			connection.outdated = true
+			update(connection)
+		},
+		disconnect,
+		/** Cuts off the name's connection at once, whatever its phase, so it never comes online */
+		kick(name, code, reason) {
+			const connection = connections.get(name)
+			if (connection && disconnect(connection)) connection.end(code, reason)
+		},
+		receive(text) {
+			const message = decode(text)
+			const pending = calls.get(message.id)
+			if (!pending) return
+			if ('result' in message) pending.resolve(message.result)
+			else if ('error' in message) {
+				if (message.stack) console.error('runner:', message.stack)
+				pending.reject(new Error(message.error))
+			} else pending.onMessage?.(message)
+		},
+	}
+}
+
+/** Both ends of a connection keep the conversations of its last few sessions, by the same rule in the same order, so they always agree on what the runner holds */
+function keep(kept, key, messages) {
+	kept.delete(key)
+	kept.set(key, messages)
+	if (kept.size > 16) kept.delete(kept.keys().next().value)
+}
+/** Pi hands over the same message objects turn after turn, so each is encoded once */
+const encoded = new WeakMap()
+const encodeOnce = (message) =>
+	encoded.get(message) ?? encoded.set(message, encode(message)).get(message)
+
+/** The models pi on the runner resolved, by `provider/id` */
+export function runnerProvider(runners, name, resolved = {}) {
+	const id = `runner:${name}`
+	const models = Object.entries(resolved).map(([ref, model]) => ({
+		...model,
+		provider: id,
+		id: ref,
+		name: `${model.name} on ${name}`,
+	}))
+	/** @param {import('@earendil-works/pi-ai').StreamOptions} [options] */
+	const stream = (model, context, options = {}) => {
+		const events = createAssistantMessageEventStream()
+		const {
+			signal,
+			apiKey: _apiKey,
+			env: _env,
+			fetch: _fetch,
+			onPayload: _onPayload,
+			onResponse: _onResponse,
+			onProviderStreamEvent: _onProviderStreamEvent,
+			telemetry: _telemetry,
+			...rest
+		} = options
+		let partial
+		/** A call sends only the messages since the session's last, when the connection holds that one */
+		const send = (held) => {
+			const key = rest.sessionId
+			const sent = context.messages.map(encodeOnce)
+			const last = held.get(key)
+			const since =
+				last?.length <= sent.length && last.every((message, index) => message === sent[index])
+					? last.length
+					: 0
+			if (key) keep(held, key, sent)
+			const messages = context.messages.slice(since)
+			return { op: 'stream', model: model.id, context: { messages, since }, options: rest }
+		}
+		runners
+			.call(name, send, {
+				signal,
+				/** The runner sends the growing message only now and then; deltas in between reuse the last */
+				onMessage: ({ event }) => {
+					if (event.partial) partial = event.partial
+					else if (!['done', 'error'].includes(event.type)) event.partial = partial
+					// The answer says which runner wrote it, which usage meters by
+					if (event.type === 'done') event.message = { ...event.message, runner: name }
+					if (event.type === 'error') event.error = { ...event.error, runner: name }
+					events.push(event)
+				},
+			})
+			.catch((error) =>
+				events.push({
+					type: 'error',
+					reason: signal?.aborted ? 'aborted' : 'error',
+					error: {
+						...fauxAssistantMessage([]),
+						api: model.api,
+						provider: model.provider,
+						model: model.id,
+						...partial,
+						stopReason: signal?.aborted ? 'aborted' : 'error',
+						errorMessage: error.message,
+					},
+				}),
+			)
+			.finally(() => events.end())
+		return events
+	}
+	return {
+		id,
+		name: `runner ${name}`,
+		auth: {
+			apiKey: {
+				name: `login on ${name}`,
+				resolve: async () => ({ auth: {}, source: `runner ${name}` }),
+			},
+		},
+		getModels: () => models,
+		stream,
+		streamSimple: stream,
+	}
+}
+
+/** @returns {import('@earendil-works/pi-durable/env').ExecutionEnv} */
+export function remoteEnv(runners, name, cwd) {
+	const env = /** @type {import('@earendil-works/pi-durable/env').ExecutionEnv} */ ({
+		id: `runner:${name}`,
+		cwd,
+	})
+	const request = (message, context) =>
+		runners
+			.call(name, message, { signal: context?.abortSignal })
+			.catch((error) => ({ ok: false, error: new FileError('unknown', error.message) }))
+	const reader = (handle, methods) =>
+		Object.fromEntries(
+			methods.map((method) => [
+				method,
+				(...args) => {
+					const context = args.pop()
+					return request({ op: 'handle', handle, method, args }, context)
+				},
+			]),
+		)
+	for (const method of FS) {
+		env[method] = async (...args) => {
+			const context = args.pop()
+			const result = await request({ op: 'env', cwd, method, args }, context)
+			return result.ok && READERS[method]
+				? { ok: true, value: reader(result.value.handle, READERS[method]) }
+				: result
+		}
+	}
+	env.exec = async (command, options = {}, context) => {
+		const { onOutput, ...rest } = options
+		return runners
+			.call(
+				name,
+				{ op: 'env', cwd, method: 'exec', args: [command, rest] },
+				{
+					signal: context?.abortSignal,
+					onMessage: ({ output }) => onOutput?.(output.text, context, output.info),
+				},
+			)
+			.catch((error) => ({
+				ok: false,
+				error: new ExecutionError(
+					context?.abortSignal?.aborted ? 'aborted' : 'unknown',
+					error.message,
+				),
+			}))
+	}
+	env.watch = async () => ({
+		ok: false,
+		error: new FileError('not_supported', 'Watching is not supported on a runner'),
+	})
+	env.cleanup = async () => {}
+	return env
+}
+
+/** `resolve(pattern)` is pi's `--model pattern`: { model, thinkingLevel? */
+export function serveRunner(config) {
+	const { name, dir, resolve, echo, ops: more = {}, readOnly = false, send, onTell } = config
+	const running = new Map()
+	const handles = new Map()
+	const kept = new Map()
+	const connection = randomUUID()
+	let nextHandle = 0
+	let stopped = false
+	const reply = (value) => !stopped && send(encode(value))
+	/** Where a script's saved images and other temp files go: the runner's own corner of the temp folder */
+	const temps = path.join(os.tmpdir(), `ade-${name}`)
+	const ops = {
+		...more,
+		resolve: ({ model }) => resolved(model),
+		/** The pi session files of a folder, one of them read, and a conversation's new entries appended to its own */
+		'pi-session-list': async ({ cwd }) => listPiSessions({ cwd: at(cwd) }),
+		'pi-session-read': async ({ cwd, file }) => readPiSession({ cwd: at(cwd), file }),
+		'pi-session': async ({ session, cwd, entries, title }) => {
+			if (readOnly) throw new Error(`${name} is read-only`)
+			return writePiSession({ session, cwd: at(cwd), entries, title })
+		},
+		stream: (message, context) => stream(message, context.abortSignal),
+		env,
+		handle,
+	}
+
+	/** Any path on this machine: ade has no sandbox, so a folder is where an agent starts, not a fence */
+	const at = (target, cwd = dir) => path.resolve(cwd, target ?? '.')
+
+	/** A model goes to the server without its headers, which can hold credentials */
+	async function resolved(pattern) {
+		const {
+			model: { headers: _headers, ...model },
+			thinkingLevel,
+			defaultThinkingLevel,
+		} = await resolve(pattern)
+		return {
+			model,
+			...(thinkingLevel ? { thinkingLevel } : {}),
+			...(defaultThinkingLevel ? { defaultThinkingLevel } : {}),
+		}
+	}
+
+	async function stream({ id, model: ref, context, options }, signal) {
+		const messages = [...(context.since ? kept.get(options.sessionId) : []), ...context.messages]
+		if (options.sessionId) keep(kept, options.sessionId, messages)
+		context = {
+			messages: messages.filter((message) => !saidNothing(message)).map(withoutEmptyText),
+		}
+		const models = config.models
+		let { model } = await resolve(ref)
+		if (model.provider === 'echo') {
+			echo.appendResponses([
+				(ctx) =>
+					model.id === 'try'
+						? tryEcho(ctx)
+						: fauxAssistantMessage(
+								`echo@${name} heard: ${messageText(ctx.messages.findLast((message) => message.role === 'user'))}`,
+							),
+			])
+			model = echo.getModel(model.id) ?? echo.getModel()
+		}
+		const said = messages.findLast(
+			(message) => message.role === 'assistant' && message.stopReason !== 'error',
+		)
+		// Without a session id pi-claude-code starts a fresh Claude Code process instead of the warm one.
+		if (model.provider === 'claude-code' && said && quiet(said))
+			options = { ...options, sessionId: undefined }
+		let sentAt = 0
+		for await (const event of models.streamSimple(model, context, { ...options, signal })) {
+			const due =
+				['start', 'done', 'error'].includes(event.type) ||
+				event.type.endsWith('_end') ||
+				Date.now() - sentAt > 100
+			const { partial, ...slim } = event
+			if (due && partial) sentAt = Date.now()
+			reply({ id, event: due ? event : slim })
+		}
+	}
+
+	async function env({ id, cwd, method, args }, context) {
+		const root = at(cwd)
+		if (readOnly && CHANGES.includes(method)) {
+			const message = `${name} is read-only: it reads its folder but changes nothing and runs no commands`
+			return {
+				ok: false,
+				error:
+					method === 'exec'
+						? new ExecutionError('spawn_error', message)
+						: new FileError('permission_denied', message, args[0]),
+			}
+		}
+		const local = new NodeExecutionEnv({ cwd: root })
+		if (method === 'exec') {
+			const [command, options = {}] = args
+			return local.exec(
+				command,
+				{
+					...options,
+					cwd: at(options.cwd, root),
+					onOutput: (text, _context, info) => reply({ id, output: { text, info } }),
+				},
+				context,
+			)
+		}
+		if (method === 'createTempDir' || method === 'createTempFile') return temp(method, args[0])
+		if (method !== 'joinPath') args[0] = at(args[0], root)
+		if (method === 'renameFile') args[1] = at(args[1], root)
+		const result = await local[method](...args, context)
+		if (result.ok && READERS[method]) {
+			if (stopped) {
+				await result.value.close(BACKGROUND_CONTEXT)
+				throw new FileError('invalid', 'That runner connection is closed')
+			}
+			// A reader belongs to this connection, even when the next one reuses its number.
+			const handle = `${connection}:${++nextHandle}`
+			handles.set(handle, result.value)
+			return { ok: true, value: { handle } }
+		}
+		return result
+	}
+
+	/** pi's own temp files, made in `temps` instead of anywhere in the temp folder */
+	async function temp(method, options) {
+		await mkdir(temps, { recursive: true })
+		const prefix = method === 'createTempDir' ? (options ?? 'tmp-') : 'tmp-'
+		const folder = await mkdtemp(path.join(temps, prefix))
+		if (method === 'createTempDir') return { ok: true, value: folder }
+		const file = path.join(
+			folder,
+			`${options?.prefix ?? ''}${randomUUID()}${options?.suffix ?? ''}`,
+		)
+		await writeFile(file, '')
+		return { ok: true, value: file }
+	}
+
+	async function handle({ handle: key, method, args }, context) {
+		const target = handles.get(key)
+		if (!target) return { ok: false, error: new FileError('invalid', 'That reader is closed') }
+		if (method === 'close') handles.delete(key)
+		return target[method](...args, context)
+	}
+
+	return {
+		receive(text) {
+			if (stopped) return
+			const message = decode(text)
+			if (message.id === undefined) return onTell?.(message)
+			if (message.op === 'cancel')
+				return running.get(message.id)?.cancel(new Error('cancelled by the server'))
+			const { context, cancel } = withCancel(BACKGROUND_CONTEXT)
+			running.set(message.id, { cancel })
+			;(ops[message.op] ?? (async () => null))(message, context)
+				.then(
+					(result) => reply({ id: message.id, result: result ?? null }),
+					(error) => {
+						if (error instanceof FileError) reply({ id: message.id, result: { ok: false, error } })
+						else reply({ id: message.id, error: error.message, stack: error.stack })
+					},
+				)
+				.finally(() => running.delete(message.id))
+		},
+		async stopAll() {
+			stopped = true
+			for (const { cancel } of running.values()) cancel(new Error('server disconnected'))
+			running.clear()
+			const readers = [...handles.values()]
+			handles.clear()
+			await Promise.all(readers.map((reader) => reader.close(BACKGROUND_CONTEXT)))
+		},
+	}
+}
+
+const text = (message) =>
+	typeof message?.content === 'string'
+		? message.content
+		: (message?.content ?? [])
+				.filter((part) => part.type === 'text')
+				.map((part) => part.text)
+				.join('')
+
+/**
+ * Claude Code writes `(no content)` for a reply with no text, then drops that reply when the history comes back,
+ * so pi-claude-code finds one user message fewer than pi has and refuses every later turn
+ * after that empty reply. It means the agent said nothing.
+ */
+const saidNothing = (message) =>
+	message?.role === 'assistant' &&
+	Array.isArray(message.content) &&
+	message.content.every((part) => part.type === 'text') &&
+	text(message) === '(no content)'
+
+/**
+ * Claude Code drops an empty text block, as beside an image sent alone, so pi-claude-code can't line its request up
+ * with pi's history and refuses every later turn. An empty block says nothing to any model.
+ */
+const withoutEmptyText = (message) =>
+	message.role !== 'assistant' &&
+	Array.isArray(message.content) &&
+	message.content.some((part) => part.type === 'text' && !part.text)
+		? { ...message, content: message.content.filter((part) => part.type !== 'text' || part.text) }
+		: message
+
+export const messageText = (message) => (saidNothing(message) ? '' : text(message))
+
+/**
+ * A reply with no text and no tool call. A warm Claude Code process folds the next message into the one before such
+ * a reply, so pi-claude-code again counts one user message fewer than pi; a fresh process replays it right.
+ */
+const quiet = (message) =>
+	saidNothing(message) ||
+	!message.content.some(
+		(part) => (part.type === 'text' && part.text.trim()) || part.type === 'toolCall',
+	)

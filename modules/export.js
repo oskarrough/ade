@@ -2,7 +2,7 @@
  * Every thread, archived ones included, as files a person can read without ade installed: one Markdown file and one
  * JSON file each.
  */
-import { byAgent } from '../util.js'
+import { byAgent } from '../lib/util.js'
 
 export const on = false
 

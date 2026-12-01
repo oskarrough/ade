@@ -19,7 +19,7 @@ await new Promise((resolve) => (socket.onopen = resolve))
 socket.send(JSON.stringify({ sub: 'server' }))
 await until(async () => heard.some((message) => message.view === 'server' && message.reset))
 
-const file = path.join(repo, 'apps/client', `zz-example-${process.pid}.css`)
+const file = path.join(repo, 'client', `zz-example-${process.pid}.css`)
 writeFileSync(file, '/* a change to the client */\n')
 try {
 	const updated = await until(async () =>

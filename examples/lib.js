@@ -18,7 +18,7 @@ import {
 	fauxText,
 	fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
-import { messageText as text, serveRunner } from '../remote.js'
+import { messageText as text, serveRunner } from '../runner/protocol.js'
 
 /** The shell's ade settings stay out of every server and runner an example starts: a dev shell's MODULES=+director routes posts with no `to` to nobody, and its TYPESAFE_API_KEY would send every pick to Jev. `shellEnv` keeps what was there, so a script like try.js can still layer its own MODULES on top. */
 export const shellEnv = {}
@@ -145,7 +145,7 @@ export function command(file, args = [], options = {}) {
 }
 
 export async function server(env = {}, { cwd, args = ['--no-runner'] } = {}) {
-	const child = start('server.js', args, env, cwd)
+	const child = start('server/server.js', args, env, cwd)
 	// It prints its ports once it listens, however long a restart's recovery takes; a clock here once ran out under load
 	const printed = await new Promise((resolve, reject) => {
 		let output = ''
@@ -174,11 +174,15 @@ export async function server(env = {}, { cwd, args = ['--no-runner'] } = {}) {
 }
 
 export async function runner(name, { args = [], env = {}, wait = true, dir: folder = dir } = {}) {
-	const child = start('runner.js', ['--server', base, '--name', name, '--dir', folder, ...args], {
-		HOME: home,
-		ADE_KEY: await keyFor(name),
-		...env,
-	})
+	const child = start(
+		'runner/runner.js',
+		['--server', base, '--name', name, '--dir', folder, ...args],
+		{
+			HOME: home,
+			ADE_KEY: await keyFor(name),
+			...env,
+		},
+	)
 	if (wait)
 		await new Promise((resolve, reject) => {
 			let output = ''

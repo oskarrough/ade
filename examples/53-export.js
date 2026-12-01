@@ -108,7 +108,7 @@ check(
 const outDir = mkdtempSync(path.join(os.tmpdir(), 'ade-export-'))
 const cli = await promisify(execFile)(
 	process.execPath,
-	['cli.js', '--server', base, 'export', outDir],
+	['cli/cli.js', '--server', base, 'export', outDir],
 	{ cwd: repo },
 )
 const written = readdirSync(outDir)

@@ -1,0 +1,74 @@
+import { createHash } from 'node:crypto'
+import { watch as watchFiles } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+
+/**
+ * What a reload of the page would get, as a short hash: the client's files as they are now, and the server's own code as
+ * it started. A page compares it with the one it loaded with, so it knows when it is behind; a change to the client's
+ * files names `server` on every socket.
+ */
+const hashOf = async (dir, recursive, pattern = /\.\w+$/) => {
+	const names = (await readdir(dir, { recursive })).filter((name) => pattern.test(name)).sort()
+	const hash = createHash('sha256')
+	for (const name of names)
+		hash.update(name).update(await readFile(path.join(dir, name)).catch(() => ''))
+	return hash.digest('hex')
+}
+const root = path.dirname(import.meta.dirname)
+/** The page's files: the client and the modules' client halves beside their server halves */
+const pageDirs = ['client', 'modules'].map((dir) => path.join(root, dir))
+/** The server's, runner's and CLI's code: bin.js, their folders, and the modules but for their client halves */
+const codeFile = /\.js$/
+const moduleServerCode = /^[\w-]+\.js$|\/server\.js$/
+/** @type {[string, RegExp][]} */
+const codeDirs = [
+	...['server', 'runner', 'cli', 'lib'].map(
+		(dir) => /** @type {[string, RegExp]} */ ([path.join(root, dir), codeFile]),
+	),
+	[path.join(root, 'modules'), moduleServerCode],
+]
+const serverCodeNow = async () => {
+	const hash = createHash('sha256').update(await hashOf(root, false, codeFile))
+	for (const [dir, pattern] of codeDirs) hash.update(await hashOf(dir, true, pattern))
+	return hash.digest('hex')
+}
+
+export async function watchVersion(changed) {
+	const serverCodeThen = await serverCodeNow()
+	/** Whether the server's code changed since it started, so only a restart takes it up */
+	const version = { client: '', stale: false }
+	let rehashingServer
+	const serverChanged = (pattern) => (_event, name) => {
+		if (!pattern.test(String(name))) return
+		clearTimeout(rehashingServer)
+		rehashingServer = setTimeout(async () => {
+			const now = (await serverCodeNow()) !== serverCodeThen
+			if (now === version.stale) return
+			version.stale = now
+			changed()
+		}, 150)
+	}
+	watchFiles(root, serverChanged(codeFile)).unref()
+	for (const [dir, pattern] of codeDirs)
+		watchFiles(dir, { recursive: true }, serverChanged(pattern)).unref()
+	const clientVersion = async () => {
+		const hash = createHash('sha256').update(serverCodeThen)
+		for (const dir of pageDirs) hash.update(await hashOf(dir, true))
+		return hash.digest('hex').slice(0, 12)
+	}
+	version.client = await clientVersion()
+	let rehashing
+	/** Unref'd, so watching never keeps a stopping server alive */
+	const clientChanged = () => {
+		clearTimeout(rehashing)
+		rehashing = setTimeout(async () => {
+			const now = await clientVersion()
+			if (now === version.client) return
+			version.client = now
+			changed()
+		}, 150)
+	}
+	for (const dir of pageDirs) watchFiles(dir, { recursive: true }, clientChanged).unref()
+	return version
+}

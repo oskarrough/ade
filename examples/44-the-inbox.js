@@ -169,7 +169,7 @@ await post(slow, 'ask: meanwhile?')
 await until(async () => (await api('GET', `/api/threads/${slow}`)).json.status === 'blocked')
 const waited = await promisify(execFile)(
 	process.execPath,
-	['cli.js', '--server', base, 'wait', String(slow)],
+	['cli/cli.js', '--server', base, 'wait', String(slow)],
 	{ cwd: repo },
 )
 const slowView = (await api('GET', `/api/threads/${slow}`)).json

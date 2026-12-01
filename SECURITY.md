@@ -41,7 +41,7 @@ A bot can change itself in its home thread, including when a guest asks it to.
 
 ## How the server decides
 
-The rest is for whoever changes the code: `whoSent` and `answersTo` in server.js.
+The rest is for whoever changes the code: `whoSent` and `answersTo` in server/server.js.
 
 - The main port, 3000 unless taken, lets in the owner: a request straight from this machine, to a localhost name, with no `X-Forwarded-For`, `Forwarded` or `Tailscale-User-Login`. Anything through a proxy is nobody here. With `HOST` set to a network address, only the owner key gets past it.
 - The Serve port, the next free one or `SERVE_PORT`, takes the login in `Tailscale-User-Login`. No login, no entry. An owner login without the owner key reads but doesn't write (`ownerByLogin`).

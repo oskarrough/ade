@@ -15,7 +15,7 @@
  */
 import { obj, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
-import { writtenTo } from '../util.js'
+import { writtenTo } from '../lib/util.js'
 
 export const on = true
 

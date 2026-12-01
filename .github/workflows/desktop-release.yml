@@ -1,5 +1,5 @@
 # Builds arbe desktop for Windows, Linux and macOS when a desktop-v* tag is pushed, and publishes the release as the
-# repository's latest, so releases/latest/download/arbe-desktop-<system>.<ext> always gets the newest. See apps/desktop/README.md.
+# repository's latest, so releases/latest/download/arbe-desktop-<system>.<ext> always gets the newest. See desktop/README.md.
 name: Desktop release
 on:
   push:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check the tag against CHANGELOG.md
         run: |
-          version=$(sed -n 's/^## \([0-9][^ ]*\).*/\1/p' apps/desktop/CHANGELOG.md | head -1)
+          version=$(sed -n 's/^## \([0-9][^ ]*\).*/\1/p' desktop/CHANGELOG.md | head -1)
           [ "$GITHUB_REF_NAME" = "desktop-v$version" ] || { echo "::error::$GITHUB_REF_NAME, but CHANGELOG.md's newest version is $version"; exit 1; }
       - name: Create the draft release
         env:
@@ -22,7 +22,7 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" \
-              --notes "$(awk '/^## /{n++} n==1 && !/^## /' apps/desktop/CHANGELOG.md)"
+              --notes "$(awk '/^## /{n++} n==1 && !/^## /' desktop/CHANGELOG.md)"
 
   build:
     needs: draft
@@ -57,13 +57,13 @@ jobs:
             }
     defaults:
       run:
-        working-directory: apps/desktop
+        working-directory: desktop
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: apps/desktop/go.mod
-          cache-dependency-path: apps/desktop/go.sum
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
       # mygo reads mygo.config.ts with Node
       - uses: actions/setup-node@v7
         with:

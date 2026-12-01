@@ -1,12 +1,12 @@
 /**
- * Refreshes apps/client/canvas/agent from tldraw's agent starter kit: the JSON schema of the actions the server offers
+ * Refreshes modules/canvas/agent from tldraw's agent starter kit: the JSON schema of the actions the server offers
  * agents with `canvas_act`, made from the kit's own schemas, and its licence.
  *
  *   git clone https://github.com/tldraw/agent-template <upstream>
  *   npm i --prefix <tools> typescript tldraw@<ours> zod@4 react@<ours> react-dom@<ours>
  *   node scripts/vendor-canvas-agent.js <upstream> <tools>
  *
- * Then read the diff, and bump UPSTREAM in canvas/agent/README.md.
+ * Then read the diff, and bump UPSTREAM in modules/canvas/agent/README.md.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs'
@@ -18,7 +18,7 @@ const [upstream, tools] = process.argv.slice(2).map((dir) => path.resolve(dir))
 if (!upstream || !tools) throw new Error('usage: vendor-canvas-agent.js <upstream> <tools>')
 const ts = createRequire(path.join(tools, 'x.js'))('typescript')
 const repo = path.resolve(import.meta.dirname, '..')
-const out = path.join(repo, 'apps/client/canvas/agent')
+const out = path.join(repo, 'modules/canvas/agent')
 
 /** The kit files ported beside the schemas, so what they import resolves */
 export const FILES = [

@@ -4,7 +4,7 @@
  */
 import { num, obj, opt } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTask, defineTool } from '@earendil-works/pi-durable'
-import { messageText } from '../remote.js'
+import { messageText } from '../runner/protocol.js'
 import { indexOf, memory, messagesAt, rendered } from './memory.js'
 import {
 	complete,
@@ -15,7 +15,7 @@ import {
 	finished,
 	smallModel,
 	written,
-} from '../util.js'
+} from '../lib/util.js'
 
 export const on = false
 

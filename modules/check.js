@@ -26,7 +26,7 @@ import {
 	ToolTask,
 } from '@earendil-works/pi-durable'
 import { createCodemodeTool } from '@earendil-works/pi-durable/codemode'
-import { finished, errorLine } from '../util.js'
+import { finished, errorLine } from '../lib/util.js'
 
 export const on = true
 

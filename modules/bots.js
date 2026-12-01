@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context'
-import { AGENT, agentTo, writtenTo } from '../util.js'
+import { AGENT, agentTo, writtenTo } from '../lib/util.js'
 
 export const on = true
 

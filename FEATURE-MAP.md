@@ -4,73 +4,76 @@ Where things live, so you open the right file first. The README says what each t
 
 ```
 bin.js                   the `ade` executable: server, CLI commands or runner
-server.js                the server: Pi Durable store, tasks, HTTP API, /ws, runners, settings
-  Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
-  Anchor, Admit, Deliver, Shell     tasks: own an agent, take a message in, hand it over, run `$ cmd`
-  person                            whether a person wrote a message
-  ownAnswer, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
-  botsByName, convertBots           a store whose bots are keyed by name, converted at startup after a backup
-  memberKey                         a bot an older message names, by the thread's `aliases`
-  address, whom, modelOn, reach     whom a `to` asks, on which runner and model
-  recipients, invited               who a message asks; bots it @mentions that aren't in the thread yet
-  post, append, postEntry           write a message and hand it to each agent it asks; setPaused
-  ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
-  TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
-  messages, firstWrote, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
-  Draft, saveDraft, draftIn, NEW, spentUnder   a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
-  createThread, written, mayAsk     a thread and its first message in one commit; checkoutOf, its agent's own checkout
-  withdraw, WITHDRAWAL              a message taken back before any agent read it
-  afterCommit                       best-effort work after a commit
-  isWork, busy, workIn              whether a thread has work
-  shapeMessages, families, familyField   per-viewer message shaping (`speaker`, `showName`, `voice`, `to`, `other*`) and open families
-  core.*                            what modules call: trailed, conversations, feed, snapshot, spent, task, tasks, signal, threadRows, threadMatch
-  entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
-  committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
-  reconfigure, newAgent, setUp      an agent starting, or switching model/thinking/runner/folder in place
-  outcome, tell, restore, faulted   what a finished or failed delivery posts back
-  shown                             images an answer shows as `![](path)`, read through its runner and attached
-  reachable                         a message waits for its agent's runner
-  moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
-  finishShell                       a shell's output and outcome, committed together
-  work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
-  threadIds, threadList, threadRows, threadRow, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares
-  listFacts, placedTo               what a whole list reads of messages and agents, from the `ade_` tables while they're current
-  factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
-  loadEntries                       the shared entry cache
-  recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
-  anyRunner, mayRun                 `bash` with a `runner`, and the `runners` tool
-  harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
-  forkThread, seenBy, positionAt      forks
-  compact, compactingAt             compaction
-  setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
-  receipt, once                     a retried request does its work once
-  whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-  Invites, invite, uninvite, guests, closeSockets   invites (`invites` in ade.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
-  newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
-  fromAgent, agentPeer              an agent's command on this machine (runner.js sets ADE_AGENT_OF) writes nothing
-  ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
-  exampleShed                       the walkthrough's example thread (POST /api/threads/shed)
-  routes                            every HTTP route
-  agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
-  mintKey, revoke, Makers, upgrade  runner keys, who made a guest's runner, and sockets; a module's `connect` socket
-  saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
-images.js                addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
-version.js               watchVersion: the client version and whether server code changed since startup
-feed.js                  createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
-echo.js                  echo/try scripted model responses
-runner.js                a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine
-runner-updater.js        what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
-read.js                  the `ade_` tables, the house as SQL in ade's database: SCHEMA, projector (one function per kind of
+server/
+  server.js              the server: Pi Durable store, tasks, HTTP API, /ws, runners, settings
+    Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
+    Anchor, Admit, Deliver, Shell     tasks: own an agent, take a message in, hand it over, run `$ cmd`
+    person                            whether a person wrote a message
+    ownAnswer, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
+    botsByName, convertBots           a store whose bots are keyed by name, converted at startup after a backup
+    memberKey                         a bot an older message names, by the thread's `aliases`
+    address, whom, modelOn, reach     whom a `to` asks, on which runner and model
+    recipients, invited               who a message asks; bots it @mentions that aren't in the thread yet
+    post, append, postEntry           write a message and hand it to each agent it asks; setPaused
+    ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
+    TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
+    messages, firstWrote, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
+    Draft, saveDraft, draftIn, NEW, spentUnder   a person's unsent draft per thread, and for a new one; `draft/<id>` feed view
+    createThread, written, mayAsk     a thread and its first message in one commit; checkoutOf, its agent's own checkout
+    withdraw, WITHDRAWAL              a message taken back before any agent read it
+    afterCommit                       best-effort work after a commit
+    isWork, busy, workIn              whether a thread has work
+    shapeMessages, families, familyField   per-viewer message shaping (`speaker`, `showName`, `voice`, `to`, `other*`) and open families
+    core.*                            what modules call: trailed, conversations, feed, snapshot, spent, task, tasks, signal, threadRows, threadMatch
+    entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
+    committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
+    reconfigure, newAgent, setUp      an agent starting, or switching model/thinking/runner/folder in place
+    outcome, tell, restore, faulted   what a finished or failed delivery posts back
+    shown                             images an answer shows as `![](path)`, read through its runner and attached
+    reachable                         a message waits for its agent's runner
+    moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
+    finishShell                       a shell's output and outcome, committed together
+    work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
+    threadIds, threadList, threadRows, threadRow, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares
+    listFacts, placedTo               what a whole list reads of messages and agents, from the `ade_` tables while they're current
+    factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
+    loadEntries                       the shared entry cache
+    recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
+    anyRunner, mayRun                 `bash` with a `runner`, and the `runners` tool
+    harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
+    forkThread, seenBy, positionAt      forks
+    compact, compactingAt             compaction
+    setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
+    receipt, once                     a retried request does its work once
+    whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
+    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in ade.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
+    newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
+    fromAgent, agentPeer              an agent's command on this machine (runner.js sets ADE_AGENT_OF) writes nothing
+    ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
+    exampleShed                       the walkthrough's example thread (POST /api/threads/shed)
+    routes                            every HTTP route
+    agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
+    mintKey, revoke, Makers, upgrade  runner keys, who made a guest's runner, and sockets; a module's `connect` socket
+    saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
+  read.js                the `ade_` tables, the house as SQL in ade's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf, fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
                          and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
-remote.js                the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
-cli.js                   the API from a terminal; `link`, the owner's browser link; `update` (POST /api/update); `runners`
-util.js                  shared helpers: errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, keyOf, speaker, said,
-                         written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
-modules.js               builtIn, dataDir, ade.json, MODULES; loads each module's server and runner half;
+  feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
+  images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
+  version.js             watchVersion: the client version and whether server code changed since startup
+  modules.js             builtIn, dataDir, ade.json, MODULES; loads each module's server and runner half;
                          leftovers: an off module's `off(core)` settles the tasks it left
-modules/
+runner/
+  runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine
+  runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
+  protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
+cli/
+  cli.js                 the API from a terminal; `link`, the owner's browser link; `update` (POST /api/update); `runners`
+lib/
+  util.js                shared helpers: errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, keyOf, speaker, said,
+                         written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
+modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/
   talk.js                `post` and `threads` tools; resolveThread, reply, member
   auto-title.js          AutoTitle, sanitizeThreadTitle; serve
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
@@ -84,8 +87,12 @@ modules/
   mermaid.js             nudges agents toward Mermaid diagrams
   recap.js               a thread's recap: WRITER, Recap doc, Write task, walk, since, start, misshapen, checklist, looking,
                          serve, the `recap` tool
-  canvas.js              a tldraw canvas per thread: Canvas doc, rooms, `canvas_look` (look, seen, report, present),
-                         `canvas_act` (apply, created, updated), meta.by (authorizeRecord, onCommittedChanges, grew); serve, connect
+  canvas/                a tldraw canvas per thread
+    server.js            Canvas doc, rooms, `canvas_look` (look, seen, report, present), `canvas_act` (apply, created,
+                         updated), meta.by (authorizeRecord, onCommittedChanges, grew); serve, connect
+    client.js            Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
+    agent/               canvas_act's action schema from tldraw's agent starter kit
+    tldraw.js            the one place tldraw's version is named
   inbox.js               `ask_person`, openQuestion, openQuestions (from the `ade_` tables), itemOf, list, the `inbox` feed a thread at a time; serve (GET /api/inbox, dismissals)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,
@@ -98,15 +105,17 @@ modules/
   status.js              Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
   matrix.js              Matrix rooms as threads (MatrixSend, relay, sync)
   export.js              GET /api/export, sent a message at a time: fileName, markdown, json, file, foldShell; cli.js `export <dir>`
-  search.js              search over the read model's FTS5 index of messages (read.js): search, matchOf; serve, the `search` tool
+  search/                search over the read model's FTS5 index of messages (read.js)
+    server.js            search, matchOf; serve, the `search` tool
+    client.js            SearchField, Search, Result, marked, showMessage
   jump.js                Cmd-K's switch; the client does the rest
   usage.js               tokens and cost: spend, build, entryStored, settle, spent; serve
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, MAKE, REMOVE, ownCheckout (before the thread), prepare
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
   pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);
                          serve, listPiSessions, readPiSession
-apps/desktop/            arbe desktop, a Go app on mygo (main.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
-apps/client/             the web client, Solid 2, no build (README.md there)
+desktop/                 arbe desktop, a Go app on mygo (main.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
+client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
   client.html            the walkthrough and the app's page; the promises every change serves
   client.js              root: the chat, or the live system around it
@@ -155,7 +164,6 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant
-  search.js              SearchField, Search, Result, marked, showMessage
   jump.js                Jump (Cmd-K), openJump, go
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, openThemeMenu, ThemeMenu
   usage.js               Usage, Mix, Days, ThreadUsage
@@ -163,9 +171,6 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in server.js
   thread-details.js      DetailsPage: threads, scheduled, then Settings and Usage folded, for a thread and a bot's home
   pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
-  canvas.js              Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
-  canvas/agent/          canvas_act's action schema from tldraw's agent starter kit
-  canvas/tldraw.js       the one place tldraw's version is named
   recap.js               Recap tab: topicsOf, Topic, Page
   side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used, the list on a phone), PageTabs (tabs, or back and name when they don't fit), SidePages (the list), SideToggle
   trail.js               Trail tab: `trail/<id>` feed, and whatHappened, a message's story from its right-click menu
@@ -190,6 +195,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   app.css                the chat's layout
   walkthrough.css        the story page and live system, under body:not(.chat)
 scripts/
+  echo.js                echo/try scripted model responses
   try.js                 scratch server with a real runner, using echo/try; no provider keys reach it
   fuzz.js, fuzz-spec.js  `pnpm fuzz`: Bombadil against a fresh try.js, its one-screen failure story, replay, repeat and per-machine lock, and the properties it holds the client to
   fuzz-crash.js          `pnpm fuzz --crash`: kills a busy scratch server 100 times and checks a crash loses nothing
@@ -211,15 +217,15 @@ Where a feature lives:
 - Models: composer.js pick/choose, model-picker.js, server.js whom/reconfigure.
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js, client recap.js, side.js.
-- Canvas: modules/canvas.js, client canvas.js, server.js upgrade, side.js.
+- Canvas: modules/canvas/, server.js upgrade, side.js.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js.
-- Runners and keys: remote.js, runner.js, server.js mintKey/revoke/upgrade, client runner.js.
+- Runners and keys: runner/protocol.js, runner/runner.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - `$ cmd`: server.js Shell, printed, shells.
 - Status dots and questions: server.js status/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestion.
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
-- Pi session files: modules/pi-sessions.js, remote.js serveRunner and RUNNER_FILES, cli.js `import`.
+- Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
@@ -228,8 +234,8 @@ Where a feature lives:
 - The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts, messageIds and `close`, which has read.stop tell the tables of every commit, docs/server.md.
 - A page behind its ade: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.
 - Releases: scripts/release.sh (`pnpm release`) tags main `v*` with the subjects since the last, signed with the desktop update key (house.sh digest); server.js readRelease/stageNewest/takeStaged (`.release`, `<folder>.next` swapped in on restart); desktop.js shellUpdate, main.go ShellUpdate/InstallUpdate.
-- The desktop app's house: apps/desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted for its error page; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Switch server…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without ade installed, its own ade and Node, the newest release, fetched on first start, and newer ones staged hourly in ade.next by updateHouse, only when signed (verify) and new enough for this app (too_old; house.go tooOld says so); a release that doesn't come up goes back to ade.old (run), and the store it converted goes back too (server.js unconverted); login, pi in a terminal for Desktop.Login, which the model picker's LogIn in apps/client/runner.js calls; key, the owner key ownerKey puts in the window's cookie).
-- The desktop window: apps/desktop main.go (`Desktop.Menu`, `Desktop.SendFeedback`, `Desktop.CancelSwitch`, `openSwitchServer`), preload.js; releases: release.sh tags, .github/workflows/desktop-release.yml builds and publishes.
+- The desktop app's house: desktop house.go (house.json, startHouse by default when localhost doesn't answer, on its port, whyNotStarted for its error page; wsl.go wakeWSL, which boots WSL first on Windows and explainWSL's plain reasons when it can't, leaveHouse, the House menu with Switch server…), house.sh (start, cancel-setup, status, verify, digest of only the house it started, in WSL on Windows; the log; without ade installed, its own ade and Node, the newest release, fetched on first start, and newer ones staged hourly in ade.next by updateHouse, only when signed (verify) and new enough for this app (too_old; house.go tooOld says so); a release that doesn't come up goes back to ade.old (run), and the store it converted goes back too (server.js unconverted); login, pi in a terminal for Desktop.Login, which the model picker's LogIn in client/runner.js calls; key, the owner key ownerKey puts in the window's cookie).
+- The desktop window: desktop main.go (`Desktop.Menu`, `Desktop.SendFeedback`, `Desktop.CancelSwitch`, `openSwitchServer`), preload.js; releases: release.sh tags, .github/workflows/desktop-release.yml builds and publishes.
 
 ## UI parts
 

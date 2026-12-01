@@ -10,14 +10,14 @@
 - Never abandon, restore or revert someone else's work. If you need lines someone else is changing, agree in their thread who goes first.
 - :3000 is Oskar's live house. Use it through its API or page as he would; restarting it through the API, Settings or `ade update` is fine, since ade is durable, but never kill its process by hand or write to its SQLite file. A change to how data is stored converts it when the server starts, after a backup beside the store, in one transaction; rehearse that on a copy of the real data first, and tell Oskar what he should see once his house restarts.
 - Never `pkill` or `killall`; stop only the pid you started. Build no proxies, harnesses or helper scripts: if ade and agent-browser can't show it, ask.
-- Test in proportion. A style, copy or layout tweak gets no browser check; look only at new or redesigned UI. Landing always runs `pnpm check`; `pnpm examples` runs too unless the change is client-only (apps/client: CSS, copy, markup, client JS). Run `pnpm perf` before and after a change to reads, lists or rendering. If a check fails twice, stop and report.
+- Test in proportion. A style, copy or layout tweak gets no browser check; look only at new or redesigned UI. Landing always runs `pnpm check`; `pnpm examples` runs too unless the change is client-only (client/ and modules' client halves: CSS, copy, markup, JS). Run `pnpm perf` before and after a change to reads, lists or rendering. If a check fails twice, stop and report.
 - Leave package.json and the lockfile alone unless the task is about dependencies.
 - If only Oskar can decide or confirm something, use ask_person before ending your turn; don't leave the ask in your report for the lead to relay. Anything the lead can decide stays in the report.
 - End with a report Oskar can read as is: what changed from where he sits, one line each, the commit id, and what you couldn't check. Name threads by title. If the skill should have told you something about checking, say so in one line.
 
 ## What to build
 
-- A change serves a promise in [apps/client/client.html](apps/client/client.html), or it needs a chat with Oskar. When an idea looks wrong, Oskar's included, argue before building.
+- A change serves a promise in [client/client.html](client/client.html), or it needs a chat with Oskar. When an idea looks wrong, Oskar's included, argue before building.
 - New features are modules, off by default.
 - A thread's contract (its entries, their data, what the API returns) and how the client shows it are two decisions. Solve a UI wish in the client; change the contract only on purpose, in its own commit, with the README and an example.
 - Don't over-fix. A rare failure that would need a new store, task layer or journal stays a known gap, written on its issue.

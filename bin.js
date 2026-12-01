@@ -21,7 +21,7 @@ Settings and runner keys live in $XDG_CONFIG_HOME/ade (default ~/.config/ade).
 PORT, HOST, DB_PATH and MODULES set the server; the README has the rest.`)
 	} else if (args[0] === 'runner') {
 		process.argv.splice(2, 1)
-		await import('./runner.js')
+		await import('./runner/runner.js')
 	} else {
 		// Skip CLI option values too: `--title runner post hi` still asks the CLI.
 		const {
@@ -38,12 +38,12 @@ PORT, HOST, DB_PATH and MODULES set the server; the README has the rest.`)
 			),
 		})
 		// The server takes no command, so any command is the CLI's, which says when it doesn't know one
-		await import(command ? './cli.js' : './server.js')
+		await import(command ? './cli/cli.js' : './server/server.js')
 	}
 }
 await main().catch(async (error) => {
-	const { errorLine } = await import('./util.js')
-	const { dataDir } = await import('./modules.js')
+	const { errorLine } = await import('./lib/util.js')
+	const { dataDir } = await import('./server/modules.js')
 	const { appendFileSync } = await import('node:fs')
 	const { inspect } = await import('node:util')
 	try {
