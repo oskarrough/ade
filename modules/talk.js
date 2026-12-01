@@ -5,7 +5,7 @@
 import { num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { messageText } from '../remote.js'
-import { AGENT, writtenTo, said, mentioned } from '../util.js'
+import { AGENT, exactTo, writtenTo, said, mentioned } from '../util.js'
 import { defaultTitle } from '../apps/client/title.js'
 
 export const on = true
@@ -198,10 +198,10 @@ export function server(core) {
 						re: [asked.id],
 						conversation: api.conversationId,
 					})
-				const who = direct ? 'whom the director picks' : to.map(writtenTo).join(', ') || 'nobody'
+				const who = direct ? 'whom the director picks' : to.map(exactTo).join(', ') || 'nobody'
 				const text =
 					member || opening
-						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${to.map(writtenTo).join(', ')}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
+						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${to.map(exactTo).join(', ')}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
 						: asked
 							? `Answered thread ${id}'s question, for ${who}.`
 							: `Posted to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is posted.' : " It isn't your child, so an answer comes only if its agent posts back."}`

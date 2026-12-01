@@ -40,6 +40,9 @@ export const writtenTo = (to) =>
 	to &&
 	(to.name ??
 		`${to.model.split('/').pop()}${to.thinkingLevel ? `:${to.thinkingLevel}` : ''}@${to.runner}`)
+/** A `to` as an agent is told it, to type back: written out with the model's provider, since two providers can offer one model */
+export const exactTo = (to) =>
+	to && (to.name ?? `${to.model}${to.thinkingLevel ? `:${to.thinkingLevel}` : ''}@${to.runner}`)
 /** The thread's own agent's key among its agents; bots are keyed by their home thread's id */
 export const AGENT = 'agent'
 /** Whom a message asks, as it stores it: a bot by its home's id, so a rename can't lose it, else as written */
@@ -257,9 +260,9 @@ export function errorLine(error, where = undefined) {
 }
 
 const LOGINS = {
-	anthropic: ["pi's Anthropic login", 'Run pi, then /login.'],
-	'openai-codex': ["pi's ChatGPT login", 'Run pi, then /login.'],
-	'claude-code': ['The Claude Code login', 'Run claude, then /login.'],
+	anthropic: ["pi's Anthropic login", 'Run pi, then /login'],
+	'openai-codex': ["pi's ChatGPT login", 'Run pi, then /login'],
+	'claude-code': ['The Claude Code login', 'Run claude, then /login'],
 }
 /** Where each paid provider takes more credit */
 const CREDIT = {
@@ -284,7 +287,7 @@ export function plainError(detail, to, purpose, thread) {
 		`${purpose ?? 'model call'}: thread ${thread} on ${to.model}@${to.runner}: ${detail}`,
 	)
 	const provider = to.model.split('/')[0]
-	const [login, fix] = LOGINS[provider] ?? [`The ${provider} login`, 'Run pi, then /login.']
+	const [login, fix] = LOGINS[provider] ?? [`The ${provider} login`, 'Run pi, then /login']
 	const expired = /OAuth refresh|token expired|invalid_grant/i.test(detail)
 	const auth =
 		expired ||
@@ -294,7 +297,7 @@ export function plainError(detail, to, purpose, thread) {
 	const model = to.model.slice(provider.length + 1)
 	const [account, topUp] = CREDIT[provider] ?? [`your ${provider} account`, `Top up ${provider}`]
 	const line = auth
-		? `${login} ${expired ? 'expired' : 'failed'} on ${to.runner}. ${fix}`
+		? `${login} ${expired ? 'expired' : 'failed'} on ${to.runner}, so ${to.model} can't run. ${fix}, or ask for the model from another provider.`
 		: OUT_OF_CREDIT.test(detail)
 			? `${model} was refused: ${account} is out of credit or quota. ${topUp}, or pick another model.`
 			: `${to.model} failed: ${
