@@ -207,7 +207,7 @@ function ListEdge() {
 
 /** The side column's edges drag the same way, either side of it: the recap, details and canvas share its width. */
 function SideEdge(props) {
-	const fit = (px) => Math.round(Math.min(Math.max(px, 288), innerWidth * 0.7))
+	const fit = (px) => Math.round(Math.min(Math.max(px, 304), innerWidth * 0.7))
 	const page = (el) => (props.after ? el.previousElementSibling : el.nextElementSibling)
 	return Edge({
 		label: 'Side column width',

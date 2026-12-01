@@ -2724,7 +2724,8 @@ body.resizing {
 	display: flex;
 	flex: 0 1 var(--side-width, var(--column-width));
 	flex-direction: column;
-	min-width: 18rem;
+	/* Room for all four tabs and the toggle beside them, at the text's own size. */
+	min-width: 19rem;
 	align-self: stretch;
 	overflow: hidden;
 	border-right: 1px solid var(--line);
@@ -3185,6 +3186,11 @@ body.resizing {
 	.side .panes .pane > header {
 		min-height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
 		--app-region: drag;
+	}
+
+	/* The rightmost side column shares its top row with the window's buttons, so it's that much wider still. */
+	.threads > .side:not(:has(~ .thread)) {
+		min-width: calc(19rem + var(--mygo-titlebar-inset-right, 0px));
 	}
 
 	.threads > .thread > header,
