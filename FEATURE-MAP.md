@@ -32,6 +32,8 @@ server/
     entryStored, documentStored, endedHooks, runnerHooks, withdrawn   modules' hooks of the same names (`ended` for endedHooks, `runner` for runnerHooks, `uninvited` for uninvitedHooks)
     committed                         modules' hook of that name: each commit Pi stored, whole, with its seq
     reconfigure, newAgent, setUp      an agent starting, or switching model/thinking/runner/folder in place
+    botTool, offerHomesTheirTool      the `bot` tool, offered only to a bot in its home
+    scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
     outcome, tell, restore, faulted   what a finished or failed delivery posts back
     shown                             images an answer shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner

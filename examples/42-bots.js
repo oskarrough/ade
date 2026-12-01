@@ -29,14 +29,13 @@ await server({ MODULES: '+bots' })
 const prompt = {}
 /** What each bot was last asked with, since another bot on the same runner can answer after her */
 const promptOf = {}
-/** The tools each runner's agent was last offered, as its codemode section lists them */
+/** The tools each runner's agent was last offered */
 const offered = {}
 const route = (runner) => (request) => {
 	prompt[runner] = JSON.stringify(request.messages.filter((m) => m.role === 'system'))
 	const bot = /You are the bot (\S+?),/.exec(prompt[runner])?.[1]
 	if (bot) promptOf[bot] = prompt[runner]
-	const listed = request.messages.findLast((m) => m.sections?.codemode)?.sections.codemode ?? ''
-	offered[runner] = [...listed.matchAll(/### `(\w+)`/g)].map(([, name]) => name)
+	offered[runner] = request.messages.flatMap((m) => m.toolsAdded ?? []).map((tool) => tool.name)
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	const t = text(last)
 	if (last.role === 'toolResult') return say(`tool: ${t}`)
@@ -64,6 +63,7 @@ check(
 		homeRow.tools?.join() === '-write,-edit,-bash' &&
 		!offered.laptop.includes('bash') &&
 		offered.laptop.includes('post') &&
+		offered.laptop.includes('bot') &&
 		v.agents.map((a) => a.name).join() === 'bot1' &&
 		made.json.instructions === '' &&
 		prompt.laptop.includes(voiceInPrompt),
@@ -135,6 +135,7 @@ check(
 )
 
 const handsOffAway = !offered.laptop.includes('bash') && offered.laptop.includes('post')
+const awayTools = offered.laptop
 await api('POST', `/api/threads/${home}/tools`, { tools: null })
 await postEntry(shed, 'and now?', 'bot1')
 await answered(shed, 2)
@@ -149,9 +150,11 @@ check(
 await postEntry(shed, 'be a pirate', 'bot1')
 v = await answered(shed, 3)
 check(
-	/Only a bot can, in its home thread/.test(answers(v)[2]?.data.body),
-	'away from home, her bot tool refuses',
-	answers(v)[2]?.data.body,
+	!awayTools.includes('bot') &&
+		(await bots()).find((b) => b.name === 'bot1')?.instructions ===
+			'Answer like a pirate.\nSay arr.',
+	'away from home she has no bot tool: she changes herself only at home',
+	JSON.stringify([awayTools, answers(v)[2]?.data.body]),
 )
 
 const desk = await createThread('desk work')

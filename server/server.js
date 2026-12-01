@@ -38,6 +38,7 @@ import {
 	Harness,
 	InboxDoc,
 	LiveDoc,
+	section,
 	SubmissionSettled,
 } from '@earendil-works/pi-durable'
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
@@ -52,6 +53,11 @@ import {
 import { createNodePhotonImages } from '@earendil-works/pi-durable/images/node'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
 import { CodemodeSandbox } from '@earendil-works/pi-codemode'
+import {
+	renderToolOutputType,
+	renderToolSample,
+	toCodemodeIdentifier,
+} from '@earendil-works/pi-codemode/declarations'
 import {
 	about,
 	builtIn,
@@ -1073,11 +1079,71 @@ registry.install(
 	}),
 )
 // Scripts that call the other tools, so a run of calls costs the model one turn
-registry.install(
-	createCodemodeExtension({
-		sandbox: new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 }),
-	}),
-)
+const codemode = createCodemodeExtension({
+	sandbox: new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 }),
+})
+registry.install({ ...codemode, sections: [section('codemode', scriptTools)] })
+/**
+ * The tools scripts can call, each once: the model already reads the declaration of every tool it's offered, so those
+ * are only named, with what a script gets back when that isn't a string. Tools only scripts can call are declared
+ * whole, as far as about 3,000 tokens go; deferred and internal ones are left to `searchTools()`.
+ * @param {import('@earendil-works/pi-durable').PromptInput} input
+ */
+function scriptTools({ agent }) {
+	const offered = new Set(agent.tools.map((tool) => tool.name))
+	const callable = agent.callable.filter(
+		(tool) => !tool.name.startsWith('pi.codemode.') && !tool.deferred,
+	)
+	/** @param {any} tool */
+	const declared = (tool) => ({
+		name: tool.name,
+		description: tool.description,
+		inputSchema: tool.parameters,
+		outputSchema: tool.structuredOutputSchema ?? { type: 'string' },
+	})
+	const named = (tool) => {
+		const id = toCodemodeIdentifier(tool.name)
+		return id === tool.name ? `\`${id}\`` : `\`${id}\` (\`${tool.name}\`)`
+	}
+	const own = callable.filter((tool) => offered.has(tool.name))
+	const returns = own.flatMap((tool) => {
+		const schema = /** @type {any} */ (tool.structuredOutputSchema)
+		if (!schema) return []
+		const type = renderToolOutputType(schema)
+		const fields = Object.keys(schema.properties ?? {}).map(
+			(field) => `${field}${schema.required?.includes(field) ? '' : '?'}`,
+		)
+		const brief = !type.includes('\n')
+			? type
+			: fields.length
+				? `{ ${fields.join(', ')} }`
+				: `see describeTool(${JSON.stringify(tool.name)})`
+		return [`- ${named(tool)}: \`${brief}\``]
+	})
+	let room = 3000 * 4
+	const only = callable
+		.filter((tool) => !offered.has(tool.name))
+		.map((tool) => ({
+			tool,
+			text: `### ${named(tool)}\n${renderToolSample(declared(tool)).trim()}`,
+		}))
+		.sort((a, b) => a.text.length - b.text.length)
+		.filter(({ text }) => (room -= text.length) >= 0)
+		.map(({ text }) => text)
+	const unlisted =
+		agent.callable.filter((tool) => !tool.name.startsWith('pi.codemode.')).length >
+		own.length + only.length
+	if (!own.length && !only.length) return undefined
+	return [
+		own.length &&
+			`Scripts call your tools as \`await tools.<name>(args)\`, with the arguments you'd give them: ${own.map(named).join(', ')}. Each resolves to a string${returns.length ? ', except:' : '.'}`,
+		returns.join('\n'),
+		only.length && `Scripts can also call these, which you can't:\n\n${only.join('\n\n')}`,
+		unlisted && 'Find the rest with `searchTools()`.',
+	]
+		.filter(Boolean)
+		.join('\n\n')
+}
 registry.install(defineExtension({ name: 'arbe', tasks: [Anchor, Admit, Deliver, Shell] }))
 /** `bash` with an optional `runner`: the command runs there, in its folder; the conversation stays where it is */
 function anyRunner(bash) {
@@ -1983,9 +2049,32 @@ const setUp = async (tx, conversation, threadId, to) => {
 	return configure(tx, conversation, {
 		model: { provider: `runner:${to.runner}`, modelId: to.model },
 		tools: toolsOf(tools),
+		...(key === String(threadId) && botTool().length ? { modelTools: { add: botTool() } } : {}),
 		thinkingLevel: to.thinkingLevel ?? null,
 		cwd,
 		instructions: instructions(key, threadId, tools),
+	})
+}
+
+/** The bot tool, which only a bot in its home is offered; none with bots off */
+const botTool = () =>
+	registry
+		.snapshot()
+		.tools()
+		.map(({ tool }) => tool)
+		.filter((tool) => tool.name === 'bot')
+
+/** Bot homes from before only they were offered the bot tool get it; once they have it, a start finds nothing to do */
+async function offerHomesTheirTool() {
+	const homes = Object.keys((await homesOf?.()) ?? {})
+	if (!homes.length || !botTool().length) return
+	await commit(async (tx) => {
+		for (const home of homes) {
+			const conversation = (await tx.doc(Thread, Number(home))).agents?.[home]?.conversation
+			if (conversation === undefined) continue
+			if (!(await tx.doc(AgentDoc, conversation)).modelTools)
+				await configure(tx, conversation, { modelTools: { add: botTool() } })
+		}
 	})
 }
 
@@ -4681,6 +4770,7 @@ read
 	.then(() => factsOf())
 	.catch((error) => console.error(`the bots' and inbox's first read: ${error.message}`))
 for (const module of modules) await module.start?.()
+await offerHomesTheirTool()
 
 /** Messages a thread opens on: few, so it shows at once, with only their agents' turns */
 const FIRST = 15

@@ -292,6 +292,8 @@ export function server(core) {
 			append: opt(str({ description: 'A line to add to the end of your instructions' })),
 			model: opt(str({ description: 'model@runner, as `pi --model` takes the model' })),
 		}),
+		// Offered only to a bot in its home, which asks for it when it joins
+		deferred: true,
 		replay: 'safe',
 		execute: async (input, api) => {
 			const args = /** @type {any} */ (input)
