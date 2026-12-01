@@ -3909,9 +3909,14 @@ const routes = /** @type {[string, Function][]} */ ([
 		'POST /api/update': async (req) => {
 			ownerOnly(req, 'Only the owner updates the server')
 			if (!release)
-				throw Object.assign(new Error('this runs from your checkout; pull to update'), {
-					status: 409,
-				})
+				throw Object.assign(
+					new Error(
+						'no release to update here: pull a checkout, or run the line that installed it again',
+					),
+					{
+						status: 409,
+					},
+				)
 			await stageNewest()
 			return {
 				release: release.tag,

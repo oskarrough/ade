@@ -168,8 +168,9 @@ check(
 	runners,
 )
 check(
-	(await cli('update')).trim() === 'this runs from your checkout; pull to update',
-	'update on a checkout only says to pull',
+	(await cli('update')).trim() ===
+		'no release to update here: pull a checkout, or run the line that installed it again',
+	'update on a checkout only says how to update',
 )
 const asAgent = await promisify(execFile)(
 	process.execPath,

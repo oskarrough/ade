@@ -33,7 +33,8 @@ const usage = `arbe [--server url] <command>
   runners          every runner holding a key: online, offline, outdated or updating, its machine,
                    runner version and models. An outdated runner updates itself once it's idle
   update           the owner, on a house that runs a release: fetch the newest, restart into it and
-                   say which one came up. A checkout updates with a pull
+                   say which one came up. A checkout updates with a pull, a global install by
+                   running its install line again
   key <name>       a new key for the runner of that name, replacing its old one, and the line that
                    connects it; the name is yours to pick, and threads address that machine by it
   revoke <runner>  take its key away: it goes offline and leaves the list
@@ -296,7 +297,10 @@ const commands = {
 	/** The newest release, and the server restarted into it; the socket closing is the restart starting */
 	async update() {
 		const { release } = await api('GET', '/api/server')
-		if (!release) return console.log('this runs from your checkout; pull to update')
+		if (!release)
+			return console.log(
+				'no release to update here: pull a checkout, or run the line that installed it again',
+			)
 		console.log(`on ${release}; looking for a newer release…`)
 		const socket = socketTo()
 		await once(socket, 'open')

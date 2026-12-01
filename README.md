@@ -21,17 +21,19 @@ I recommend the desktop apps:
 - [macOS arbe.dmg](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg)
 - [Windows arbe.exe](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe)
 
-Or one-liner for Linux and macOS:
+Or one-liner for Linux and macOS, on a machine with a screen:
 
 ```shell
 curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh
 ```
 
-Or run it via npx:
+On a server or a headless box, install the `arbe` command instead:
 
 ```bash
-npx --allow-git=all 'github:oskarrough/arbe2#semver:*'
+npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'
 ```
+
+Then `arbe` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm takes the same line as `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. To update, stop the server and run the line again. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*'`.
 
 > Note, arbe requires that you have [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) logged in to a model provider (`npm i -g @earendil-works/pi-coding-agent`, `pi`, `/login`). The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 
