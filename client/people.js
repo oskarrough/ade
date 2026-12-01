@@ -14,7 +14,8 @@ export const [invited, setInvited] = createSignal(
 	/** @type {{name: string, at: string, link: string | null, message: string | null}[]} */ ([]),
 )
 /** Where someone on another machine reaches the house, null when nobody can, the port Serve should point at, and what
- * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https', 'operator' or 'serve' */
+ * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https', 'operator', 'serve', or 'service' when only a
+ * Tailscale Service, which other tailnets can't reach, serves the house */
 const [reach, setReach] = createSignal({ address: '', servePort: 0, fix: null })
 /** The Tailscale share link the house keeps for every invite's message, and this machine's page in Tailscale's admin */
 const [share, setShare] = createSignal('')
@@ -43,15 +44,18 @@ const owns = () => me() === server().settings?.owner
 const address = () => (owns() ? reach().address : location.origin)
 const serveCommand = () => `tailscale serve --bg ${reach().servePort}`
 
-/** Why nobody else can reach the house, and the one step that fixes it */
+/** Why nobody else, or nobody on another tailnet, can reach the house, and the one step that fixes it */
 function Unreachable() {
 	const admin = html`<a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener"
 		>Tailscale’s DNS settings</a
 	>`
 	return html`<li data-find="reach">
-		Nobody else can reach this house yet.
+		${() => (reach().fix === 'service' ? '' : 'Nobody else can reach this house yet.')}
 		${() =>
 			({
+				service: html`Only a Tailscale Service serves this house, and friends on other tailnets
+					can’t reach a Service. Run <code>${serveCommand}</code> here so they reach it through this
+					machine.`,
 				tailscale: html`Tailscale isn’t running here: run <code>tailscale up</code>, then
 					<code>${serveCommand}</code>.`,
 				magicdns: html`MagicDNS is off for your tailnet: turn it on, with HTTPS, in ${admin}, then
@@ -108,7 +112,8 @@ function OwnLink() {
 		fallback=${html`<button
 			type="button"
 			class="small"
-			disabled=${() => ownLink.state() === 'busy' || !address()}
+			disabled=${() =>
+				ownLink.state() === 'busy' || (!address() && !(owns() && reach().fix === 'service'))}
 			onClick=${(_event) => ownLink()}
 		>
 			<${Busy} state=${ownLink.state}>Open on another device<//>

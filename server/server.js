@@ -3902,11 +3902,11 @@ const routes = /** @type {[string, Function][]} */ ([
 			const given = keyIn(req)
 			const key = user(req) === owner ? ownerKey : given && guestOf(given) && given
 			if (!key) throw Object.assign(new Error('Only the owner has the owner link'), { status: 403 })
-			const address = await reachableAt(req)
+			const { address, fix } = await reachableAt(req, { own: user(req) === owner })
 			return {
 				link: `${address ?? origin(req)}/#key=${key}`,
 				local: `${origin(req)}/#key=${key}`,
-				fix: address === null ? await serveFix() : null,
+				fix,
 				servePort,
 			}
 		},
@@ -3952,7 +3952,7 @@ const routes = /** @type {[string, Function][]} */ ([
 		// runner, only its maker gets. Its maker or the owner revokes it.
 		'POST /api/runners': async (req) => {
 			const body = await input(req)
-			const address = await reachableAt(req)
+			const { address } = await reachableAt(req, { own: user(req) === owner })
 			return {
 				...(await mintKey(String(body.name ?? ''), address ?? origin(req), body.key, user(req))),
 				address,
@@ -3966,12 +3966,12 @@ const routes = /** @type {[string, Function][]} */ ([
 		'GET /api/invites': async (req) => {
 			ownerOnly(req, 'Only the owner sees invites')
 			const all = (await harness.snapshot(Invites, context)) ?? {}
-			const address = await reachableAt(req)
+			const { address, fix } = await reachableAt(req)
 			const server = address ?? origin(req)
 			return {
 				address,
 				servePort,
-				fix: address === null ? await serveFix() : null,
+				fix,
 				share: settings.config.share ?? '',
 				machine: await tailscaleMachine(),
 				invites: Object.entries(all).map(([name, invited]) => {
@@ -3991,12 +3991,12 @@ const routes = /** @type {[string, Function][]} */ ([
 			ownerOnly(req, 'Only the owner invites')
 			const body = await input(req)
 			if (body.share !== undefined) await saveShare(body.share)
-			const address = await reachableAt(req)
+			const { address, fix } = await reachableAt(req)
 			const invited = await invite(String(body.name ?? '').trim(), address ?? origin(req), body.key)
 			return {
 				...invited,
 				message: address === null ? null : inviteMessage(invited.link),
-				fix: address === null ? await serveFix() : null,
+				fix,
 				servePort,
 				share: settings.config.share ?? '',
 				machine: await tailscaleMachine(),
@@ -4867,32 +4867,36 @@ function onNetwork(server) {
 	)?.address
 	return address ? server.replace(new URL(server).hostname, address) : null
 }
-/** The address `tailscale serve` gives the Serve port, like `https://box.tailnet.ts.net`, asked each time since Serve
- * changes without us; a Tailscale Service proxying to it, like `https://arbe.tailnet.ts.net`, comes before the
- * machine's own name. Null without Tailscale or a Serve pointing here */
+/** The addresses `tailscale serve` gives the Serve port, asked each time since Serve changes without us: the
+ * machine's own, like `https://box.tailnet.ts.net`, and a Tailscale Service's, like `https://arbe.tailnet.ts.net`, which
+ * only the house's own tailnet reaches; each null without Tailscale or a Serve pointing here */
 const servedAt = () =>
 	new Promise((resolve) => {
-		if (!servePort) return resolve(null)
+		const none = { machine: null, service: null }
+		if (!servePort) return resolve(none)
 		execFile('tailscale', ['serve', 'status', '--json'], { timeout: 3000 }, (error, out) => {
-			if (error) return resolve(null)
+			if (error) return resolve(none)
+			const here = new RegExp(
+				String.raw`^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])?:?${servePort}/?$`,
+			)
+			const addressIn = ({ TCP = {}, Web = {} } = {}) => {
+				const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
+					Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
+				)?.[0]
+				if (!found) return null
+				const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
+				const secure = TCP[at]?.HTTPS
+				const plain = (secure && at === '443') || (!secure && at === '80')
+				return `${secure ? 'https' : 'http'}://${host}${plain ? '' : `:${at}`}`
+			}
 			try {
 				const { Services = {}, ...machine } = JSON.parse(out)
-				const here = new RegExp(
-					String.raw`^(?:https?://)?(?:127\.0\.0\.1|localhost|\[::1\])?:?${servePort}/?$`,
-				)
-				for (const { TCP = {}, Web = {} } of [...Object.values(Services), machine]) {
-					const found = Object.entries(Web).find(([, { Handlers = {} }]) =>
-						Object.values(Handlers).some((handler) => here.test(String(handler?.Proxy ?? ''))),
-					)?.[0]
-					if (!found) continue
-					const [, host, at] = /^(.+):(\d+)$/.exec(found) ?? []
-					const secure = TCP[at]?.HTTPS
-					const plain = (secure && at === '443') || (!secure && at === '80')
-					return resolve(`${secure ? 'https' : 'http'}://${host}${plain ? '' : `:${at}`}`)
-				}
-				resolve(null)
+				resolve({
+					machine: addressIn(machine),
+					service: Object.values(Services).map(addressIn).find(Boolean) ?? null,
+				})
 			} catch {
-				resolve(null)
+				resolve(none)
 			}
 		})
 	})
@@ -4923,12 +4927,21 @@ const serveFix = () =>
 		})
 	})
 /** The address someone on another machine opens this house at, for the links that bring them in: Serve's, else the one
- * this request came by unless only this machine reaches it; null when nobody else can */
-const reachableAt = async (req) =>
-	(await servedAt()) ?? (loopbackHost(req) ? onNetwork(origin(req)) : origin(req))
+ * this request came by unless only this machine reaches it, and why nobody else can when that's null. A friend on
+ * another tailnet reaches only the machine, never a Tailscale Service, so a Service comes first only for `own`, the
+ * owner's own devices, and alone it gives others the fix 'service' */
+const reachableAt = async (req, { own = false } = {}) => {
+	const { machine, service } = await servedAt()
+	const served = own ? (service ?? machine) : machine
+	if (served) return { address: served, fix: null }
+	if (service) return { address: null, fix: 'service' }
+	const came = loopbackHost(req) ? onNetwork(origin(req)) : origin(req)
+	return { address: came, fix: came === null ? await serveFix() : null }
+}
 /** The owner link as the house's own machine prints it: at the address another machine opens, else how to make one */
 const ownerLink = async (here) => {
-	const address = (await servedAt()) ?? onNetwork(here)
+	const { machine, service } = await servedAt()
+	const address = service ?? machine ?? onNetwork(here)
 	return address
 		? { link: `${address}/#key=${ownerKey}`, fix: null }
 		: { link: null, fix: await serveFix() }
