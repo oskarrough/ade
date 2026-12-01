@@ -315,7 +315,7 @@ body:not(.chat) {
 	}
 
 	/* The chat's own parts: its list's foot and edge, a phone's bar, and its motion. */
-	.list-foot,
+	.thread-list > footer,
 	.list-edge,
 	.side-edge {
 		display: none;

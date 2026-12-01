@@ -88,7 +88,6 @@ export const PageTabs = (props) => {
 			fallback=${html`<h2>${() => sideOf(props.id)?.label}</h2>`}
 		>
 			<nav
-				class=${() => ['tabs', { measure: narrow() }]}
 				ref=${(element) => (nav = element)}
 				inert=${narrow}
 				aria-hidden=${() => (narrow() ? 'true' : undefined)}
@@ -106,7 +105,7 @@ export const PageTabs = (props) => {
 					`}
 				<//>
 			</nav>
-			<div class="side-title" hidden=${() => !narrow()} ref=${(element) => (title = element)}>
+			<div hidden=${() => !narrow()} ref=${(element) => (title = element)}>
 				<button
 					type="button"
 					class="ghost small"

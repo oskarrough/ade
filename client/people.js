@@ -179,7 +179,7 @@ export function Sharing() {
 		await loadInvites()
 	})
 	return html`
-		<header class="house" data-find="house">
+		<header data-find="house">
 			<span>${() => `${server().settings?.owner}’s house`}</span>
 			<small>
 				${() => (shortVersion() ? `arbe ${shortVersion()}` : 'arbe')}
@@ -187,7 +187,7 @@ export function Sharing() {
 			</small>
 		</header>
 		<ul class="rows">
-			<li class="wide connect-runner" data-find="person-owner">
+			<li class="connect-runner" data-find="person-owner">
 				<div>
 					<span>${() => server().settings?.owner}</span>
 					<small>${() => (owns() ? 'You, the owner' : 'The owner')}</small>
@@ -195,7 +195,7 @@ export function Sharing() {
 				<${Show} when=${owns}><${OwnLink} /><//>
 			</li>
 			<${Show} when=${() => !owns()}>
-				<li class="wide connect-runner" data-find="person-me">
+				<li class="connect-runner" data-find="person-me">
 					<div>
 						<span>${() => unmarked(me())}</span>
 						<small>You, invited by ${() => server().settings?.owner}</small>
@@ -209,7 +209,7 @@ export function Sharing() {
 		</ul>
 		<${Show} when=${owns}>
 			<ul class="rows">
-				<li class="wide connect-runner" data-find="invite">
+				<li class="connect-runner" data-find="invite">
 					<div>
 						<span>Invite someone</span>
 						<small
@@ -293,7 +293,7 @@ export function Sharing() {
 							<small>For a leaked link: everyone but you is out from their next request.</small>
 						</div>
 						<${Sure}
-							class="small revoke"
+							class="small"
 							ask="remove all?"
 							disabled=${() => removeOthers.state() === 'busy'}
 							onConfirm=${(_event) => removeOthers()}
@@ -342,7 +342,7 @@ function Person(props) {
 					get=${(_e) => link()}
 				/>
 				<${Sure}
-					class="small revoke"
+					class="small"
 					title="Put them out: their link opens nothing from their next request, and their runners go offline"
 					ask="remove?"
 					disabled=${() => remove.state() === 'busy'}

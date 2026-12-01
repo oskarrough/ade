@@ -44,7 +44,6 @@ export function Panes(props) {
 			}}
 		>
 			<section
-				class="pane"
 				inert=${() => covered()}
 				aria-hidden=${() => (covered() ? 'true' : undefined)}
 				style=${() => ({ visibility: covered() ? 'hidden' : 'visible' })}
@@ -53,10 +52,10 @@ export function Panes(props) {
 					${() => props.head ?? html`<h2>${() => props.title}</h2>`} ${() => props.actions}
 					${close()}
 				</header>
-				<div class="pane-body">${() => props.children}</div>
+				<div>${() => props.children}</div>
 			</section>
 			<${Show} when=${() => props.open}>
-				<section class="pane detail" aria-label=${() => props.detailTitle}>
+				<section aria-label=${() => props.detailTitle}>
 					<header>
 						<${Show} when=${backs}>
 							<button
@@ -72,7 +71,7 @@ export function Panes(props) {
 						<h2>${() => props.detailTitle}</h2>
 						${close()}
 					</header>
-					<div class="pane-body">${() => props.detail}</div>
+					<div>${() => props.detail}</div>
 				</section>
 			<//>
 		</div>

@@ -72,10 +72,12 @@ const botMenu = (bot) => [
 
 export function BotItem(props) {
 	return html`
-		<li class=${() => ({ current: page().kind === 'threads' && props.bot.home === current() })}>
+		<li>
 			<a
 				class="row"
 				href=${() => hrefOf(props.bot.home)}
+				aria-current=${() =>
+					page().kind === 'threads' && props.bot.home === current() ? 'page' : undefined}
 				title=${() => (cards ? undefined : props.bot.instructions.split('\n')[0])}
 				onClick=${(event) => followThread(event, props.bot.home)}
 				ref=${withMenu(() => botMenu(props.bot))}
@@ -300,7 +302,7 @@ function BotCard(props) {
 	const threads = () => botCardThreads(props.bot)
 	return html`
 		<${Show} when=${() => props.bot.instructions}>
-			<small class="about">${() => props.bot.instructions.split('\n')[0]}</small>
+			<small>${() => props.bot.instructions.split('\n')[0]}</small>
 		<//>
 		<ul class="rows">
 			<${For} each=${() => threads().live}>
@@ -317,7 +319,7 @@ function BotCard(props) {
 						</a>
 					</li>`}
 			<//>
-			<li class="all">
+			<li>
 				<a
 					class="row"
 					href=${() => hrefOf(props.bot.home)}

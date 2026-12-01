@@ -485,7 +485,7 @@ export function ScheduledTaskList() {
 			class="schedule-list"
 			button=${() =>
 				html`<button
-					class="ghost small foot-toggle schedule-toggle"
+					class="ghost small"
 					type="button"
 					aria-label="Scheduled tasks"
 					title="Every scheduled task in the house"

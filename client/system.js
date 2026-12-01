@@ -165,14 +165,14 @@ function ListEdge() {
 	/** As narrow as the list's foot and top row let it: the gear, Runners and Scheduled on one line, and Update too
 	 * when `update`; the toggle, New thread and New bot beside a search field still wide enough to type in */
 	const least = (edge, update = false) => {
-		const foot = list(edge).querySelector('.list-foot')
+		const foot = list(edge).querySelector(':scope > footer')
 		if (!foot) return 160
-		const updating = foot.querySelector('.update-toggle')
+		const updating = foot.querySelector('.update')
 		if (updating && !update) updating.style.display = 'none'
 		const footNeeds = fits(edge, foot)
 		if (updating) updating.style.display = ''
-		const top = list(edge).querySelector('ul.top-row')
-		const search = top?.querySelector('li.search')
+		const top = list(edge).querySelector(':scope > menu')
+		const search = top?.querySelector('li:has([role=search])')
 		if (search) search.style.flex = '0 0 5rem'
 		const topNeeds = top ? fits(edge, top) : 0
 		if (search) search.style.flex = ''
@@ -188,12 +188,12 @@ function ListEdge() {
 		const needs = least(edge)
 		if (list(edge).getBoundingClientRect().width < needs) listWidth.set(needs)
 		const root = document.documentElement.style
-		if (list(edge).querySelector('.update-toggle'))
+		if (list(edge).querySelector('footer .update'))
 			root.setProperty('--list-least', `${least(edge, true)}px`)
 		else root.removeProperty('--list-least')
 	}
 	onSettled(() => {
-		const foot = list(edge).querySelector('.list-foot')
+		const foot = list(edge).querySelector(':scope > footer')
 		const watcher = new MutationObserver(raise)
 		if (foot) watcher.observe(foot, { childList: true, subtree: true, characterData: true })
 		raise()

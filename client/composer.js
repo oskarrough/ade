@@ -653,7 +653,6 @@ export function Composer(props) {
 			<div class="popover model-picker mentions" popover="manual" ref=${(el) => (mentionList = el)}>
 				<div class="model-controls">
 					<ul
-						class="list"
 						role="listbox"
 						ref=${(el) => (mentionRows = el)}
 						aria-label=${() => (mention()?.slash ? 'Skills' : 'Bots and threads to mention')}

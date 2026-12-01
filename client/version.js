@@ -133,14 +133,14 @@ function UpdateButton() {
 	const going = () => update.state() === 'busy' || Boolean(restarting())
 	return html`<button
 		type="button"
-		class="ghost small foot-toggle update-toggle"
+		class="ghost small update"
 		data-fuzz-skip
 		title=${updateHead}
 		disabled=${going}
 		onClick=${(_e) => update()}
 	>
-		<span class="update-label" aria-hidden=${going}>Update</span>
-		<span class="update-label" aria-hidden=${() => !going()}>Restarting…</span>
+		<span aria-hidden=${going}>Update</span>
+		<span aria-hidden=${() => !going()}>Restarting…</span>
 	</button>`
 }
 
@@ -161,7 +161,7 @@ export function WhatChanged() {
 	})
 	return html`<div class="version-list">
 		<${Show} when=${updateShown}><p class="mute">${updateHead}</p><//>
-		<ol class="change-groups">
+		<ol>
 			<${For} each=${groups}>
 				${(group) =>
 					html`<li>
@@ -169,7 +169,7 @@ export function WhatChanged() {
 						<ul>
 							<${For} each=${() => group.items}>
 								${(commit) =>
-									html`<li class=${() => ({ new: isNews() || waiting(commit) })}>
+									html`<li data-new=${() => isNews() || waiting(commit) || undefined}>
 										<span>${() => splitSubject(commit.subject).headline}</span>
 										<${Show} when=${() => splitSubject(commit.subject).detail}>
 											<small>${() => splitSubject(commit.subject).detail}</small>
@@ -177,7 +177,7 @@ export function WhatChanged() {
 									</li>`}
 							<//>
 							<${Show} when=${() => group.folded > 0}>
-								<li class="folded">
+								<li>
 									<small
 										>Plus ${() => group.folded} internal
 										change${() => (group.folded === 1 ? '' : 's')}</small

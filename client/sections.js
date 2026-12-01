@@ -50,16 +50,17 @@ export function Sections(props) {
 	/** Opens a section; with a row, scrolls to it and marks it until something else is opened */
 	const go = (id, row) => {
 		props.onOpen(id)
-		for (const marked of frame.querySelectorAll('.found')) marked.classList.remove('found')
+		for (const marked of frame.querySelectorAll('[data-found]'))
+			marked.removeAttribute('data-found')
 		if (!row) return
 		requestAnimationFrame(() => {
-			const found = frame.querySelector(`.detail [data-find="${CSS.escape(row)}"]`)
-			found?.classList.add('found')
+			const found = frame.querySelector(`section + section [data-find="${CSS.escape(row)}"]`)
+			found?.setAttribute('data-found', '')
 			found?.scrollIntoView({ block: 'nearest' })
 		})
 	}
 	const item = (section) =>
-		html`<li class=${() => ({ current: home() === section.id })}>
+		html`<li>
 			<button
 				type="button"
 				class="row"
@@ -81,7 +82,6 @@ export function Sections(props) {
 					? undefined
 					: html`<input
 							type="search"
-							class="section-search"
 							placeholder=${() => `Search ${props.title.toLowerCase()}`}
 							aria-label=${() => `Search ${props.title.toLowerCase()}`}
 							spellcheck="false"
@@ -104,15 +104,15 @@ export function Sections(props) {
 		>
 			<${Show}
 				when=${() => query().trim()}
-				fallback=${html`<ul class="rows section-list">
+				fallback=${html`<ul class="rows">
 						<${For} each=${listed}>${item}<//>
 					</ul>
-					<ul class="rows section-list section-foot">
+					<ul class="rows">
 						<${For} each=${footed}>${item}<//>
 					</ul>`}
 			>
 				<${Show} when=${() => hits().length} fallback=${html`<p class="mute">Nothing matches.</p>`}>
-					<ul class="rows section-list hits">
+					<ul class="rows">
 						<${For} each=${hits}
 							>${(hit) =>
 								html`<li>

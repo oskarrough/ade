@@ -75,7 +75,7 @@ export function ModelPicker(props) {
 		(/[@,]/.test(search()) || !keys.highlighted())
 	return html`
 		<div class="model-controls">
-			<div class="search">
+			<search>
 				<input
 					type="search"
 					role="combobox"
@@ -107,13 +107,13 @@ export function ModelPicker(props) {
 						<${Icon} name="close" />
 					</button>
 				<//>
-			</div>
-			<ul class="list" role="listbox" aria-label="Models" ref=${(el) => (list = el)}>
+			</search>
+			<ul role="listbox" aria-label="Models" ref=${(el) => (list = el)}>
 				<${Show} when=${() => !search()}>${() => props.before}<//>
 				<${For}
 					each=${listed}
 					fallback=${html`
-						<li class="mute no-runner">
+						<li class="mute">
 							No runner is online.
 							<${ConnectRunner} />
 						</li>
@@ -217,7 +217,7 @@ function PickerRunner(runner, props, search, visible, askedRunner) {
 						<${For} each=${rest}>${choice}<//>
 					<//>
 					<${Show} when=${() => !folded() && !search() && echoOnly() && canLogIn(runner)}>
-						<p class="login">Only echo answers here. <${LogIn} /></p>
+						<p>Only echo answers here. <${LogIn} /></p>
 					<//>
 				</div>
 			</li>
@@ -235,7 +235,7 @@ function PickerFoot(runner, props) {
 				? folder.slice(runner.dir.length + 1)
 				: folder
 	return html`
-		<div class="foot">
+		<footer>
 			<${Show} when=${() => props.fromRunner && props.fromRunner !== runner.name}>
 				<p class="mute">
 					${() =>
@@ -243,7 +243,7 @@ function PickerFoot(runner, props) {
 				</p>
 			<//>
 			<h3>Thinking</h3>
-			<div class="thinking">
+			<div>
 				<${For} each=${() => levelsOf(runner, to().model)}
 					>${(level) => html`
 						<button
@@ -287,6 +287,6 @@ function PickerFoot(runner, props) {
 					<${CheckoutChoice} runner=${runner.name} dir=${() => to().dir} />
 				<//>
 			<//>
-		</div>
+		</footer>
 	`
 }

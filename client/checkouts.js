@@ -32,7 +32,7 @@ export function CheckoutChoice(props) {
 	)
 	return html`<${Show} when=${kind}>
 		<h3>Checkout</h3>
-		<div class="thinking">
+		<div>
 			<button
 				type="button"
 				class="ghost small"

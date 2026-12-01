@@ -76,7 +76,7 @@ export function Feedback() {
 				if (problem()) setProblem('')
 			}}
 		></textarea>
-		<label class="feedback-attach">
+		<label>
 			<input
 				type="checkbox"
 				checked=${() => includeContext()}
@@ -85,7 +85,7 @@ export function Feedback() {
 			/>
 			<span>Include version and platform (${versionLabel})</span>
 		</label>
-		<div class="feedback-actions">
+		<div>
 			<button
 				type="submit"
 				class="primary"
@@ -99,7 +99,7 @@ export function Feedback() {
 			<//>
 		</div>
 		<${Show} when=${problem}>
-			<p class="feedback-error" role="alert">${problem}</p>
+			<p role="alert">${problem}</p>
 		<//>
 	</form>`
 }

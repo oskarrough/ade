@@ -363,7 +363,7 @@ export function Jump() {
 			}}
 		>
 			<div class="model-controls">
-				<div class="search">
+				<search>
 					<input
 						type="search"
 						role="combobox"
@@ -382,9 +382,8 @@ export function Jump() {
 					<button type="button" class="ghost small close" aria-label="Close" onClick=${close}>
 						<${Icon} name="close" />
 					</button>
-				</div>
+				</search>
 				<ul
-					class="list"
 					role="listbox"
 					ref=${(el) => (list = el)}
 					aria-label=${() => (step() === 'theme' ? 'Theme' : 'Threads, bots and actions')}

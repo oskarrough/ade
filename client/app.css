@@ -191,15 +191,9 @@ agent-memory {
 	}
 }
 
-.threads,
-.thread-list {
-	--header-height: 3rem;
-}
-
 .thread-list {
 	position: relative;
 	z-index: 1;
-	font-size: var(--text-ui);
 
 	:where(body.chat) & {
 		display: flex;
@@ -223,7 +217,7 @@ button.list-toggle {
 }
 
 @media (min-width: 701px) {
-	.thread-list > :is(ul.top-row, .page-head) {
+	.thread-list > :is(menu:first-of-type, header) {
 		padding-left: calc(var(--mygo-titlebar-inset-left, 0px) + var(--control) + var(--space-1));
 	}
 
@@ -236,17 +230,17 @@ button.list-toggle {
 	}
 }
 
-/* Archived isn't a thread it makes, so its word reads like its count, not like the rows above it. */
-.thread-list li.new.archived-row > .row {
-	color: var(--mute);
-}
-
 /* A new row reads like the rows it makes, in their ink, its + where their dot sits; the muted headings above are the only labels. */
-:is(.thread-list, .thread-family) li.new .plus {
+:is(.thread-list, .thread-family) .plus {
 	flex: none;
 	display: flex;
 	justify-content: center;
 	width: var(--dot);
+}
+
+/* Archived isn't a thread it makes, so its word reads like its count, not like the rows above it. */
+.thread-list > ul > li > button.row {
+	color: var(--mute);
 }
 
 .thread-list > ul {
@@ -254,19 +248,18 @@ button.list-toggle {
 }
 
 /* Search, New thread and New bot on one row above both lists: the field takes what's left, the two sit compact at its end; the first one's icon where a row's dot sits. */
-.thread-list > ul.top-row {
+.thread-list > menu:first-of-type {
 	min-height: var(--header-height);
 	flex: none;
 	display: flex;
 	align-items: center;
-	overflow: visible;
 
 	> li {
 		flex: none;
 	}
 
 	/* The search is a row, without an extra box around the field. */
-	> li.search {
+	> li:has([role='search']) {
 		flex: 1;
 
 		.plus {
@@ -278,15 +271,9 @@ button.list-toggle {
 
 			> input {
 				flex: 1;
-				min-width: 0;
 				margin: 0;
 				padding: 0;
 				border: 0;
-				background: none;
-
-				&:focus {
-					outline: none;
-				}
 			}
 		}
 
@@ -296,7 +283,7 @@ button.list-toggle {
 	}
 
 	/* + and its word sit close, the + no wider than itself so it never runs into the word. */
-	> li.new:not(.search) > .row {
+	> li > button.row {
 		gap: var(--space-1);
 
 		> .plus {
@@ -306,22 +293,21 @@ button.list-toggle {
 }
 
 /* The inbox on its own row: muted while nothing waits, in full ink on a soft tint while something does. */
-.thread-list > ul.inbox-row {
+.thread-list > menu + menu {
 	margin-top: var(--space-2);
 	flex: none;
-	overflow: visible;
 
 	> li {
 		color: var(--mute);
 	}
 
-	> li.waiting {
+	> li:has(small:not(:empty)) {
 		background: var(--tint);
 		color: var(--ink);
 	}
 }
 
-:is(.thread-list > ul, .thread-family) > li {
+:is(.thread-list > :is(ul, menu), .thread-family) > li {
 	position: relative;
 	display: flex;
 	/* A grid row is as wide as its title otherwise; this keeps the ellipsis and no sideways scroll. */
@@ -340,7 +326,6 @@ button.list-toggle {
 	/* Renamed in place, the title's field sits where the title did, its padding and border hung over the row's own. */
 	> .row > input {
 		flex: 1;
-		min-width: 0;
 		margin: calc(-2px - var(--space-1)) calc(-1px - var(--space-1));
 	}
 
@@ -350,7 +335,6 @@ button.list-toggle {
 
 		> input {
 			flex: 1;
-			min-width: 0;
 			margin-left: var(--space-2);
 		}
 
@@ -363,8 +347,8 @@ button.list-toggle {
 		}
 	}
 
-	/* Over the title's end, not beside it: hidden, it takes no room from the title. */
-	> button.archive {
+	/* Archive, over the title's end, not beside it: hidden, it takes no room from the title. */
+	> a ~ button {
 		position: absolute;
 		top: 50%;
 		right: var(--space-2);
@@ -380,14 +364,7 @@ button.list-toggle {
 		visibility: visible;
 	}
 
-	/* On the Archived page, Unarchive is what a row is there for: always in sight, beside the title. */
-	&.archived > button.archive {
-		position: static;
-		translate: none;
-		visibility: visible;
-	}
-
-	&.current {
+	&:has(> [aria-current]) {
 		background: color-mix(in srgb, CanvasText 13%, transparent);
 	}
 
@@ -400,13 +377,13 @@ button.list-toggle {
 	}
 
 	@media (hover: none) {
-		&.current button {
+		&:has(> [aria-current]) button {
 			visibility: visible;
 		}
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		&:hover:not(.current, :active) {
+		&:hover:not(:has(> [aria-current]), :active) {
 			background: var(--step);
 		}
 
@@ -414,6 +391,13 @@ button.list-toggle {
 			visibility: visible;
 		}
 	}
+}
+
+/* On the Archived page, Unarchive is what a row is there for: always in sight, beside the title. */
+.thread-list > header + ul > li > a ~ button {
+	position: static;
+	translate: none;
+	visibility: visible;
 }
 
 /* The quote button: a zero-size marker rides the selection's focus end as its CSS anchor, shifted to where the pointer let go, so the button tethers to it and scrolls with the text, just above it so it never sits over the selected words; lifted to the top layer as a manual popover, raised like the composer's own box (its background, border and radius), not a ghost that would float bare over the text. */
@@ -1384,22 +1368,6 @@ button.list-toggle {
 	text-decoration: none;
 }
 
-/* A sheet's own headings, and a bot's parts within it, read as one kind of small label. */
-:is(.thread-details, .thread-list, .task-form, .settings .pane-body) {
-	:is(h2, h3) {
-		font-size: var(--text-small);
-		font-weight: 500;
-		color: var(--mute);
-		/* Two baselines, so the rows under each heading start on the grid. */
-		line-height: calc(2 * var(--baseline));
-		margin: var(--space-4) var(--space-2) var(--space-2);
-
-		&:first-child {
-			margin-top: var(--space-2);
-		}
-	}
-}
-
 /* A bot's part of the sheet, the settings fold, and its + new, sized like the hands toggle and its tools. */
 .thread-details :is(.bot, .fold) > :is(textarea, input, button),
 .thread-details :is(.bot, .fold) > .sure > *,
@@ -1435,9 +1403,7 @@ button.list-toggle {
 		align-items: center;
 
 		> input {
-			display: block;
 			flex: 1;
-			min-width: 0;
 		}
 	}
 
@@ -1539,13 +1505,12 @@ button.list-toggle {
 }
 
 /* A page of the thread list: back, then the page's name. */
-.page-head {
+.thread-list > header {
+	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
 	margin: 0 var(--space-2) var(--space-2);
-
-	h2 {
-		margin: 0;
-	}
 }
 
 .thread-details .instructions,
@@ -1721,7 +1686,7 @@ svg.ring {
 }
 
 /* A detail keeps its list's frame; the form needs more room than a short list gives it. */
-.schedule-list .panes:has(> .pane.detail) > .pane:first-child {
+.schedule-list .panes:has(> section + section) > section:first-child {
 	min-height: min(34rem, 80vh);
 }
 
@@ -1830,7 +1795,6 @@ svg.ring {
 .thread-list > h2 {
 	display: flex;
 	justify-content: space-between;
-	margin-inline: var(--space-2);
 }
 
 /* Hover is for a mouse; on touch it sticks after a tap. */
@@ -1886,7 +1850,7 @@ svg.ring {
 	max-height: inherit;
 	min-height: 0;
 
-	.search {
+	> search {
 		display: flex;
 		align-items: center;
 		gap: var(--space-1);
@@ -1898,7 +1862,7 @@ svg.ring {
 		}
 	}
 
-	.list {
+	[role='listbox'] {
 		flex: 1 1 auto;
 		min-height: 0;
 		overflow-y: auto;
@@ -1923,10 +1887,17 @@ svg.ring {
 
 	.models {
 		display: grid;
+
+		/* Only echo answers here */
+		> p {
+			margin: var(--space-2) calc(var(--space-2) + 1px);
+			font-size: var(--text-small);
+			color: var(--mute);
+		}
 	}
 
 	/* A model is a row; the one asked carries a check, the one Enter would pick a soft fill. */
-	.list .model[aria-pressed='true']:not([aria-selected='true']) {
+	[role='listbox'] .model[aria-pressed='true']:not([aria-selected='true']) {
 		background: none;
 	}
 
@@ -1943,26 +1914,21 @@ svg.ring {
 		color: var(--mute);
 	}
 
-	.login {
-		margin: var(--space-2) calc(var(--space-2) + 1px);
-		font-size: var(--text-small);
-		color: var(--mute);
-	}
-
-	.foot {
+	/* How hard it thinks, and in which folder */
+	> footer {
 		flex: none;
 		border-top: 1px solid var(--line);
 
 		input {
 			width: 100%;
 		}
-	}
 
-	.thinking {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1);
-		padding-bottom: var(--space-1);
+		> div {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--space-1);
+			padding-bottom: var(--space-1);
+		}
 	}
 }
 
@@ -1995,7 +1961,7 @@ svg.ring {
 		flex: 1 1 auto;
 	}
 
-	.search > button.close {
+	search > button.close {
 		display: none;
 
 		@media (max-width: 700px) {
@@ -2040,7 +2006,7 @@ svg.ring {
 			}
 		}
 
-		.separator {
+		[role='separator'] {
 			margin: var(--space-1) var(--space-2);
 			border-top: 1px solid var(--line);
 		}
@@ -2057,7 +2023,6 @@ svg.ring {
 		> small {
 			flex: none;
 			max-width: 50%;
-			margin-inline-start: auto;
 			color: var(--mute);
 		}
 	}
@@ -2130,16 +2095,11 @@ svg.ring {
 		}
 	}
 
-	.rows > li.off .about > button {
-		color: var(--mute);
-	}
-
 	/* A module is one line: its name, what it does cut to fit, its switch at the end. A click on the line opens it: the whole description, then its options. */
-	.rows.modules > li {
+	.rows > li:has(> div > button[aria-expanded]) {
 		flex-wrap: wrap;
-		align-items: center;
 
-		> .about {
+		> div {
 			display: flex;
 			align-items: baseline;
 			gap: var(--space-2);
@@ -2151,8 +2111,6 @@ svg.ring {
 				padding: 0;
 				border: 0;
 				background: none;
-				color: inherit;
-				font: inherit;
 			}
 
 			> small {
@@ -2165,7 +2123,7 @@ svg.ring {
 			}
 		}
 
-		&.open > .about {
+		&:has([aria-expanded='true']) > div {
 			flex-direction: column;
 			gap: 0;
 
@@ -2181,12 +2139,12 @@ svg.ring {
 		}
 	}
 
-	.pane-body > p {
+	.panes > section > div > p {
 		margin: var(--space-2) var(--space-2) var(--space-1);
 		font-size: var(--text-small);
 	}
 
-	&:not(.schedule-list) .pane-body > p {
+	&:not(.schedule-list, .modal) .panes > section > div > p {
 		padding-top: var(--space-2);
 		border-top: 1px solid var(--line);
 	}
@@ -2223,13 +2181,12 @@ svg.ring {
 		padding-bottom: 0;
 	}
 
-	> footer.unsaved {
+	> footer {
 		flex: none;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-4);
-		padding-bottom: calc(var(--space-2) + var(--window-inset-bottom));
+		padding: var(--space-2) var(--space-4) calc(var(--space-2) + var(--window-inset-bottom));
 		border-top: 1px solid var(--line);
 
 		> span {
@@ -2244,61 +2201,51 @@ svg.ring {
 	flex: 1;
 	min-height: 0;
 
-	.panes,
-	.pane {
-		height: 100%;
-		max-height: none;
-	}
-
-	.pane > header {
+	.panes > section > header {
 		height: 3rem;
 
 		> h2 {
 			margin: 0;
 		}
+
+		> input[type='search'] {
+			flex: 1;
+			padding: 0;
+			border: 0;
+			background: none;
+			outline: none;
+		}
 	}
 
-	.pane > .pane-body {
+	.panes > section > div {
 		flex: 1;
+
+		> p.mute {
+			margin: var(--space-2);
+		}
 	}
 
-	.pane:first-child > .pane-body {
+	/* The list, its open section's row tinted, then the sections at its foot. */
+	.panes > section:first-child > div {
 		display: flex;
 		flex-direction: column;
-	}
 
-	.section-search {
-		flex: 1;
-		min-width: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: var(--ink);
-		font-size: var(--text-ui);
-		outline: none;
-	}
+		.row {
+			justify-content: space-between;
+		}
 
-	.section-list > li.current {
-		background: var(--tint);
-	}
+		li:has(> [aria-current]) {
+			background: var(--tint);
+		}
 
-	.section-list > li > .row {
-		justify-content: space-between;
-	}
-
-	.section-foot {
-		margin-top: auto;
-		padding-top: var(--space-4);
-	}
-
-	.pane > .pane-body > p.mute {
-		margin: var(--space-2);
-		padding: 0;
-		border: 0;
+		> ul + ul {
+			margin-top: auto;
+			padding-top: var(--space-4);
+		}
 	}
 
 	/* A section's rows: what it is and what it does on the left, its control on the right, a hairline between. */
-	.detail .rows {
+	section + section .rows {
 		gap: 0;
 
 		> li {
@@ -2313,12 +2260,12 @@ svg.ring {
 				flex: none;
 			}
 
-			&.found {
+			&[data-found] {
 				background: var(--tint);
 			}
 
 			/* What follows the label and its button takes the whole width under them. */
-			&.wide {
+			&:has(> :is(form, textarea, .command)) {
 				flex-wrap: wrap;
 
 				> :is(form, textarea, p, .command) {
@@ -2331,7 +2278,7 @@ svg.ring {
 				}
 			}
 
-			> label.number {
+			> label:has(> input[type='number']) {
 				display: flex;
 				align-items: center;
 				gap: var(--space-2);
@@ -2351,20 +2298,17 @@ svg.ring {
 	grid-template-columns: 13rem minmax(0, 1fr);
 	grid-template-rows: minmax(0, 1fr);
 
-	> .pane:first-child {
+	> section:first-child {
 		border-right: 1px solid var(--line);
 
-		> header > button.close {
+		> header > button.close,
+		.row > svg.icon {
 			display: none;
 		}
 	}
 
-	> .detail {
+	> section + section {
 		position: static;
-	}
-
-	.section-list svg.icon {
-		display: none;
 	}
 }
 
@@ -2431,7 +2375,7 @@ connect-runner {
 }
 
 /* The list's foot: settings, runners, scheduled and What's new (or Update) in one quiet line. */
-.list-foot {
+.thread-list > footer {
 	position: sticky;
 	bottom: 0;
 	margin-top: auto;
@@ -2442,47 +2386,52 @@ connect-runner {
 	/* Same height and padding as the composer's bar below it, so the two rows share a baseline across the divider. */
 	height: var(--foot-height);
 	background: Canvas;
-}
 
-button.foot-toggle {
-	flex: none;
-	min-width: 0;
 	/* Its dot where a row's sits, so the words line up with the threads above; a row has no border to make up for. */
-	padding-inline: calc(var(--space-2) - 1px);
+	> button {
+		position: relative;
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding-inline: calc(var(--space-2) - 1px);
 
-	&.runner-toggle {
+		> span:last-child {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		/* Plain text beside the label, the same mute colour, like Archived's count in the thread list. */
+		> small {
+			font-variant-numeric: tabular-nums;
+		}
+
+		/* An unread dot on the corner, so the foot needs no more room while it shows. */
+		> .dot {
+			position: absolute;
+			top: 2px;
+			right: 0;
+		}
+	}
+
+	/* Runners gives way first. */
+	> button:has(> small) {
 		flex: 0 1 auto;
 	}
 
-	/* Plain text beside the label, the same mute colour, like Archived's count in the thread list. */
-	.count {
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* An unread dot on the corner, so the foot needs no more room while it shows. */
-	position: relative;
-
-	> .dot {
-		position: absolute;
-		top: 2px;
-		right: 0;
-	}
-
-	&.settings-toggle {
+	/* The gear */
+	> button:has(> svg.icon:only-child) {
 		width: var(--small-button);
 		padding: 0;
 	}
 
 	/* Update and Restarting… share one grid cell, so the button's width is the longer label's and never changes
 	   when the busy label takes over; the other label stays laid out but invisible. */
-	&.update-toggle {
+	> .update {
 		display: grid;
 
-		.update-label {
+		> span {
 			grid-area: 1 / 1;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
 
 			/* Solid writes a true boolean attribute as present-but-empty, not the string 'true'. */
 			&[aria-hidden] {
@@ -2514,7 +2463,6 @@ button.foot-toggle {
 
 .list-edge {
 	--stripe-start: 2px;
-	display: block;
 	position: absolute;
 	inset-block: 0;
 	left: calc(max(var(--list-width, var(--sidebar-width)), var(--list-least, 0px)) - 3px);
@@ -2956,7 +2904,7 @@ body.resizing {
 		visibility: hidden;
 	}
 
-	.list-foot {
+	.thread-list > footer {
 		box-sizing: content-box;
 		padding-top: var(--space-2);
 		margin: auto calc(-1 * var(--space-2)) 0;
@@ -2995,74 +2943,73 @@ body.resizing {
 		border-right: 0;
 	}
 
-	.panes .pane > header {
+	.panes > section > header {
 		min-height: var(--header-height);
+
+		/* The toggle stands at its header's end, in place of a ×, by its frame rather than its glyph, so it lands where the thread's header had it. */
+		> button.side-toggle {
+			flex: none;
+			margin-left: auto;
+			margin-right: 0;
+		}
+
+		/* More tabs than room, beside the toggle or arbe desktop's window buttons, scroll sideways rather than pushing past them. */
+		> nav {
+			display: flex;
+			flex: 1;
+			min-width: 0;
+			gap: var(--space-1);
+			overflow-x: auto;
+			scrollbar-width: none;
+
+			> button {
+				flex: none;
+			}
+		}
+
+		/* Tabs that don't fit stay laid out, unseen, to measure when they would; the page's name and a way back stand in. */
+		> nav[aria-hidden] {
+			position: absolute;
+			visibility: hidden;
+			pointer-events: none;
+		}
+
+		> nav + div {
+			display: flex;
+			flex: 1;
+			align-items: center;
+			min-width: 0;
+			gap: var(--space-1);
+
+			&[hidden] {
+				display: none;
+			}
+
+			> h2 {
+				margin: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+		}
 	}
 
-	.panes,
-	.pane {
-		height: 100%;
-		max-height: none;
-	}
-
-	.pane-body {
+	.panes > section > div {
 		flex: 1;
 		padding: var(--space-2) var(--space-4) var(--space-5);
 	}
 }
 
-/* The side column's toggle stands at its header's end, in place of a ×, by its frame rather than its glyph, so it lands where the thread's header had it. */
-.side .panes .pane > header > button.side-toggle {
-	flex: none;
-	margin-left: auto;
-	margin-right: 0;
-}
-
-/* More tabs than room, beside the toggle or arbe desktop's window buttons, scroll sideways rather than pushing past them. */
-.panes nav.tabs {
-	display: flex;
-	flex: 1;
-	min-width: 0;
-	gap: var(--space-1);
-	overflow-x: auto;
-	scrollbar-width: none;
-
-	> button {
-		flex: none;
-	}
-}
-
-/* Tabs that don't fit stay laid out, unseen, to measure when they would; the page's name and a way back stand in. */
-.panes nav.tabs.measure {
-	position: absolute;
-	visibility: hidden;
-	pointer-events: none;
-}
-
-.panes .side-title {
-	display: flex;
-	flex: 1;
-	align-items: center;
-	min-width: 0;
-	gap: var(--space-1);
-
-	&[hidden] {
-		display: none;
-	}
-
-	> h2 {
-		margin: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
+:is(.sections, .side) :is(.panes, .panes > section) {
+	height: 100%;
+	max-height: none;
 }
 
 /* A canvas takes the column's whole height and more of its width; tldraw draws everything inside its board. */
 .side.canvas {
 	flex-basis: var(--side-width, 44rem);
 
-	.pane-body {
+	.panes > section > div {
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
@@ -3095,15 +3042,15 @@ body.resizing {
 		margin: 0 0 var(--space-4);
 	}
 
-	.change-groups ul {
+	ul {
 		padding-inline-start: calc(var(--dot) + var(--space-2));
 	}
 
-	.change-groups > li + li {
+	> ol > li + li {
 		margin-top: var(--space-5);
 	}
 
-	.change-groups h3 {
+	> ol > li > h3 {
 		margin: 0 0 var(--space-2);
 		font-size: var(--text-small);
 		line-height: var(--text-small-line);
@@ -3111,15 +3058,11 @@ body.resizing {
 		color: var(--mute);
 	}
 
-	.change-groups ul > li {
+	ul > li {
 		position: relative;
 
 		& + li {
 			margin-top: var(--space-4);
-		}
-
-		&.folded > small {
-			margin-top: 0;
 		}
 
 		> small {
@@ -3129,7 +3072,12 @@ body.resizing {
 			line-height: var(--text-small-line);
 		}
 
-		&.new::before {
+		/* The internal changes, folded */
+		> small:only-child {
+			margin-top: 0;
+		}
+
+		&[data-new]::before {
 			content: '';
 			position: absolute;
 			left: calc(-1 * (var(--dot) + var(--space-2)));
@@ -3153,21 +3101,20 @@ body.resizing {
 	}
 
 	> textarea {
-		width: 100%;
 		resize: vertical;
 	}
 
-	.feedback-attach {
+	> label {
 		color: var(--mute);
 	}
 
-	.feedback-actions {
+	> div {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
 	}
 
-	.feedback-error {
+	> p[role='alert'] {
 		color: var(--danger);
 		font-size: var(--text-small);
 		line-height: var(--text-small-line);
@@ -3422,12 +3369,12 @@ body.resizing {
 
 /* arbe desktop hides the OS title bar so the top rows double as the window's own, clear of its buttons: a pane's header by as much as desktop.js measures the pane reaching under them. */
 :root[data-desktop] {
-	.thread-list > :is(ul.top-row, .page-head) {
+	.thread-list > :is(menu:first-of-type, header) {
 		min-height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
 		--app-region: drag;
 	}
 
-	.thread-list > .page-head {
+	.thread-list > header {
 		margin-left: 0;
 	}
 
@@ -3437,7 +3384,7 @@ body.resizing {
 		--app-region: drag;
 	}
 
-	.side .panes .pane > header {
+	.side .panes > section > header {
 		min-height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
 		--app-region: drag;
 	}
@@ -3448,7 +3395,7 @@ body.resizing {
 	}
 
 	.threads > .thread > header,
-	.threads > .side .panes .pane > header {
+	.threads > .side .panes > section > header {
 		padding-right: calc(var(--space-4) + var(--under-controls, 0px));
 	}
 
@@ -3460,11 +3407,11 @@ body.resizing {
 			--app-region: drag;
 		}
 
-		.thread-list > :is(ul.top-row, .page-head) {
+		.thread-list > :is(menu:first-of-type, header) {
 			padding-left: var(--mygo-titlebar-inset-left, 0px);
 		}
 
-		.thread-list > ul.top-row {
+		.thread-list > menu:first-of-type {
 			padding-right: var(--mygo-titlebar-inset-right, 0px);
 		}
 	}
@@ -3497,23 +3444,18 @@ body.resizing {
 				padding: 0 var(--space-2);
 				overflow-wrap: anywhere;
 
-				&.live {
-					display: flex;
-					align-items: center;
-					gap: var(--space-2);
-					color: var(--mute);
-				}
-
-				&.title {
+				/* The whole title */
+				&:first-child {
 					font-weight: 500;
 					text-wrap: pretty;
 				}
 
-				&.status {
+				/* What a working one is doing, or why a failed one stopped */
+				&[data-status] {
 					color: var(--mute);
 				}
 
-				&.status.error {
+				&[data-status='error'] {
 					display: -webkit-box;
 					-webkit-box-orient: vertical;
 					-webkit-line-clamp: 3;
@@ -3523,7 +3465,7 @@ body.resizing {
 			}
 
 			/* The last message: who and when on one line, then its first two lines */
-			> .said {
+			> div {
 				padding: 0 var(--space-2);
 
 				> p {
@@ -3533,7 +3475,7 @@ body.resizing {
 					gap: var(--space-2);
 					color: var(--mute);
 
-					> .who {
+					> span {
 						min-width: 0;
 						overflow: hidden;
 						text-overflow: ellipsis;
@@ -3544,7 +3486,7 @@ body.resizing {
 						flex: none;
 					}
 
-					&.excerpt {
+					& + p {
 						display: -webkit-box;
 						-webkit-box-orient: vertical;
 						-webkit-line-clamp: 2;
@@ -3564,7 +3506,7 @@ body.resizing {
 			> .rows > li {
 				padding: 0;
 
-				&.all > a.row {
+				&:last-child > a.row {
 					color: var(--mute);
 
 					> .dot {
@@ -3592,7 +3534,8 @@ body.resizing {
 				}
 			}
 
-			&.app-card {
+			/* The app's: its picture, then one download */
+			&:has(> img) {
 				width: 18rem;
 				gap: var(--space-2);
 
@@ -3608,7 +3551,7 @@ body.resizing {
 }
 
 /* Above the sidebar's foot, a line of mute words that sits with the foot, as narrow as its words. */
-.get-app {
+.thread-list > aside {
 	position: sticky;
 	bottom: var(--foot-height);
 	margin-top: auto;
@@ -3623,7 +3566,7 @@ body.resizing {
 		padding-inline: calc(var(--space-2) - 1px);
 	}
 
-	+ .list-foot {
+	+ footer {
 		margin-top: 0;
 	}
 }
@@ -3699,7 +3642,7 @@ body.resizing {
 }
 
 /* Sharing's head: the house as others reach it, before who's in. */
-.house {
+.sections section > div > header {
 	display: grid;
 	gap: var(--space-1);
 	padding: var(--space-2);

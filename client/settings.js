@@ -99,7 +99,7 @@ export function Settings() {
 				<span>${label}</span>
 				<small>${about}</small>
 			</div>
-			<label class="number">
+			<label>
 				<input
 					type="number"
 					class="small"
@@ -241,7 +241,7 @@ export function Settings() {
 				html`<ul class="rows">
 					${moduleRow('bots', 'Bots', ABOUT.bots)}
 					<${Show} when=${() => moduleOn('bots')}>
-						<li class="wide" data-find="bots-voice">
+						<li data-find="bots-voice">
 							<div>
 								<span>Shared instructions</span>
 								<small>Every bot reads these on top of its own.</small>
@@ -351,7 +351,7 @@ export function Settings() {
 				<${Show} when=${() => overridden('MODULES')}>
 					<p class="mute">${lockNote('MODULES')}</p>
 				<//>
-				<ul class="rows modules">
+				<ul class="rows">
 					<${For} each=${all}
 						>${(module) => {
 							// Parsing every module's README at once is the list's whole first-render cost; a tick
@@ -361,12 +361,8 @@ export function Settings() {
 								queueMicrotask(() => setAbout(aboutModule(server().about?.[module.name]))),
 							)
 							return html`
-								<li
-									data-find=${() => `module-${module.name}`}
-									class=${() => ({ off: !on(module), open: expanded() === module.name })}
-								>
+								<li data-find=${() => `module-${module.name}`}>
 									<div
-										class="about"
 										onClick=${(event) => {
 											// A link in the description opens itself, not the row; the name is the button for keys
 											if (!event.target.closest('a')) expand(module)
@@ -499,12 +495,7 @@ export function Settings() {
 			class="settings"
 			modal=${true}
 			button=${() =>
-				html`<button
-					class="ghost small foot-toggle settings-toggle"
-					type="button"
-					aria-label="Settings"
-					title="Settings"
-				>
+				html`<button class="ghost small" type="button" aria-label="Settings" title="Settings">
 					<${Icon} name="settings" />
 				</button>`}
 			ref=${(el) => (panel = el)}
@@ -526,7 +517,7 @@ export function Settings() {
 				onClose=${(_event) => panel.hidePopover()}
 			/>
 			<${Show} when=${() => changes()}>
-				<footer class="unsaved" role="status">
+				<footer role="status">
 					<span
 						>${() =>
 							restarting() === 'stopped'
@@ -603,13 +594,13 @@ const changes = () =>
 export function RunnersButton() {
 	const online = () => runners.filter((runner) => runner.online).length
 	return html`<button
-		class="ghost small foot-toggle runner-toggle"
+		class="ghost small"
 		type="button"
 		aria-label=${() => `Runners, ${online()} online`}
 		title=${() => `${online()} runner${online() === 1 ? '' : 's'} online`}
 		onClick=${(_event) => openRunners()}
 	>
 		<span>Runners</span>
-		<small class="count" aria-hidden="true">${() => online()}</small>
+		<small aria-hidden="true">${() => online()}</small>
 	</button>`
 }

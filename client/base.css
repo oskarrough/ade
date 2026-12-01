@@ -56,6 +56,7 @@
 	--chat-width: 50rem;
 	--column-width: 26rem;
 	--sidebar-width: 15rem;
+	--header-height: 3rem;
 	--window-inset-top: env(safe-area-inset-top);
 	--window-inset-bottom: env(safe-area-inset-bottom);
 	color-scheme: light dark;
@@ -482,12 +483,12 @@ input[type='checkbox'] {
 }
 
 /* App lists start at their container edge. Lists in prose keep the browser's markers. */
-:where(.thread, .thread-list, .model-controls) > ul,
+:where(.thread, .thread-list, .model-controls) > :is(ul, menu),
 :where(
 	.thread-family,
 	.rows,
-	.change-groups,
-	.change-groups ul,
+	.version-list ol,
+	.version-list ul,
 	.lightbox .thumbs,
 	.card .models,
 	.memory ul,
@@ -499,7 +500,7 @@ input[type='checkbox'] {
 	padding: 0;
 }
 
-:is(.row, .model, .thread-name, .foot-toggle, .page-head) {
+:is(.row, .model, .thread-name) {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -509,7 +510,6 @@ input[type='checkbox'] {
 :where(
 	.row > span:not(.dot, .plus, .toggle),
 	.thread-name > span:not(.dot),
-	.foot-toggle > span:last-child,
 	.thread form .pick span,
 	:is(.jump, .mentions) .model > span:not(.dot)
 ) {
@@ -713,7 +713,7 @@ button[data-danger]:focus-visible:not(:disabled) {
 	}
 
 	/* Desktop panels close on an outside click; phone sheets get a close button. */
-	.panes .pane > header > button.close {
+	.panes > section > header > button.close {
 		display: var(--popover-close, none);
 	}
 
@@ -857,11 +857,24 @@ button[data-danger]:focus-visible:not(:disabled) {
    it's left out. */
 @media (hover: hover) and (pointer: fine) {
 	.popover
-		:is(
-			.rows > li:has(> .row:only-child),
-			.rows.modules > li > .about:has(> button[aria-expanded])
-		):hover {
+		:is(.rows > li:has(> .row:only-child), .rows > li > div:has(> button[aria-expanded])):hover {
 		background: var(--tint);
+	}
+}
+
+/* A sheet's own headings, and a bot's parts within it, read as one kind of small label; a pane's title, below, keeps its header's type. */
+:is(.thread-details, .thread-list, .task-form, .settings section > div) {
+	:is(h2, h3) {
+		font-size: var(--text-small);
+		font-weight: 500;
+		color: var(--mute);
+		/* Two baselines, so the rows under each heading start on the grid. */
+		line-height: calc(2 * var(--baseline));
+		margin: var(--space-4) var(--space-2) var(--space-2);
+
+		&:first-child {
+			margin-top: var(--space-2);
+		}
 	}
 }
 
@@ -870,7 +883,7 @@ button[data-danger]:focus-visible:not(:disabled) {
 	position: relative;
 	max-height: inherit;
 
-	.pane {
+	> section {
 		display: flex;
 		flex-direction: column;
 		max-height: inherit;
@@ -909,21 +922,21 @@ button[data-danger]:focus-visible:not(:disabled) {
 		}
 	}
 
-	.pane-body {
+	> section > div {
 		min-height: 0;
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		padding: var(--space-2);
 	}
 
-	.detail {
+	> section + section {
 		position: absolute;
 		inset: 0;
 		background: Canvas;
 	}
 
 	@media (max-width: 700px) {
-		.pane-body {
+		> section > div {
 			padding-bottom: calc(var(--space-2) + var(--window-inset-bottom));
 		}
 	}
@@ -931,7 +944,7 @@ button[data-danger]:focus-visible:not(:disabled) {
 
 /* ?grid draws the baseline on what sits on it: the thread and the list of threads, each scrolling with its text, and the two bars at their foot, each lined up to its own box. */
 body.grid {
-	:is(.thread > ul, .thread-list, .list-foot, form.compose .bar) {
+	:is(.thread > ul, .thread-list, .thread-list > footer, form.compose .bar) {
 		background-image: repeating-linear-gradient(
 			to bottom,
 			transparent 0 calc(var(--baseline) - 1px),

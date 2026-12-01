@@ -52,10 +52,11 @@ export function SearchField() {
 		else close()
 	}
 	return html`
-		<li class=${() => ['new', 'search', { current: searchQuery() !== null }]}>
+		<li>
 			<form
 				class="row"
 				role="search"
+				aria-current=${() => (searchQuery() !== null ? 'page' : undefined)}
 				onSubmit=${(event) => {
 					event.preventDefault()
 					drawer(null)

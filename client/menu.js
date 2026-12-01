@@ -230,13 +230,10 @@ export function Menu() {
 			}}
 		>
 			<div class="model-controls">
-				<ul class="list" role="listbox" aria-label="Actions" ref=${(element) => (list = element)}>
+				<ul role="listbox" aria-label="Actions" ref=${(element) => (list = element)}>
 					<${For} each=${() => open()?.items ?? []} keyed=${false}>
 						${(item) => html`
-							<${Show}
-								when=${() => item() !== null}
-								fallback=${html`<li class="separator" role="separator"></li>`}
-							>
+							<${Show} when=${() => item() !== null} fallback=${html`<li role="separator"></li>`}>
 								<li role="presentation">
 									<button
 										type="button"

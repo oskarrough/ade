@@ -69,7 +69,7 @@ export function ThreadList() {
 				when=${() => !archivedPage()}
 				fallback=${html`<${ArchivedPage} onBack=${(_e) => setArchivedPage(false)} />`}
 			>
-				<ul class="top-row">
+				<menu>
 					<${Show} when=${() => server().modules.includes('search')}>
 						<${SearchField} />
 					<//>
@@ -82,17 +82,16 @@ export function ThreadList() {
 					<${Show} when=${() => server().modules.includes('bots')}>
 						<${NewRow} label="Bot" title="New bot" onPick=${(_e) => setCreatingBot(true)} />
 					<//>
-				</ul>
+				</menu>
 				<${Show} when=${() => sidebarReady()}>
 					<${Show} when=${() => server().modules.includes('inbox')}>
-						<ul class="inbox-row">
-							<li
-								class=${() => ['new', { current: page().kind === 'inbox', waiting: waiting().length > 0 }]}
-							>
+						<menu>
+							<li>
 								<button
 									type="button"
 									class="row"
 									title="Show what needs your attention"
+									aria-current=${() => (page().kind === 'inbox' ? 'page' : undefined)}
 									aria-pressed=${() => String(page().kind === 'inbox')}
 									aria-label=${() => (waiting().length ? `Inbox, ${waiting().length}` : 'Inbox')}
 									onClick=${(_e) => {
@@ -106,11 +105,11 @@ export function ThreadList() {
 									<small aria-hidden="true">${() => waiting().length || ''}</small>
 								</button>
 							</li>
-						</ul>
+						</menu>
 					<//>
 					<${Show} when=${() => server().modules.includes('bots')}>
 						<h2>Bots</h2>
-						<ul class="bots">
+						<ul>
 							<${Show} when=${() => creatingBot()}
 								><${NewBot} onDone=${(_e) => setCreatingBot(false)}
 							/><//>
@@ -129,7 +128,7 @@ export function ThreadList() {
 							${(thread) => html`<${ThreadItem} thread=${() => thread} />`}
 						<//>
 						<${Show} when=${() => archivedThreads.length}>
-							<li class="new archived-row">
+							<li>
 								<button type="button" class="row" onClick=${() => setArchivedPage(true)}>
 									<span class="plus" aria-hidden="true"></span>
 									Archived
@@ -141,7 +140,7 @@ export function ThreadList() {
 				<//>
 			<//>
 			<${GetApp} />
-			<footer class="list-foot">
+			<footer>
 				<${Settings} />
 				<${RunnersButton} />
 				<${Show} when=${() => server().modules.includes('schedule')}><${ScheduledTaskList} /><//>
@@ -169,13 +168,12 @@ function GetApp() {
 	const [copied, setCopied] = createSignal(false)
 	const shown = () => app && cards && !(/** @type {any} */ (window).mygo) && !hidden()
 	return html`<${Show} when=${shown}>
-		<div class="get-app">
+		<aside>
 			<button type="button" class="ghost small">
 				<${Icon} name="download" />
 				<span>Get the app</span>
 			</button>
 			<${HoverCard}
-				class="app-card"
 				content=${() => html`
 					<img
 						src="/icons/app.png"
@@ -210,13 +208,13 @@ function GetApp() {
 					</button>
 				`}
 			/>
-		</div>
+		</aside>
 	<//>`
 }
 
 function ArchivedPage(props) {
 	return html`
-		<header class="page-head">
+		<header>
 			<button
 				type="button"
 				class="ghost small"
@@ -237,10 +235,11 @@ function ArchivedPage(props) {
 
 function NewRow(props) {
 	return html`
-		<li class=${() => ['new', { current: props.current }]}>
+		<li>
 			<button
 				type="button"
 				class="row"
+				aria-current=${() => (props.current ? 'page' : undefined)}
 				title=${() => props.title}
 				aria-label=${() => props.title}
 				onClick=${() => props.onPick()}
@@ -318,14 +317,12 @@ export function ThreadItem(props) {
 		<li
 			title=${() => (cards ? undefined : props.thread.title)}
 			style=${() => `--depth: ${props.depth ?? 0}`}
-			class=${() => ({
-				current: page().kind === 'threads' && props.thread.id === current(),
-				archived: props.archived,
-			})}
 		>
 			<a
 				class="row"
 				href=${() => hrefOf(props.thread.id)}
+				aria-current=${() =>
+					page().kind === 'threads' && props.thread.id === current() ? 'page' : undefined}
 				onClick=${(event) => (editing() ? event.preventDefault() : followThread(event, props.thread.id))}
 				ref=${withMenu(() =>
 					threadMenu(props.thread.id, {
@@ -353,7 +350,7 @@ export function ThreadItem(props) {
 			<${Show} when=${() => !homeBot(props.thread.id) && !editing()}>
 				<button
 					type="button"
-					class="small archive"
+					class="small"
 					title=${() => (props.archived ? 'Bring this thread back' : 'Archive this thread')}
 					onClick=${() => archiveThread(props.thread.id, !props.archived).catch(report)}
 				>
@@ -432,22 +429,20 @@ function ThreadCard(props) {
 		return error?.split(/\n/)[0] || 'failed'
 	}
 	return html`
-		<p class="title">${() => props.thread.title}</p>
+		<p>${() => props.thread.title}</p>
 		<${Show} when=${last}>
-			<div class="said">
+			<div>
 				<p>
-					<span class="who" style=${() => colorOf(last().author)}
-						>${() => shortLabel(last().author)}</span
-					>
+					<span style=${() => colorOf(last().author)}>${() => shortLabel(last().author)}</span>
 					<${Show} when=${() => props.thread.status !== 'working'}>
 						<time>${() => agoNow(Date.parse(last().createdAt))}</time>
 					<//>
 				</p>
-				<p class="excerpt">${() => excerpt(last().body)}</p>
+				<p>${() => excerpt(last().body)}</p>
 			</div>
 		<//>
 		<${Show} when=${status}>
-			<p class=${() => ['status', props.thread.status]}>${status}</p>
+			<p data-status=${() => props.thread.status}>${status}</p>
 		<//>
 		<${For}
 			each=${() => [
