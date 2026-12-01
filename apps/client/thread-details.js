@@ -3,7 +3,7 @@ import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
-import { openSide, PageTabs } from './side.js'
+import { PageTabs, SideToggle } from './side.js'
 import {
 	api,
 	archiveThread,
@@ -122,7 +122,7 @@ export function DetailsPage(props) {
 			<${Panes}
 				title=${() => (id() ? titleOf(id()) : 'New thread')}
 				head=${html`<${PageTabs} id=${id()} />`}
-				onClose=${(_event) => openSide(id(), null)}
+				closer=${(_) => html`<${SideToggle} id=${id()} />`}
 				open=${page}
 				onBack=${(_event) => setPage(false)}
 				detailTitle="Threads"

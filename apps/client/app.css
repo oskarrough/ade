@@ -407,6 +407,7 @@ agent-memory {
 /* Icon-only window controls use one square frame. */
 :where(
 	.thread > header > button.close,
+	button.side-toggle,
 	.app-bar > button:not(.thread-name),
 	.lightbox button.close
 ) {
@@ -484,6 +485,14 @@ agent-memory {
 
 		> button.close {
 			flex: none;
+		}
+
+		/* The side panel's toggle, at the header's end, where the panel's own header has it once it's open. */
+		> button.side-toggle {
+			position: absolute;
+			top: 50%;
+			right: calc(var(--space-4) + var(--under-controls, 0px));
+			translate: 0 -50%;
 		}
 
 		> h2.title {
@@ -2785,7 +2794,14 @@ body.resizing {
 	}
 }
 
-/* More tabs than room, beside the × or arbe desktop's window buttons, scroll sideways rather than pushing past them. */
+/* The side column's toggle stands at its header's end, in place of a ×, by its frame rather than its glyph, so it lands where the thread's header had it. */
+.side .panes .pane > header > button.side-toggle {
+	flex: none;
+	margin-left: auto;
+	margin-right: 0;
+}
+
+/* More tabs than room, beside the toggle or arbe desktop's window buttons, scroll sideways rather than pushing past them. */
 .panes nav.tabs {
 	display: flex;
 	flex: 1;
@@ -3208,28 +3224,13 @@ body.resizing {
 		--app-region: drag;
 	}
 
-	/* The side column leaves the title bar's row to the window: its tabs go on a row of their own under it, and the active tab closes it in place of a × beside the window's. */
 	.side .panes .pane > header {
-		flex-wrap: wrap;
-		row-gap: 0;
-		padding-top: 0;
+		min-height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
 		--app-region: drag;
-
-		&::before {
-			content: '';
-			box-sizing: border-box;
-			flex: 0 0 calc(100% + 2 * var(--space-4));
-			height: max(var(--header-height), var(--mygo-titlebar-height, 0px));
-			margin: 0 calc(-1 * var(--space-4)) var(--space-1);
-			border-bottom: 1px solid var(--line);
-		}
-
-		> button.close {
-			display: none;
-		}
 	}
 
-	.threads > .thread > header {
+	.threads > .thread > header,
+	.threads > .side .panes .pane > header {
 		padding-right: calc(var(--space-4) + var(--under-controls, 0px));
 	}
 

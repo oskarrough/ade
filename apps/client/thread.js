@@ -76,7 +76,7 @@ import { Busy, busy } from './busy.js'
 import { imageKey, imageUrl } from './images.js'
 import { markdown } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
-import { sideOf, toggleSide } from './side.js'
+import { SideToggle, sideOf, toggleSide } from './side.js'
 import { CanvasRow } from './canvas.js'
 import { NextTask, ScheduledRun, ScheduledTaskSet } from './schedule.js'
 
@@ -834,6 +834,9 @@ export function Thread(props) {
 					>
 						<${Icon} name="close" />
 					</button>
+				<//>
+				<${Show} when=${() => !sideOf(props.id)}>
+					<${SideToggle} id=${() => props.id} />
 				<//>
 			</header>
 			<${Show} when=${() => props.id}>

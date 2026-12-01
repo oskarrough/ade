@@ -6,7 +6,7 @@
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Loading, Show, untrack } from 'solid-js'
-import { openSide, PageTabs } from './side.js'
+import { openSide, PageTabs, SideToggle } from './side.js'
 import { Panes } from './panes.js'
 import { Dot } from './dot.js'
 import { api, feedView } from './server.js'
@@ -46,7 +46,7 @@ export function Trail(props) {
 			<${Panes}
 				title="Trail"
 				head=${html`<${PageTabs} id=${id} />`}
-				onClose=${(_event) => openSide(id, null)}
+				closer=${(_) => html`<${SideToggle} id=${id} />`}
 			>
 				<${Show} when=${() => storyIn(id) !== undefined}>
 					<p>

@@ -4,6 +4,7 @@
  */
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
+import { Icon } from './icons.js'
 import { server } from './server.js'
 
 const PAGES = [
@@ -27,9 +28,12 @@ export const sideOf = (id) => {
 	const pages = pagesOf(id)
 	return pages.find((page) => page.key === key) ?? pages[0]
 }
+/** The page each thread's column showed last, for the toggle to open it on again */
+const last = new Map()
 /** Shows a page in the thread's column, or closes it with none */
 export const openSide = (id, key) =>
 	setShown((pages) => {
+		if (pages.has(id)) last.set(id, pages.get(id))
 		const next = new Map(pages)
 		if (key) next.set(id, key)
 		else next.delete(id)
@@ -58,4 +62,19 @@ export const PageTabs = (props) => html`
 			<//>
 		</nav>
 	<//>
+`
+
+/** Opens and shuts the column from one spot: the thread's header while it's shut, the column's own once it's open, which line up at the window's edge */
+export const SideToggle = (props) => html`
+	<button
+		type="button"
+		class="ghost small side-toggle"
+		aria-label=${() => (sideOf(props.id) ? 'Hide the side panel' : 'Show the side panel')}
+		title=${() => (sideOf(props.id) ? 'Hide the side panel' : 'Show the side panel')}
+		aria-pressed=${() => String(Boolean(sideOf(props.id)))}
+		onClick=${(_event) =>
+			openSide(props.id, sideOf(props.id) ? null : (last.get(props.id) ?? 'details'))}
+	>
+		<${Icon} name=${() => (sideOf(props.id) ? 'panel-open' : 'panel')} />
+	</button>
 `

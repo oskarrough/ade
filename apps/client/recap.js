@@ -6,7 +6,7 @@
  */
 import html from '@solidjs/html'
 import { For, Show, untrack } from 'solid-js'
-import { openSide, PageTabs } from './side.js'
+import { PageTabs, SideToggle } from './side.js'
 import { Panes } from './panes.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
@@ -39,7 +39,7 @@ export function Recap(props) {
 				>
 					<${Busy} state=${state}><${Icon} name="again" /><//>
 				</button>`}
-				onClose=${(_event) => openSide(id, null)}
+				closer=${(_) => html`<${SideToggle} id=${id} />`}
 			>
 				<${Show}
 					when=${() => page()?.page}

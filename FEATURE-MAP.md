@@ -167,7 +167,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   canvas/agent/          canvas_act's action schema from tldraw's agent starter kit
   canvas/tldraw.js       the one place tldraw's version is named
   recap.js               Recap tab: topicsOf, Topic, Page
-  side.js                the side column: pagesOf, sideOf, openSide, toggleSide, PageTabs
+  side.js                the side column: pagesOf, sideOf, openSide, toggleSide, PageTabs, SideToggle
   trail.js               Trail tab: `trail/<id>` feed, and whatHappened, a message's story from its right-click menu
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
@@ -238,7 +238,7 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Popover rows: `ul.rows > li` ("One row across"); a row you press holds one `button.row`.
 - Model controls: model-picker.js `ModelPicker`, `.model-controls`: `.search`, `.list`, `.models`, `.foot`, `.thinking`. Cmd-K, the @ and / list and the model picker share one `.list` and one keyboard, list-keys.js `listKeys`.
 - Left aside: thread-list.js `ThreadList`, `.thread-list`, `ul.top-row`, `ul.inbox-row`, `li > .row`, `.thread-family`, `.list-foot`, `.foot-toggle`.
-- Side column: `aside.side`, side.js `PageTabs`; `.thread-details`, `.recap`, `.canvas`, `.director`; bot.js `BotSettings`, `.bot`.
+- Side column: `aside.side`, side.js `PageTabs`, `SideToggle`; `.thread-details`, `.recap`, `.canvas`, `.director`; bot.js `BotSettings`, `.bot`.
 - Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (its back is server.js `backToList`: a thread opened from the phone's list is a history entry, popstate brings the list back); `.page-head` on list pages.
 - Message list: thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
 - Quoting: quote.js, composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.

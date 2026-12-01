@@ -11,7 +11,7 @@ import html from '@solidjs/html'
 import { createSignal, onSettled, Show, untrack } from 'solid-js'
 import { shortLabel } from './agent.js'
 import { Panes } from './panes.js'
-import { openSide, PageTabs } from './side.js'
+import { openSide, PageTabs, SideToggle } from './side.js'
 import { api, colorOf, me, url } from './server.js'
 
 /** The versions canvas/tldraw.js loads; the server's @tldraw/sync-core must be the same */
@@ -204,7 +204,7 @@ export function Canvas(props) {
 			<${Panes}
 				title="Canvas"
 				head=${html`<${PageTabs} id=${id} />`}
-				onClose=${(_event) => openSide(id, null)}
+				closer=${(_) => html`<${SideToggle} id=${id} />`}
 			>
 				<${Show} when=${() => !ready()}>
 					<p class="mute">${() => failed() || 'Loading the canvas…'}</p>
