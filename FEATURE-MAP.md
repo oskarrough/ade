@@ -3,7 +3,7 @@
 Where things live, so you open the right file first. The README says what each thing is; this says where it is.
 
 ```
-bin.js                   the `arbe` executable: server, CLI commands or runner
+bin.js                   the `arbe` executable: server, CLI commands or runner, each after `installed` when the lockfile moved
 server/
   server.js              the server: Pi Durable store, tasks, HTTP API, /ws, runners, settings
     Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
@@ -70,7 +70,8 @@ server/
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   version.js             watchVersion: the client version and whether server code changed since startup
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
-                         global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update)
+                         global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update);
+                         installed: a checkout's pnpm install when its lockfile moved, from bin.js and restart
   modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          moveFromAde, moveBack: a machine's ade folders and files moved to arbe's once, and back

@@ -96,7 +96,7 @@ import {
 } from '../lib/util.js'
 import { addressed, serveImage } from './images.js'
 import { watchVersion } from './version.js'
-import { fetchNewest, findInstall, newestOf } from './install.js'
+import { fetchNewest, findInstall, installed, newestOf } from './install.js'
 import { createFeed } from './feed.js'
 import { createRead } from './read.js'
 import {
@@ -5547,34 +5547,6 @@ async function saveSettings({ modules: wanted = {}, memory, director, bots, owne
 	writeFileSync(settings.file, `${JSON.stringify(next, null, '\t')}\n`)
 	return { saved: settings.file, ...restartSoon('settings saved') }
 }
-/**
- * A pnpm checkout whose lockfile moved since its last install gets one before it restarts, so new code doesn't start
- * against old packages; if the install fails, this server keeps running. An install by npm, pnpm or bun has no
- * `node_modules/.pnpm` of its own: its packages are its installer's to keep.
- */
-function installed() {
-	if (!existsSync(path.join(root, 'node_modules/.pnpm'))) return true
-	const read = (file) => {
-		try {
-			return readFileSync(path.join(root, file), 'utf8')
-		} catch {
-			return ''
-		}
-	}
-	if (read('pnpm-lock.yaml') === read('node_modules/.pnpm/lock.yaml')) return true
-	console.log('restart: the lockfile changed; running pnpm install first')
-	return new Promise((resolve) =>
-		execFile(
-			'pnpm',
-			['install', '--frozen-lockfile'],
-			{ cwd: root, timeout: 10 * 60_000 },
-			(error, _out, err) => {
-				if (error) console.error('restart: pnpm install failed, so this server keeps running', err)
-				resolve(!error)
-			},
-		),
-	)
-}
 /** Restarts once this request is answered; where the runtime can't restart in place, it stops */
 function restartSoon(why) {
 	const restarts = typeof process.execve === 'function'
@@ -5589,7 +5561,11 @@ function restartSoon(why) {
  * In place: the same process, so its terminal, its process group and arbe desktop's house token stay.
  */
 async function restart(why, again) {
-	if (again && !release && !install && !(await installed())) return
+	if (again && !release && !install) {
+		// A failed install leaves this server as it is, since the new code would stop on a missing package
+		const failed = await installed(root, 'restart')
+		if (failed) return console.error(`restart: this server keeps running, since ${failed}`)
+	}
 	console.log(
 		`restart: ${again ? `${why}; restarting` : `${why}; stopped, start it again to take it up`}`,
 	)

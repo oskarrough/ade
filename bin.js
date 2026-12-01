@@ -21,7 +21,14 @@ arbe <command> …       talk to a server: post, threads, read, update and the r
 Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe).
 Settings and runner keys live in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe).
 PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
-	} else if (args[0] === 'runner' && args[1] !== 'rename') {
+		return
+	}
+	// Every start, the house's own after a crash or a restart included, and every command: a checkout brought up to a
+	// commit with a new package would otherwise stop on importing it
+	const { installed } = await import('./server/install.js')
+	const failed = await installed(import.meta.dirname, 'start')
+	if (failed) throw new Error(`arbe didn't start, since ${failed}`)
+	if (args[0] === 'runner' && args[1] !== 'rename') {
 		process.argv.splice(2, 1)
 		await import('./runner/runner.js')
 	} else {

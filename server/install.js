@@ -157,3 +157,34 @@ export const fetchNewest = (install) =>
 			},
 		),
 	)
+
+/**
+ * A pnpm checkout whose lockfile moved since its last install gets one, so new code doesn't start against old packages:
+ * a pull, a jj rebase or a worker bringing it up to main changes the lockfile and nothing else. Resolves to why the
+ * install failed, or to nothing. An install by npm, pnpm or bun has no lockfile or no `node_modules/.pnpm` of its
+ * own: its packages are its installer's to keep. bin.js runs it before anything that needs a package, so this file imports only Node's.
+ */
+export function installed(root, when) {
+	if (!existsSync(path.join(root, 'pnpm-lock.yaml'))) return Promise.resolve()
+	if (!existsSync(path.join(root, 'node_modules/.pnpm'))) return Promise.resolve()
+	const read = (file) => {
+		try {
+			return readFileSync(path.join(root, file), 'utf8')
+		} catch {
+			return ''
+		}
+	}
+	if (read('pnpm-lock.yaml') === read('node_modules/.pnpm/lock.yaml')) return Promise.resolve()
+	console.log(`${when}: the lockfile changed; running pnpm install first`)
+	return new Promise((resolve) =>
+		execFile(
+			'pnpm',
+			['install', '--frozen-lockfile'],
+			{ cwd: root, timeout: 10 * 60_000 },
+			(error, out, err) =>
+				resolve(
+					error ? `pnpm install failed: ${err.trim() || out.trim() || error.message}` : undefined,
+				),
+		),
+	)
+}
