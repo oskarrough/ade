@@ -2225,10 +2225,26 @@ async function outcome(threadId, agent, settled, mine) {
 	const { parent } = row
 	const asks = held.filter((entry) => entry.data.from && !entry.data.re)
 	const posts = asks.filter((entry) => entry.data.from === parent)
+	const asksIt = (entry) => entry.data.to?.some((stored) => memberKey(row, stored) === key)
 	const re = held
 		.filter((entry) => !asks.includes(entry) || posts.includes(entry))
-		.filter((entry) => entry.data.to?.some((stored) => memberKey(row, stored) === key))
+		.filter(asksIt)
 		.map((entry) => entry.id)
+	/** Its own scheduled tasks and the answers its posts got back: work it set going for whoever asked it last */
+	const ownWork = (entry) =>
+		writtenBy(entry.data) === agent || Boolean(entry.data.from && entry.data.re)
+	const woke = held.filter(asksIt)
+	/** A turn only its own work woke answers the parent too, when the parent's post is still the newest that asked it */
+	const carried =
+		!posts.length && parent && woke.length && woke.every(ownWork)
+			? (
+					await messages(threadId, {
+						before: Math.min(...held.map((entry) => entry.id)),
+						last: 1,
+						matches: (entry) => asksIt(entry) && !ownWork(entry),
+					})
+				).filter((entry) => entry.data.from === parent && !entry.data.re)
+			: []
 	let failure
 	if (!done) {
 		const settings = settled.reason === 'model_error' && (await agentOf(agent, key))
@@ -2267,10 +2283,13 @@ async function outcome(threadId, agent, settled, mine) {
 			},
 		},
 	]
-	if (posts.length && reply)
+	if ((posts.length || carried.length) && reply)
 		return [
 			...told,
-			...(await reply(posts, threadId, agent, name, words, images)).map((answer) => ({
+			...(posts.length
+				? await reply(posts, threadId, agent, name, words, images)
+				: await reply(carried, threadId, agent, name, words, images, held[0].data.createdAt)
+			).map((answer) => ({
 				...answer,
 				steer: true,
 			})),

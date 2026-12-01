@@ -27,16 +27,18 @@ export function server(core) {
 		return matches[0].id
 	}
 	/** Which of `posts`, questions from `thread`, thread `by` answered there: an answer comes after its question, so it reads back only that far */
-	const answered = async (thread, by, posts) =>
+	const answered = async (thread, by, posts, since = undefined) =>
 		new Set(
 			posts.length
 				? (
 						await core.messages(thread, {
 							since:
+								since ??
 								posts.reduce(
 									(first, post) => (post.data.createdAt < first ? post.data.createdAt : first),
 									posts[0].data.createdAt,
-								) ?? '',
+								) ??
+								'',
 							matches: (entry) => entry.data.from === by,
 						})
 					).flatMap((entry) => entry.data.re ?? [])
@@ -362,12 +364,15 @@ export function server(core) {
 			"Answers to your posts wake you, even mid-turn: while you wait for one, end your turn with no text, and don't sleep or poll.",
 	}
 
-	/** What `agent`, the conversation that answered as `name` in thread `answeredIn`, says back to the threads that posted there */
-	async function reply(posts, answeredIn, agent, name, body, images) {
+	/**
+	 * What `agent`, the conversation that answered as `name` in thread `answeredIn`, says back to the threads that posted
+	 * there; with `since`, a post answered before then is answered again, as work it set going finished
+	 */
+	async function reply(posts, answeredIn, agent, name, body, images, since = undefined) {
 		const replies = []
 		for (const from of new Set(posts.map((post) => post.data.from))) {
 			const theirs = posts.filter((post) => post.data.from === from)
-			const done = await answered(from, answeredIn, theirs)
+			const done = await answered(from, answeredIn, theirs, since)
 			const mine = theirs.filter((post) => !done.has(post.id))
 			if (!mine.length) continue
 			const row = await core.thread(from)
