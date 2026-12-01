@@ -1,6 +1,7 @@
 /** An @mention asks only when the @s open the message: those bots answer once without joining, and a reply with no @
  * goes back to them. An @ further in only refers to a bot; the message goes where it would have without it. A bot's
- * answer follows the same rule: it hands over only to the bots its opening @s name. */
+ * answer follows the same rule: it hands over only to the bots its opening @s name. In a new thread, the opening @s are
+ * the whole list too, and the model picked for it becomes its agent without being asked. */
 import {
 	answered,
 	answers,
@@ -97,5 +98,30 @@ check(
 			.slice(8)
 			.map((entry) => [entry.data.author, entry.data.body]),
 	),
+)
+const fresh = (
+	await api('POST', '/api/threads', {
+		title: 'a new plan',
+		body: '@Lens @Sal plan this',
+		to: 'echo/echo@laptop',
+	})
+).json.id
+thread = await answered(fresh, 2)
+const own = () => thread.agents.find((agent) => agent.to?.model === 'echo/echo' && !agent.visiting)
+check(
+	answers(thread)
+		.map((entry) => entry.data.author)
+		.sort()
+		.join() === 'Lens,Sal' && Boolean(own()),
+	"in a new thread too, the opening @s are whom it asks; the model picked for it becomes the thread's agent, unasked",
+	JSON.stringify([answers(thread), thread.agents]),
+)
+const seated = own()?.conversation
+await api('POST', `/api/threads/${fresh}/entries`, { body: 'go ahead', to: 'echo/echo@laptop' })
+thread = await answered(fresh, 3)
+check(
+	answers(thread).at(-1)?.data.author === 'echo@laptop' && own()?.conversation === seated,
+	'and asking it later asks that agent',
+	JSON.stringify([answers(thread), thread.agents]),
 )
 done()

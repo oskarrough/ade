@@ -3037,7 +3037,8 @@ async function startThread(tx, title, parent, tools = null) {
 
 /**
  * A thread, and with a `body` its first message, in one commit: never a thread without the message it was made for.
- * The message asks whom `to` names and the bots it @mentions; a body starting `$ ` runs that command. Made under the
+ * The message asks whom `to` names, or only the bots its opening @s name, a model in `to` then becoming the thread's agent
+ * unasked; a body starting `$ ` runs that command. Made under the
  * key of its author's new-thread draft, the same commit empties that draft but for its pick, kept for the next one.
  */
 async function createThread(
@@ -3059,7 +3060,7 @@ async function createThread(
 					summoned(message.body, (await botNames?.()) ?? []).map((name) => whom(undefined, name)),
 				)
 			: []
-	const to = message
+	const named = message
 		? [
 				...(await addresses(first.to ?? null, Boolean(message.command), undefined)),
 				...visitors,
@@ -3067,13 +3068,23 @@ async function createThread(
 				(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
 			)
 		: []
-	if (message) await mayAsk(to, person, message.command)
-	const placing = await checkoutOf(first.checkout, to, message)
+	if (message) await mayAsk(named, person, message.command)
+	const placing = await checkoutOf(first.checkout, named, message)
 	return once(requestId, 'create thread', async (tx) => {
 		const draft = message && key !== undefined && (await tx.doc(Draft, draftOf(NEW, person), null))
 		const id = await startThread(tx, title, parent, tools)
 		if (!message) return { id }
-		if (placing) to[placing.at] = await placing.place(tx, id, title)
+		if (placing) named[placing.at] = await placing.place(tx, id, title)
+		// Opening @s ask those bots alone; a model `to` names becomes the thread's agent, there for later, without being asked
+		const to = visitors.length
+			? named.filter((one) => visitors.some((bot) => bot.name === one.name))
+			: named
+		if (visitors.length)
+			for (const one of named.filter((one) => !one.name)) {
+				const { agents } = await tx.doc(Thread, id)
+				agents[keyed(one)] = await newAgent(tx, id, { after: 0 })
+				await setUp(tx, agents[keyed(one)].conversation, id, one)
+			}
 		const { images, body, command } = message
 		const result = command
 			? (await tx.createTask(
