@@ -2011,7 +2011,7 @@ svg.ring {
 }
 
 /* A popover with panes: the header and body pad themselves. A module a row, as a runner is: its dot, its name, what it does, on or off at the end. */
-.popover:has(> .panes) {
+.popover:has(> :is(.panes, .sections)) {
 	padding: 0;
 	overflow: hidden;
 
@@ -2082,60 +2082,6 @@ svg.ring {
 			align-self: start;
 			padding: var(--space-1);
 		}
-
-		> .options {
-			flex-basis: 100%;
-		}
-	}
-
-	.option {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin-top: var(--space-2);
-		font-size: var(--text-small);
-		color: var(--mute);
-
-		flex-wrap: wrap;
-	}
-
-	.options > textarea {
-		width: 100%;
-		margin-top: var(--space-2);
-	}
-
-	.compact-option {
-		flex-wrap: nowrap;
-
-		> span {
-			flex-shrink: 0;
-			white-space: nowrap;
-		}
-
-		> input {
-			width: 4rem;
-			min-width: 0;
-		}
-	}
-
-	/* Settings' foot: what's locked, what's happening, and Save, always in sight */
-	.pane > footer {
-		flex: none;
-		display: grid;
-		gap: var(--space-1);
-		padding: var(--space-2) var(--space-4);
-		border-top: 1px solid var(--line);
-		font-size: var(--text-small);
-
-		> p {
-			margin: 0;
-		}
-	}
-
-	.story {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
 	}
 
 	.pane-body > p {
@@ -2165,13 +2111,162 @@ svg.ring {
 	}
 }
 
-/* Settings' People: the invite form under the invited, its link once with its copy in the corner. */
-.settings .invite {
-	margin: var(--space-2) var(--space-2) var(--space-1);
+/* A modal of sections, Settings: one size whichever section is open, and the unsaved bar under both columns. */
+.popover.modal:has(> .sections) {
+	--popover-width: 52rem;
+	height: min(38rem, calc(100dvh - 4rem));
 
-	p {
-		font-size: var(--text-small);
-		color: var(--mute);
+	&:popover-open {
+		display: flex;
+		flex-direction: column;
+	}
+
+	@media (max-width: 700px) {
+		height: 100dvh;
+		padding-bottom: 0;
+	}
+
+	> footer.unsaved {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-4);
+		padding-bottom: calc(var(--space-2) + var(--window-inset-bottom));
+		border-top: 1px solid var(--line);
+
+		> span {
+			flex: 1;
+			color: var(--mute);
+		}
+	}
+}
+
+/* Sections: a search over a list, the open one's rows beside it on a wide screen, over it on a phone. */
+.sections {
+	flex: 1;
+	min-height: 0;
+
+	.panes,
+	.pane {
+		height: 100%;
+		max-height: none;
+	}
+
+	.pane > header {
+		height: 3rem;
+
+		> h2 {
+			margin: 0;
+		}
+	}
+
+	.pane > .pane-body {
+		flex: 1;
+	}
+
+	.pane:first-child > .pane-body {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.section-search {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--ink);
+		font-size: var(--text-ui);
+		outline: none;
+	}
+
+	.section-list > li.current {
+		background: var(--tint);
+	}
+
+	.section-list > li > .row {
+		justify-content: space-between;
+	}
+
+	.section-foot {
+		margin-top: auto;
+		padding-top: var(--space-4);
+	}
+
+	.pane > .pane-body > p.mute {
+		margin: var(--space-2);
+		padding: 0;
+		border: 0;
+	}
+
+	/* A section's rows: what it is and what it does on the left, its control on the right, a hairline between. */
+	.detail .rows {
+		gap: 0;
+
+		> li {
+			align-items: center;
+
+			& + li {
+				border-top: 1px solid var(--line);
+				border-radius: 0;
+			}
+
+			> :is(button:not(.row), label, .sure) {
+				flex: none;
+			}
+
+			&.found {
+				background: var(--tint);
+			}
+
+			/* What follows the label and its button takes the whole width under them. */
+			&.wide {
+				flex-wrap: wrap;
+
+				> :is(form, textarea, p, .command) {
+					flex-basis: 100%;
+					margin: 0;
+				}
+
+				> p {
+					font-size: var(--text-small);
+				}
+			}
+
+			> label.number {
+				display: flex;
+				align-items: center;
+				gap: var(--space-2);
+				font-size: var(--text-small);
+				color: var(--mute);
+
+				> input {
+					width: 4.5rem;
+				}
+			}
+		}
+	}
+}
+
+.panes.beside {
+	display: grid;
+	grid-template-columns: 13rem minmax(0, 1fr);
+
+	> .pane:first-child {
+		border-right: 1px solid var(--line);
+
+		> header > button.close {
+			display: none;
+		}
+	}
+
+	> .detail {
+		position: static;
+	}
+
+	.section-list svg.icon {
+		display: none;
 	}
 }
 
@@ -2864,24 +2959,6 @@ body.resizing {
 	}
 }
 
-.settings .version-section {
-	> li {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-
-		> div {
-			display: flex;
-			gap: var(--space-2);
-		}
-
-		> .actions {
-			flex: none;
-		}
-	}
-}
-
 .feedback-pane {
 	display: flex;
 	flex-direction: column;
@@ -3435,4 +3512,13 @@ body.resizing {
 	50% {
 		opacity: 0.25;
 	}
+}
+
+/* A new thread's Import a pi session, quiet in the empty middle. */
+.import-pi {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--space-4);
 }

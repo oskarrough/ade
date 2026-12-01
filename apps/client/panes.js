@@ -1,8 +1,9 @@
 /**
  * A thing you open: its top page, a page opened from it that leads back, and a close on both. The popovers and the side
  * column share it. The top page stays mounted under the one opened over it, keeping its scroll and draft. Its head is
- * its `title`, or `head` in its place (the side column's tabs), then its `actions`; its `foot` stays pinned under the
- * body while the body scrolls. `closer` makes what stands in for the × on both, as the side column's toggle does.
+ * its `title`, or `head` in its place (the side column's tabs), then its `actions`. `closer` makes what stands in for
+ * the × on both, as the side column's toggle does. `beside` sets the two side by side, as on a wide screen: the top page stays live, and the opened one shows its back
+ * arrow only when `back` says it leads somewhere.
  */
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
@@ -10,7 +11,8 @@ import { createEffect, createMemo, onSettled, Show } from 'solid-js'
 
 export function Panes(props) {
 	let back, origin
-	const opened = createMemo(() => props.open)
+	// Side by side, nothing covers the top page, so focus stays where it was
+	const opened = createMemo(() => !props.beside && props.open)
 	// A new choice can re-read open without changing it; only entering/leaving moves focus.
 	createEffect(opened, (open) => {
 		if (open) origin = document.activeElement
@@ -19,6 +21,8 @@ export function Panes(props) {
 			else if (origin?.isConnected) origin.focus({ preventScroll: true })
 		})
 	})
+	const covered = () => Boolean(props.open) && !props.beside
+	const backs = () => !props.beside || Boolean(props.back)
 	const close = () =>
 		props.closer?.() ??
 		html`<button
@@ -31,9 +35,9 @@ export function Panes(props) {
 		</button>`
 	return html`
 		<div
-			class="panes"
+			class=${() => ['panes', { beside: props.beside }]}
 			onKeyDown=${(event) => {
-				if (event.key !== 'Escape' || !props.open) return
+				if (event.key !== 'Escape' || !props.open || !backs()) return
 				event.preventDefault()
 				event.stopPropagation()
 				props.onBack()
@@ -41,31 +45,30 @@ export function Panes(props) {
 		>
 			<section
 				class="pane"
-				inert=${() => Boolean(props.open)}
-				aria-hidden=${() => (props.open ? 'true' : undefined)}
-				style=${() => ({ visibility: props.open ? 'hidden' : 'visible' })}
+				inert=${() => covered()}
+				aria-hidden=${() => (covered() ? 'true' : undefined)}
+				style=${() => ({ visibility: covered() ? 'hidden' : 'visible' })}
 			>
 				<header>
 					${() => props.head ?? html`<h2>${() => props.title}</h2>`} ${() => props.actions}
 					${close()}
 				</header>
 				<div class="pane-body">${() => props.children}</div>
-				<${Show} when=${() => props.foot}>
-					<footer>${() => props.foot}</footer>
-				<//>
 			</section>
 			<${Show} when=${() => props.open}>
 				<section class="pane detail" aria-label=${() => props.detailTitle}>
 					<header>
-						<button
-							type="button"
-							class="ghost small"
-							aria-label=${() => `Back to ${props.title}`}
-							ref=${(element) => (back = element)}
-							onClick=${(event) => props.onBack(event)}
-						>
-							<${Icon} name="back" />
-						</button>
+						<${Show} when=${backs}>
+							<button
+								type="button"
+								class="ghost small"
+								aria-label=${() => `Back to ${props.title}`}
+								ref=${(element) => (back = element)}
+								onClick=${(event) => props.onBack(event)}
+							>
+								<${Icon} name="back" />
+							</button>
+						<//>
 						<h2>${() => props.detailTitle}</h2>
 						${close()}
 					</header>

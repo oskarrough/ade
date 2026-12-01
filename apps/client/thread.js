@@ -71,6 +71,7 @@ import { appendQuote, Composer } from './composer.js'
 import { copyText, nativeMenu, selectedIn } from './desktop.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
+import { ImportPiSession } from './pi-sessions.js'
 import { report } from './notice.js'
 import { Busy, busy } from './busy.js'
 import { imageKey, imageUrl } from './images.js'
@@ -839,6 +840,9 @@ export function Thread(props) {
 					<${SideToggle} id=${() => props.id} />
 				<//>
 			</header>
+			<${Show} when=${() => !props.id && server().modules.includes('pi-sessions')}>
+				<${ImportPiSession} />
+			<//>
 			<${Show} when=${() => props.id}>
 				<ul
 					ref=${(el) => {

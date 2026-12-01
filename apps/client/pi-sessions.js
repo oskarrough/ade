@@ -1,9 +1,34 @@
-/** Starts a thread from a pi session in one of a runner's folders (settings' pi-sessions row opens it); and, in a thread's details, says which one it came from. */
+/** Starts a thread from a pi session in one of a runner's folders (a new thread's Import a pi session opens it); and, in a thread's details, says which one it came from. */
 import html from '@solidjs/html'
-import { createSignal, createUniqueId, For, Show } from 'solid-js'
+import { createSignal, createUniqueId, For, onSettled, Show, untrack } from 'solid-js'
 import { api, openThread, runners } from './server.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
+import { Popover } from './popover.js'
+import { Panes } from './panes.js'
+
+/** A new thread's way to start from a pi session instead: a quiet button and the sessions it opens */
+export function ImportPiSession() {
+	let panel
+	const [opened, setOpened] = createSignal(false)
+	return html`<div class="import-pi">
+		<${Popover}
+			class="pi-import"
+			modal=${true}
+			button=${html`<button type="button" class="ghost small">Import a pi session</button>`}
+			ref=${(el) => (panel = el)}
+			onToggle=${(event) => setOpened(event.newState === 'open')}
+		>
+			<${Panes}
+				title="Import a pi session"
+				open=${() => false}
+				onClose=${(_e) => panel.hidePopover()}
+			>
+				<${Show} when=${opened}><${PiSessionList} onStarted=${(_e) => panel.hidePopover()} /><//>
+			<//>
+		<//>
+	</div>`
+}
 
 /** A folder and its pi sessions; picking one starts a thread from it and calls `onStarted`. */
 export function PiSessionList(props) {
@@ -63,7 +88,8 @@ export function PiSessionList(props) {
 			setStarting('')
 		}
 	}
-	load()
+	// The first folder once, as it stands when the list opens
+	onSettled(() => untrack(() => void load()))
 	return html`
 		<div class="pi-sessions">
 			<${EditInPlace}

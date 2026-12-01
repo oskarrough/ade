@@ -1,6 +1,6 @@
 /**
  * Updates and what they bring: the sidebar foot's Update, which restarts straight away, and What changed, a page in
- * Settings behind its Version section.
+ * Settings' About ade.
  */
 import html from '@solidjs/html'
 import { createSignal, For, onSettled, Show } from 'solid-js'
@@ -8,6 +8,7 @@ import { api, changes, me, restart, restarting, server } from './server.js'
 import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
 import { desktopVersion, installShellUpdate, shellUpdate } from './desktop.js'
+import { Icon } from './icons.js'
 
 const REPO = 'https://github.com/oskarrough/ade'
 /** This browser's newest version seen: a device's state, like the sidebar width, not a person's */
@@ -177,42 +178,43 @@ export function WhatChanged() {
 	</div>`
 }
 
-/** Version, Settings' own small section: ade's version, the desktop's if there is one, What changed, and Restart
- * when an update is waiting */
-export function VersionSection(props) {
+/** About ade's first rows: ade's version, the desktop's if there is one, with Update when one is waiting; and What
+ * changed, which opens its page */
+export function VersionRows(props) {
 	const update = restartUpdate()
-	return html`<${Show} when=${() => version() || desktopVersion()}>
-		<h3>Version</h3>
-		<ul class="rows version-section">
-			<li>
+	return html`<li data-find="version">
+			<div>
+				<span
+					>${() => (version() ? 'ade ' : 'ade')}<${Show} when=${version}
+						><a href=${sourceHref} target="_blank" rel="noopener noreferrer">${shortVersion}</a><//
+					></span
+				>
+				<small
+					>${() =>
+						[desktopVersion() && `arbe desktop ${desktopVersion()}`, updateShown() && updateHead()]
+							.filter(Boolean)
+							.join('. ') || 'The version this house runs.'}</small
+				>
+			</div>
+			<${Show} when=${updateShown}>
+				<button
+					type="button"
+					class="small"
+					data-fuzz-skip
+					disabled=${() => update.state() === 'busy' || Boolean(restarting())}
+					onClick=${(_e) => update()}
+				>
+					<${Busy} state=${() => (restarting() ? 'busy' : update.state())}>Update<//>
+				</button>
+			<//>
+		</li>
+		<li data-find="changes">
+			<button type="button" class="row" onClick=${(_e) => props.onChanges()}>
 				<div>
-					<${Show} when=${version}
-						><span
-							>ade
-							<a href=${sourceHref} target="_blank" rel="noopener noreferrer"
-								>${shortVersion}</a
-							></span
-						><//
-					>
-					<${Show} when=${desktopVersion}><span>arbe desktop ${desktopVersion}</span><//>
+					<span>What changed</span>
+					<small>The newest changes, newest first.</small>
 				</div>
-				<div class="actions">
-					<${Show} when=${updateShown}>
-						<button
-							type="button"
-							class="ghost small"
-							data-fuzz-skip
-							disabled=${() => update.state() === 'busy' || Boolean(restarting())}
-							onClick=${(_e) => update()}
-						>
-							<${Busy} state=${() => (restarting() ? 'busy' : update.state())}>Restart<//>
-						</button>
-					<//>
-					<button type="button" class="ghost small" onClick=${(_e) => props.onChanges()}>
-						What changed
-					</button>
-				</div>
-			</li>
-		</ul>
-	<//>`
+				<${Icon} name="next" />
+			</button>
+		</li>`
 }

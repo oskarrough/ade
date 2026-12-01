@@ -149,7 +149,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   bot.js                 BotSettings, ForgetBot, new bot, botThreads, botMenu, BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
-  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionSection
+  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionRows (About ade's version and Update)
   feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,
@@ -162,7 +162,7 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   inbox.js               Inbox, brief, Question, Failed, Finished, Meta, RecapLine
   checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in server.js
   thread-details.js      DetailsPage: threads, scheduled, then Settings and Usage folded, for a thread and a bot's home
-  pi-sessions.js         PiSessionList, PiSource
+  pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
   canvas.js              Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
   canvas/agent/          canvas_act's action schema from tldraw's agent starter kit
   canvas/tldraw.js       the one place tldraw's version is named
@@ -172,8 +172,9 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            server settings, one row per module
-  people.js              Settings' People, the owner's: invites on or off, invite links, who holds one, the owner link
+  settings.js            Settings: People, Devices, Bots, Memory, Director, Modules, About ade and Send feedback as Sections; the unsaved bar
+  people.js              Settings' People and Devices, the owner's: invites required or not, invite links, who holds one; the owner link
+  sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings; built for the side panel too)
   desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
   system.js, wires.js    the live system diagram and its wires
   tutorial.js            walkthrough buttons
@@ -220,7 +221,7 @@ Where a feature lives:
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
 - Pi session files: modules/pi-sessions.js, remote.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
-- Settings and modules: modules.js, server.js saveSettings/restart, settings.js.
+- Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
 - Right-click menus: desktop.js nativeMenu, thread-list.js threadMenu, thread.js messageMenu, bot.js botMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
@@ -235,7 +236,7 @@ Where a feature lives:
 Build from these; a new panel, row or button takes its sibling's markup and class and adds no CSS of its own. A control gets its look only in base.css; a rule for a place sets layout only. Quoted names are the CSS files' section comments.
 
 - Buttons ("Three buttons"): plain `button` (bordered), `button.ghost`, `button.primary`; `data-danger`, `.small`; `.send` and `.row` look their own. Fields: `input`, `textarea`, `select`, `.bare`, `.draft`.
-- Popover: `Popover` (popover.js) takes a button and opens `div.popover[popover]` from it, placed by `placePopover` and again as it resizes, a sheet on phones; `modal` (Settings) centres it larger over a dimmed page, the whole screen on phones; jump.js and the @mentions place theirs by hand; panes.js `Panes` (`.panes .pane`, "A detail covers") gives header, back, actions and `foot`. Used by settings, runners, context; the model picker and @mentions are the frame without panes.
+- Popover: `Popover` (popover.js) takes a button and opens `div.popover[popover]` from it, placed by `placePopover` and again as it resizes, a sheet on phones; `modal` (Settings) centres it larger over a dimmed page, the whole screen on phones; jump.js and the @mentions place theirs by hand; panes.js `Panes` (`.panes .pane`, "A detail covers") gives header, back and actions, or with `beside` both pages side by side (`.panes.beside`); sections.js `Sections` builds on it. Used by settings, runners, context; the model picker and @mentions are the frame without panes.
 - Popover rows: `ul.rows > li` ("One row across"); a row you press holds one `button.row`.
 - Model controls: model-picker.js `ModelPicker`, `.model-controls`: `.search`, `.list`, `.models`, `.foot`, `.thinking`. Cmd-K, the @ and / list and the model picker share one `.list` and one keyboard, list-keys.js `listKeys`.
 - Left aside: thread-list.js `ThreadList`, `.thread-list`, `ul.top-row`, `ul.inbox-row`, `li > .row`, `.thread-family`, `.list-foot`, `.foot-toggle`.

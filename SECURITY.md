@@ -17,7 +17,7 @@ With invites off, the default:
 - You, the owner, on the server's own machine, or anywhere with the owner key.
 - Anyone on your tailnet, through `tailscale serve`, as their tailnet login. A login listed in ade.json's `ownerLogins` reads as you, and writes as you once that device holds the owner key (see Agents below).
 
-With invites on (`"invites": true` in ade.json), it's invite-only: everyone needs a key, tailnet friends included. You use the owner key; the desktop app and the CLI on the server's machine send it for you, `ADE_OWNER_KEY` carries it elsewhere, and `ade link` prints a link that brings a browser in with it. `ade invite sam` gives sam a key, `ade uninvite sam` takes it back, `ade invites` lists them. Settings' People does the same from the page: turning invites on there keeps the owner key in that browser, and it gives the owner link for your other devices.
+With invites on (`"invites": true` in ade.json), it's invite-only: everyone needs a key, tailnet friends included. You use the owner key; the desktop app and the CLI on the server's machine send it for you, `ADE_OWNER_KEY` carries it elsewhere, and `ade link` prints a link that brings a browser in with it. `ade invite sam` gives sam a key, `ade uninvite sam` takes it back, `ade invites` lists them. Settings' People does the same from the page, and turning invites on there keeps the owner key in that browser; Settings' Devices gives the owner link for your other devices.
 
 A public address, or a tunnel other than Tailscale, isn't built or supported.
 
@@ -34,7 +34,7 @@ A guest can add a runner of their own, under a name no runner has had. It's shar
 An agent never writes as the owner, on any runner. It posts, asks and schedules through its tools; what its shell sends the house may read, and writes nothing as you.
 
 - On the server's machine, a runner marks its agents' commands with `ADE_AGENT_OF`, the server they work for. On Linux the server finds the process behind each write from this machine in `/proc`; one so marked may read but not write, owner key or not, and module sockets refuse it.
-- Through Serve, Tailscale names a device's user, not the process, so an agent on your laptop comes in with your login. A login in `ownerLogins` alone therefore only reads as you. To write, a device shows the owner key: a browser keeps it as a cookie after opening the owner link once (Settings' People, or `ade link`), and the CLI sends `ADE_OWNER_KEY`.
+- Through Serve, Tailscale names a device's user, not the process, so an agent on your laptop comes in with your login. A login in `ownerLogins` alone therefore only reads as you. To write, a device shows the owner key: a browser keeps it as a cookie after opening the owner link once (Settings' Devices, or `ade link`), and the CLI sends `ADE_OWNER_KEY`.
 - A runner strips `ADE_KEY` and `ADE_OWNER_KEY` from what its agents run.
 
 A bot can change itself in its home thread, including when a guest asks it to.

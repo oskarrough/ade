@@ -515,7 +515,7 @@ function ownerByLogin(req, serve) {
 	const given = keyIn(req)
 	return serve && !invitesOn && !(given && isOwnerKey(given)) && whoSent(req, serve) === owner
 }
-const loginRefused = `Through Tailscale your login only reads as the owner, since an agent on your device comes in with it too. To write, bring this device in once with the owner link, from Settings' People on a device that has it or \`ade link\` on the server's machine; the CLI takes ADE_OWNER_KEY. ${agentRefused}`
+const loginRefused = `Through Tailscale your login only reads as the owner, since an agent on your device comes in with it too. To write, bring this device in once with the owner link, from Settings' Devices on a device that has it or \`ade link\` on the server's machine; the CLI takes ADE_OWNER_KEY. ${agentRefused}`
 /** Tailnet logins as `name@provider`, as Tailscale-User-Login gives them, compared without case; anything else throws */
 function loginList(logins) {
 	if (
