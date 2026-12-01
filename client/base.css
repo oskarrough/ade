@@ -150,6 +150,11 @@ a[href] {
 	-webkit-touch-callout: none;
 }
 
+a.selectable {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 @media (pointer: coarse) {
 	input,
 	select,

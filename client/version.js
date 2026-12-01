@@ -187,7 +187,9 @@ export function VersionRows(props) {
 			<div>
 				<span
 					>${() => (version() ? 'arbe ' : 'arbe')}<${Show} when=${version}
-						><a href=${sourceHref} target="_blank" rel="noopener noreferrer">${shortVersion}</a><//
+						><a class="selectable" href=${sourceHref} target="_blank" rel="noopener noreferrer"
+							>${shortVersion}</a
+						><//
 					></span
 				>
 				<small
