@@ -49,7 +49,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
@@ -73,7 +73,7 @@ runner/
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli/
-  cli.js                 the API from a terminal; `link`, the owner's browser link; `update` (POST /api/update); `runners`
+  cli.js                 the API from a terminal; `link`, the owner's browser link (POST /api/link); `update` (POST /api/update); `runners`
 lib/
   util.js                shared helpers: errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText

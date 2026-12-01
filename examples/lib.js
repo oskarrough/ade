@@ -145,16 +145,15 @@ export function command(file, args = [], options = {}) {
 }
 
 export async function server(env = {}, { cwd, args = ['--no-runner'] } = {}) {
-	const child = start('server/server.js', args, env, cwd)
-	// It prints its ports once it listens, however long a restart's recovery takes; a clock here once ran out under load
+	const child = Object.assign(start('server/server.js', args, env, cwd), { printed: '' })
+	// It prints its ports once it listens, however long a restart's recovery takes; a clock here once ran out under load.
+	// `printed` keeps all it says, for what comes after.
 	const printed = await new Promise((resolve, reject) => {
-		let output = ''
 		const read = (chunk) => {
-			output += chunk
-			if (!/^ +modules /m.test(output)) return
-			child.stdout.off('data', read)
+			child.printed += chunk
+			if (!/^ +modules /m.test(child.printed)) return
 			child.off('exit', exited)
-			resolve(output)
+			resolve(child.printed)
 		}
 		const exited = (code) => reject(new Error(`the server exited before it listened: ${code}`))
 		child.stdout.on('data', read)

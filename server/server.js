@@ -86,6 +86,7 @@ import {
 	stepText,
 	errorLine,
 	plainError,
+	unreachable,
 } from '../lib/util.js'
 import { addressed, serveImage } from './images.js'
 import { watchVersion } from './version.js'
@@ -622,7 +623,7 @@ const nobody = (req) =>
 	cookieKey(req)
 		? // Only a key that once opened the house becomes the cookie
 			'Your invite to this house was taken back'
-		: 'This house lets in only people with a key: open the invite link you were given, or, as its owner, the one `arbe link` prints'
+		: 'This house lets in only people with a key: open the invite link you were given, or, as its owner, the one `arbe link` prints on the house’s machine'
 // ── Docs and tasks ────────────────────────────────────────────────────────
 
 const KIND = 'arbe.message'
@@ -3887,13 +3888,18 @@ const routes = /** @type {[string, Function][]} */ ([
 			const body = await input(req)
 			return saveSettings(body)
 		},
-		/** The owner's key as a link, to bring another device in */
 		/** The link that brings another device in as whoever asks: the owner's key, or a guest's own invite's */
 		'POST /api/link': async (req) => {
 			const given = keyIn(req)
 			const key = user(req) === owner ? ownerKey : given && guestOf(given) && given
 			if (!key) throw Object.assign(new Error('Only the owner has the owner link'), { status: 403 })
-			return { link: `${(await reachableAt(req)) ?? origin(req)}/#key=${key}` }
+			const address = await reachableAt(req)
+			return {
+				link: `${address ?? origin(req)}/#key=${key}`,
+				local: `${origin(req)}/#key=${key}`,
+				fix: address === null ? await serveFix() : null,
+				servePort,
+			}
 		},
 		'POST /api/restart': (req) => {
 			ownerOnly(req, 'Only the owner restarts the server')
@@ -4826,6 +4832,13 @@ const serveFix = () =>
  * this request came by unless only this machine reaches it; null when nobody else can */
 const reachableAt = async (req) =>
 	(await servedAt()) ?? (loopbackHost(req) ? onNetwork(origin(req)) : origin(req))
+/** The owner link as the house's own machine prints it: at the address another machine opens, else how to make one */
+const ownerLink = async (here) => {
+	const address = (await servedAt()) ?? onNetwork(here)
+	return address
+		? { link: `${address}/#key=${ownerKey}`, fix: null }
+		: { link: null, fix: await serveFix() }
+}
 /**
  * A new key for a runner, replacing its old one, whose runner is cut off, and the commands that connect it to `server`.
  * A name is its maker's for good, revoked or not: only they get it a key. A name the owner's runners had before makers were kept, the server's own among them, is
@@ -5415,6 +5428,11 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 			if (offNote) lines[lines.length - 1] = `${lines.at(-1)} ${offNote}`
 			say('modules', lines.join(',\n           '))
 			console.log()
+			void ownerLink(`http://127.0.0.1:${listening.port}`).then(({ link, fix }) => {
+				if (link) say('open', link)
+				else say('reach', unreachable(fix, servePort))
+				console.log()
+			})
 		}
 		connectSelf(
 			`http://${host === '0.0.0.0' ? '127.0.0.1' : addresses[0]}:${listening.port}`,

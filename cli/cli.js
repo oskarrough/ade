@@ -1,5 +1,5 @@
 /** The API from a terminal */
-import { agentTo, errorLine } from '../lib/util.js'
+import { agentTo, errorLine, unreachable } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
@@ -38,7 +38,7 @@ const usage = `arbe [--server url] <command>
                    connects it; the name is yours to pick, and threads address that machine by it
   revoke <runner>  take its key away: it goes offline and leaves the list
   stop <thread>    stop its agents and commands
-  link             on the server's machine: a link that brings a browser in as the owner
+  link             on the house's machine: a link that brings a browser on another device in as the owner
   invite <name>    a key with their name on it, as a link that brings their browser in as them;
                    inviting again replaces it. Invites are the only way in besides your own key
   uninvite <name>  take the invite back: its key opens nothing from the next request
@@ -338,11 +338,14 @@ const commands = {
 		console.log(`${rest[0]} revoked`)
 	},
 	stop: () => api('POST', `/api/threads/${Number(rest[0])}/stop`),
-	/** The owner's key, from beside this machine's store, in a link's fragment: the page trades it for a cookie and drops it */
+	/** The owner's key in a link's fragment, at the address another device opens: the page trades it for a cookie and
+	 * drops it. Localhost's below it, or what to run when nothing else reaches the house */
 	async link() {
-		const key = ownerKeyHere()
-		if (!key) throw new Error('No owner key here: run this on the server’s machine')
-		console.log(`${flags.server}/#key=${key}`)
+		if (!ownerKey) throw new Error('No owner key here: run this on the house’s machine')
+		const { link, local, fix, servePort } = await api('POST', '/api/link')
+		console.log(link)
+		if (fix) console.log(unreachable(fix, servePort))
+		else if (local !== link) console.log(`On this machine: ${local}`)
 	},
 	/** A key with a name on it, as a link that brings their browser in */
 	async invite() {

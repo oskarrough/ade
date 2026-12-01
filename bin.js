@@ -13,6 +13,8 @@ async function main() {
 		console.log(`arbe                   start the server, with this folder as its runner
 arbe --dir a --dir b   agents work in these folders instead; threads start in the first
 arbe --no-runner       start the server without lending this machine as a runner
+arbe link              on the house's machine: the link that opens it on your other devices,
+                       or the one command to run first if nothing else can reach it yet
 arbe runner …          connect this machine to a server (runner --help)
 arbe <command> …       talk to a server: post, threads, read, update and the rest (post --help)
 
