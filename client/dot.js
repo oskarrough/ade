@@ -1,5 +1,5 @@
 /** One dot everywhere: on, working or blocked, or a thread's unread answer, `done` or `error`; and a switch, a row
- * whose dot says on or off */
+ * whose track and knob say on or off */
 import html from '@solidjs/html'
 import { createSignal, flush } from 'solid-js'
 import { report } from './notice.js'
@@ -58,7 +58,7 @@ export function Switch(props) {
 				)
 			}}
 		>
-			<${Dot} state=${() => (on() ? 'on' : '')} />
+			<span class="toggle" aria-hidden="true"></span>
 			${() => props.children}
 		</button>
 	`

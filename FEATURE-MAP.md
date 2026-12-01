@@ -178,7 +178,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
   settings.js            Settings: People, Devices, Bots, Memory, Director, Modules, About ade and Send feedback as Sections; the unsaved bar
-  people.js              Settings' People and Devices, the owner's: invites required or not, invite links, who holds one; the owner link
+  people.js              Settings' People and Devices, the owner's: whether only invited people get in, invite links, who's in; the owner link
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
   system.js, wires.js    the live system diagram and its wires
@@ -186,7 +186,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   tutorial.js            walkthrough buttons
   tutorial-shed.js       loadShed
   tutorial-shed-memory.js   recorded memory lines for the shed
-  panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot
+  panes.js, popover.js, sure.js, busy.js, notice.js, dot.js   Panes, Popover, placePopover, Sure, Busy, Notice, Dot, Switch (track and knob)
   list-keys.js           listKeys: one keyboard for the lists you type above (Cmd-K, @ and /, the model picker)
   edit-in-place.js       EditInPlace, every field that renames or sets a value where it's shown
   quote.js               QuoteButton

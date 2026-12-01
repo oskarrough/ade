@@ -2294,6 +2294,15 @@ svg.ring {
 	}
 }
 
+/* With invites off, inviting and who's in stay usable, dimmed, since an invite opens nothing until they're on. */
+.invites {
+	border-top: 1px solid var(--line);
+
+	&.off {
+		opacity: 0.55;
+	}
+}
+
 /* A name and a button; then the command, once, with its copy in the corner. */
 connect-runner {
 	display: block;

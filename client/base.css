@@ -449,7 +449,7 @@ input[type='checkbox'] {
 
 /* Labels that share a control with a dot, icon, or hint keep one line. */
 :where(
-	.row > span:not(.dot, .plus),
+	.row > span:not(.dot, .plus, .toggle),
 	.thread-name > span:not(.dot),
 	.foot-toggle > span:last-child,
 	.thread form .pick span,
@@ -472,7 +472,7 @@ input[type='checkbox'] {
 	text-decoration: none;
 	text-align: start;
 
-	> span:not(.dot, .plus) {
+	> span:not(.dot, .plus, .toggle) {
 		flex: 1;
 	}
 
@@ -513,6 +513,53 @@ input[type='checkbox'] {
 
 	&.error {
 		background: var(--danger);
+	}
+}
+
+/* A switch's track and knob: green with the knob at the end when on, grey with it at the start when off. */
+.toggle {
+	position: relative;
+	flex: none;
+	width: 1.75rem;
+	height: 1rem;
+	border-radius: 0.5rem;
+	background: color-mix(in srgb, CanvasText 30%, Canvas);
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset-block-start: 2px;
+		inset-inline-start: 2px;
+		width: calc(1rem - 4px);
+		height: calc(1rem - 4px);
+		border-radius: var(--radius-circle);
+		background: white;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+	}
+
+	[aria-checked='true'] > & {
+		background: var(--ok);
+
+		&::after {
+			translate: 0.75rem;
+		}
+	}
+
+	[aria-busy='true'] > & {
+		opacity: 0.6;
+	}
+
+	.switch:disabled:not([aria-busy='true']) > & {
+		opacity: 0.4;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.toggle,
+	.toggle::after {
+		transition:
+			background var(--duration-press) var(--ease-out),
+			translate var(--duration-press) var(--ease-out);
 	}
 }
 

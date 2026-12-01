@@ -1,5 +1,5 @@
-/** Settings' People and Devices, the owner's alone: invites required or not, an invite's link, who holds one and the
- * runners they added; and the owner's link that brings their own other device in */
+/** Settings' People and Devices, the owner's alone: whether only invited people get in, an invite's link, who's in and
+ * the runners they added; and the owner's link that brings their own other device in */
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
 import { api, runners, write } from './server.js'
@@ -40,7 +40,8 @@ function Link(props) {
 	</div>`
 }
 
-/** People's rows: invites required or not, the invite form, and who holds one */
+/** People's rows: who gets in, the invite form, and who's in. With invites off, the form and the list stay usable but
+ * dimmed, since an invite opens nothing until they're on. */
 export function People(props) {
 	const [name, setName] = createSignal('')
 	const [error, setError] = createSignal('')
@@ -50,7 +51,11 @@ export function People(props) {
 			const { name: who, link } = await write('/api/invites', {
 				name: name().trim(),
 			})
-			setShown({ name: who, link })
+			const copied = await navigator.clipboard.writeText(link).then(
+				() => true,
+				() => false,
+			)
+			setShown({ name: who, link, copied })
 			setName('')
 			await loadInvites()
 		},
@@ -60,66 +65,75 @@ export function People(props) {
 		<ul class="rows">
 			<li data-find="invites">
 				<div>
-					<span>Require invites</span>
+					<span>Only invited people get in</span>
 					<small
-						>Everyone then needs an invite, tailnet friends included. Invited people can use every
-						runner in the house, yours included.</small
+						>${() =>
+							props.on
+								? 'Only you and people with an invite get in, tailnet friends included. Each invited person can use every runner in the house, yours included.'
+								: 'Anyone on your tailnet gets in under their Tailscale login and can use every runner in the house, yours included. Invites open nothing until this is on.'}</small
 					>
 				</div>
 				<${Switch}
 					on=${() => props.on}
-					title=${() => `Require invites: ${props.on ? 'on' : 'off'}`}
+					title=${() => `Only invited people get in: ${props.on ? 'on' : 'off'}`}
 					disabled=${() => props.disabled}
 					onToggle=${(_on) => props.onToggle()}
 				/>
 			</li>
-			<li class="wide connect-runner" data-find="invite">
-				<div>
-					<span>Invite someone</span>
-					<small>A link that brings their browser in under the name you give.</small>
-				</div>
-				<form
-					onSubmit=${(event) => {
-						event.preventDefault()
-						add()
-					}}
-				>
-					<input
-						aria-label="Who to invite"
-						placeholder="a name, like sam"
-						spellcheck="false"
-						autocomplete="off"
-						required
-						value=${() => name()}
-						onInput=${(event) => setName(tidyName(event.currentTarget))}
-					/>
-					<button
-						type="submit"
-						disabled=${() => add.state() === 'busy'}
-						aria-busy=${() => add.state() === 'busy'}
-					>
-						<${Busy} state=${add.state}
-							>${() =>
-								invited().some((person) => person.name === name().trim())
-									? 'New link'
-									: 'Invite'}<//
-						>
-					</button>
-				</form>
-				<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
-				<${Show} when=${shown}>
-					<p class="mute">
-						${() =>
-							`Send ${shown().name} this link; it brings their browser in as ${shown().name}. It’s shown once.`}
-					</p>
-					<${Link} link=${() => shown().link} />
-					<${Show} when=${() => !props.on}>
-						<p class="mute">Invites aren’t required, so tailnet friends get in without it.</p>
-					<//>
-				<//>
-			</li>
-			<${For} each=${invited}>${(person) => html`<${Person} person=${() => person} />`}<//>
 		</ul>
+		<div class=${() => ['invites', { off: !props.on }]}>
+			<ul class="rows">
+				<li class="wide connect-runner" data-find="invite">
+					<div>
+						<span>Invite someone</span>
+						<small>A link that brings their browser in under the name you give.</small>
+					</div>
+					<form
+						onSubmit=${(event) => {
+							event.preventDefault()
+							add()
+						}}
+					>
+						<input
+							aria-label="Who to invite"
+							placeholder="a name, like sam"
+							spellcheck="false"
+							autocomplete="off"
+							required
+							value=${() => name()}
+							onInput=${(event) => setName(tidyName(event.currentTarget))}
+						/>
+						<button
+							type="submit"
+							disabled=${() => add.state() === 'busy'}
+							aria-busy=${() => add.state() === 'busy'}
+						>
+							<${Busy} state=${add.state}>Copy link<//>
+						</button>
+					</form>
+					<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
+					<${Show} when=${shown}>
+						<p class="mute">
+							${() =>
+								shown().copied
+									? `Copied ${shown().name}’s link; it brings their browser in as ${shown().name}. It’s shown once.`
+									: `Send ${shown().name} this link; it brings their browser in as ${shown().name}. It’s shown once.`}
+						</p>
+						<${Show} when=${() => !shown().copied}><${Link} link=${() => shown().link} /><//>
+					<//>
+				</li>
+			</ul>
+			<h3>Who’s in</h3>
+			<ul class="rows">
+				<li data-find="person-owner">
+					<div>
+						<span>${() => props.owner}</span>
+						<small>You, the owner</small>
+					</div>
+				</li>
+				<${For} each=${invited}>${(person) => html`<${Person} person=${() => person} />`}<//>
+			</ul>
+		</div>
 	`
 }
 

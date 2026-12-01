@@ -192,8 +192,13 @@ export function Settings() {
 			label: 'People',
 			owner: true,
 			find: () => [
-				{ id: 'invites', label: 'Require invites', text: 'tailnet friends' },
-				{ id: 'invite', label: 'Invite someone', text: 'link guest' },
+				{
+					id: 'invites',
+					label: 'Only invited people get in',
+					text: 'require invites tailnet friends',
+				},
+				{ id: 'invite', label: 'Invite someone', text: 'copy link guest' },
+				{ id: 'person-owner', label: 'Who’s in', text: 'owner you' },
 				...invited().map((person) => ({
 					id: `person-${person.name}`,
 					label: person.name,
@@ -203,6 +208,7 @@ export function Settings() {
 			page: () =>
 				html`<${People}
 					on=${invitesOn}
+					owner=${() => server().settings?.owner}
 					disabled=${() => !editable()}
 					onToggle=${(_on) =>
 						setDraft((store) => {
