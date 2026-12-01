@@ -14,7 +14,7 @@ export const [invited, setInvited] = createSignal(
 	/** @type {{name: string, at: string, link: string | null}[]} */ ([]),
 )
 /** Where someone on another machine reaches the house, null when nobody can, the port Serve should point at, and what
- * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https' or 'serve' */
+ * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https', 'operator' or 'serve' */
 const [reach, setReach] = createSignal({ address: '', servePort: 0, fix: null })
 /** Who holds an invite and where the house is reached, asked again each time Settings opens; the owner's to ask */
 export const loadInvites = () =>
@@ -52,6 +52,9 @@ function Unreachable() {
 				magicdns: html`MagicDNS is off for your tailnet: turn it on, with HTTPS, in ${admin}, then
 					run <code>${serveCommand}</code>.`,
 				https: html`HTTPS is off for your tailnet: turn it on in ${admin}, then run
+					<code>${serveCommand}</code>.`,
+				operator: html`Tailscale lets only root and its operator change Serve: run
+					<code>sudo tailscale set --operator=$USER</code> once, then
 					<code>${serveCommand}</code>.`,
 			})[reach().fix] ?? html`Run <code>${serveCommand}</code> here.`}
 	</p>`

@@ -4798,7 +4798,7 @@ const servedAt = () =>
 		})
 	})
 /** Why Serve gives no address, as the one step that fixes it: Tailscale isn't running here, MagicDNS or HTTPS is off
- * for the tailnet, or Serve doesn't point at this house yet */
+ * for the tailnet, or Serve doesn't point at this house yet, which on Linux only root or Tailscale's operator may change */
 const serveFix = () =>
 	new Promise((resolve) => {
 		execFile('tailscale', ['status', '--json'], { timeout: 3000 }, (error, out) => {
@@ -4808,10 +4808,19 @@ const serveFix = () =>
 				if (status.BackendState !== 'Running') return resolve('tailscale')
 				if (!status.CurrentTailnet?.MagicDNSEnabled) return resolve('magicdns')
 				if (!status.CertDomains?.length) return resolve('https')
-				resolve('serve')
 			} catch {
-				resolve('tailscale')
+				return resolve('tailscale')
 			}
+			if (process.platform !== 'linux' || process.getuid() === 0) return resolve('serve')
+			execFile('tailscale', ['debug', 'prefs'], { timeout: 3000 }, (error, out) => {
+				try {
+					const { OperatorUser = '' } = JSON.parse(out)
+					const me = [os.userInfo().username, String(process.getuid())]
+					resolve(error || me.includes(OperatorUser) ? 'serve' : 'operator')
+				} catch {
+					resolve('serve')
+				}
+			})
 		})
 	})
 /** The address someone on another machine opens this house at, for the links that bring them in: Serve's, else the one
