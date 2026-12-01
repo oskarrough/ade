@@ -1128,8 +1128,11 @@ function Message(props) {
 				<//>
 			<//>
 			<${Show} when=${() => row().picked && !row().pickedNobody}>
-				<div class="links" title="The director chose whom this asks">
-					${() => (data().to?.length ? 'director picked ' : 'director picked nobody: ')}
+				<div
+					class="links"
+					title=${() => (data().to?.length ? 'The director chose whom this asks' : 'Nobody was asked, and why')}
+				>
+					${() => (data().to?.length ? 'director picked ' : 'asked nobody: ')}
 					<${For} each=${() => data().to ?? []}
 						>${(name) => html`<span style=${() => colorOf(name)}>${() => authorLabel(name)}</span>: `}<//
 					>${() => row().picked}
