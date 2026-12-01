@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13
+
+- A new app icon: the rooster, in the dock, the taskbar and the installer.
+
 ## 0.1.12
 
 - Starts ade by itself on first launch, with nothing to set up first.
