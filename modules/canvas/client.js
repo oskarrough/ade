@@ -133,9 +133,12 @@ function reportSeen(tldraw, editor, id) {
 	}
 }
 
-/** The editor, synced with the thread's room */
-function board({ react, dom, tldraw, sync }, element, id) {
-	let editor, stop, unreport
+/** tldraw's license states in which it takes its editor away, five seconds after showing it */
+const UNLICENSED = ['unlicensed-production', 'expired']
+
+/** The editor, synced with the thread's room; `fail` hears why it stopped showing, if it does */
+function board({ react, dom, tldraw, sync }, element, id, fail) {
+	let editor, stop, unreport, unlicensed
 	// The same options every render, or useSync starts over each time
 	const options = {
 		uri: `${url.replace(/^http/, 'ws')}/api/threads/${id}/canvas`,
@@ -148,6 +151,11 @@ function board({ react, dom, tldraw, sync }, element, id) {
 		if (waiting.has(id)) frame(mounted, waiting.get(id))
 		waiting.delete(id)
 		unreport = reportSeen(tldraw, mounted, id)
+		// Without a license key tldraw runs only on plain http or https on loopback, and elsewhere blanks itself
+		unlicensed = tldraw.react('notice the license', () => {
+			if (UNLICENSED.includes(mounted.licenseManager?.state.get()))
+				fail("tldraw won't show a canvas at this address without a license key")
+		})
 		fitLabels(tldraw, mounted)
 			.then((unlisten) => (editor === mounted ? (stop = unlisten) : unlisten()))
 			.catch((error) => console.error(`canvas ${id}: ${error.message}`))
@@ -156,11 +164,14 @@ function board({ react, dom, tldraw, sync }, element, id) {
 		const store = sync.useSync(options)
 		return react.createElement(tldraw.Tldraw, { store, inferDarkMode: true, onMount })
 	}
-	const root = dom.createRoot(element)
+	const root = dom.createRoot(element, {
+		onUncaughtError: (error) => fail(`The canvas stopped: ${error?.message ?? error}`),
+	})
 	root.render(react.createElement(Board))
 	return () => {
 		stop?.()
 		unreport?.()
+		unlicensed?.()
 		if (editors.get(id) === editor) editors.delete(id)
 		editor = undefined
 		root.unmount()
@@ -182,7 +193,7 @@ export function Canvas(props) {
 					throw new Error(`The server runs tldraw ${tldraw}, this page ${TLDRAW}; they must match`)
 				const modules = await load()
 				if (gone) return
-				unmount = board(modules, element, id)
+				unmount = board(modules, element, id, (why) => !gone && setFailed(why))
 				setReady(true)
 			})
 			.catch((error) =>
@@ -206,10 +217,10 @@ export function Canvas(props) {
 				head=${html`<${PageTabs} id=${id} />`}
 				closer=${(_) => html`<${SideToggle} id=${id} />`}
 			>
-				<${Show} when=${() => !ready()}>
+				<${Show} when=${() => !ready() || failed()}>
 					<p class="mute">${() => failed() || 'Loading the canvas…'}</p>
 				<//>
-				<div class="board" ref=${(el) => (element = el)}></div>
+				<div class="board" hidden=${() => Boolean(failed())} ref=${(el) => (element = el)}></div>
 			<//>
 		</aside>
 	`
