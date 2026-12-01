@@ -315,6 +315,7 @@ export function server(core) {
 		return {
 			to,
 			picked: decided.reason || (decided.choice ? `${decided.choice} fits` : 'nothing for them'),
+			...(decided.choice ? {} : { pickedNobody: true }),
 			chose: chose('ok', {
 				choice: decided.choice ?? 'nobody',
 				confidence: decided.confidence,

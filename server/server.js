@@ -626,7 +626,7 @@ const nobody = (req) =>
 // ── Docs and tasks ────────────────────────────────────────────────────────
 
 const KIND = 'arbe.message'
-/** Whom the director picked for a message saved before it chose: `{message, to, picked}`, read as that message's own */
+/** Whom the director picked for a message saved before it chose: `{message, to, picked, pickedNobody?}`, read as that message's own */
 const ROUTE = 'arbe.route'
 /** A message its author took back before any agent read it: `{message}`; the message reads as `withdrawn` from then on */
 const WITHDRAWAL = 'arbe.withdrawal'
@@ -1667,10 +1667,15 @@ const withRoute = (entry, routes) => {
 				withdrawn: true,
 			},
 		}
-	const { to, picked } = route
+	const { to, picked, pickedNobody } = route
 	return {
 		...entry,
-		data: { ...entry.data, ...(to.length ? { to } : {}), ...(picked ? { picked } : {}) },
+		data: {
+			...entry.data,
+			...(to.length ? { to } : {}),
+			...(picked ? { picked } : {}),
+			...(pickedNobody ? { pickedNobody } : {}),
+		},
 	}
 }
 /** The newest matching message, stopping as soon as it is found rather than loading a thread; inside a commit, before its writes, with its `tx` */
@@ -1862,7 +1867,7 @@ async function route(
 	tx,
 	threadId,
 	messageId,
-	{ to, picked, chose },
+	{ to, picked, pickedNobody, chose },
 	{ steer = false, pick, covers = [] } = {},
 ) {
 	const { data } = await tx.entry(messageId)
@@ -1872,7 +1877,7 @@ async function route(
 	// The author's newer message took over: this one asks no one, and whatever took over reads it; or all it picked
 	// for was withdrawn since
 	const gone = ![messageId, ...covers].some((id) => row.unpicked?.includes(id))
-	if (over || gone) [to, picked] = [[], undefined]
+	if (over || gone) [to, picked, pickedNobody] = [[], undefined, false]
 	if (!over) {
 		delete row.picks[data.author]
 		// Its messages are free to be read now, whoever it asks
@@ -1885,7 +1890,12 @@ async function route(
 		if (row.agents[key]) behind[key] = await waits(tx, threadId, row.agents[key])
 	await tx.appendEntry(threadId, {
 		kind: ROUTE,
-		data: { message: messageId, to: to.map(storedTo), ...(picked ? { picked } : {}) },
+		data: {
+			message: messageId,
+			to: to.map(storedTo),
+			...(picked ? { picked } : {}),
+			...(pickedNobody ? { pickedNobody } : {}),
+		},
 	})
 	await ask(tx, row, threadId, messageId, to, { steer, behind })
 	if (chose?.waited !== undefined)
@@ -2622,7 +2632,7 @@ async function shapeMessages(threadId, list, viewer, { seed = undefined, row = u
 			...far,
 			clamp: byPerson(entry) || data.author === viewer,
 			failed: Boolean(data.error),
-			...(data.picked && { picked: data.picked, pickedNobody: !data.to?.length }),
+			...(data.picked && { picked: data.picked, pickedNobody: Boolean(data.pickedNobody) }),
 		})
 	}
 	return shaped

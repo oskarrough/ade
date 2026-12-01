@@ -1,5 +1,6 @@
 /** A mention asks a bot once, and one not in the thread answers without joining it; the next group message
- * asks the director, including the thread's own agent. Failed picks never stick to the last bot. */
+ * asks the director, including the thread's own agent. Failed picks never stick to the last bot. A pick of nobody
+ * is marked as the director's choice; a failed pick that asks no one isn't. */
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -31,6 +32,8 @@ await scriptedRunner('laptop', async (request) => {
 		const message = newest(text(request.messages.at(-1)))
 		if (message.includes('timeout')) return new Promise(() => {})
 		if (message.includes('error')) throw new Error('chooser unavailable')
+		if (message.includes('just chatting'))
+			return say(JSON.stringify({ choice: 'nobody', confidence: 0.9, reason: 'just a remark' }))
 		if (message.includes('unknown'))
 			return say(JSON.stringify({ choice: 'Stranger', confidence: 0.9, reason: 'both can answer' }))
 		return say(
@@ -110,9 +113,15 @@ await post(bots, 'hello', ['Jeroen', 'Bot1'])
 await answered(bots, 2)
 const failed = await routed(bots, (await post(bots, 'chooser unknown')).json.entry)
 check(
-	!failed?.to && failed?.picked?.startsWith('Pick failed:'),
-	'a bot-only group reports a failed pick without asking the last bot',
+	!failed?.to && failed?.picked?.startsWith('Pick failed:') && !failed.pickedNobody,
+	'a bot-only group reports a failed pick without asking the last bot, and not as a pick of nobody',
 	JSON.stringify(failed),
+)
+const passed = await routed(bots, (await post(bots, 'just chatting')).json.entry)
+check(
+	!passed?.to && passed?.picked === 'just a remark' && passed.pickedNobody === true,
+	'a message the director chose nobody for is marked as its pick of nobody',
+	JSON.stringify(passed),
 )
 const solo = await createThread('solo')
 await post(solo, 'hello', 'Jeroen')
