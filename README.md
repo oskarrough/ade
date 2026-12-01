@@ -18,7 +18,7 @@ There is no hosted cloud, and no accounts. You own the server and everything is 
 I recommend the desktop apps:
 
 - [Linux](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz) (or `curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh`)
-- [macOS](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg)
+- [macOS](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg) (or `curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh`)
 - [Windows](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe)
 
 ... but you can also run it directly:
