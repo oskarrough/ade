@@ -148,7 +148,7 @@ export function Runners(props) {
 	return html`
 		<div class="runner-page">
 			<p class="mute">
-				A runner lends a machine to this house, so agents can work on it.
+				A runner lends a machine to this house. Everyone here uses it, as whoever runs it there.
 				<${Show} when=${() => props.onSharing}>
 					To bring a person in instead, invite them from
 					<a
@@ -309,7 +309,7 @@ export function ConnectRunner(props) {
 			<form onSubmit=${submit}>
 				<input
 					aria-label="Runner name"
-					placeholder="a name, like laptop"
+					placeholder="machine name, like laptop"
 					spellcheck="false"
 					autocomplete="off"
 					required
@@ -330,8 +330,8 @@ export function ConnectRunner(props) {
 							cutting()
 								? `Replace ${existing()?.name}'s key?`
 								: existing()
-									? 'New key'
-									: 'Add runner'}<//
+									? 'New command'
+									: 'Get command'}<//
 					>
 				</button>
 			</form>
@@ -342,11 +342,8 @@ export function ConnectRunner(props) {
 				</p>
 			<//>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
-			<p class="mute">
-				Everyone in this house uses every runner, and their agents run as whoever runs it there.
-			</p>
 			<${Show} when=${minted}>
-				<p class="mute">On that machine, in the folder agents should start in:</p>
+				<p class="mute">Run this in the folder agents should use:</p>
 				<div class="command">
 					<pre>${() => minted().arbe}</pre>
 					<button type="button" class="small" onClick=${(_e) => copy('arbe')}>
