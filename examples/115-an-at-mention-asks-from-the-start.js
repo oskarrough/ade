@@ -1,5 +1,6 @@
 /** An @mention asks only when the @s open the message: those bots answer once without joining, and a reply with no @
- * goes back to them. An @ further in only refers to a bot; the message goes where it would have without it. */
+ * goes back to them. An @ further in only refers to a bot; the message goes where it would have without it. A bot's
+ * answer follows the same rule: it hands over only to the bots its opening @s name. */
 import {
 	answered,
 	answers,
@@ -15,8 +16,12 @@ import {
 
 await server({ MODULES: '+bots,-auto-title,-memory' })
 await scriptedRunner('laptop', async (request) => {
-	const system = text(request.messages.find((m) => m.role === 'system') ?? { content: '' })
-	return say(system.match(/You are the bot (\w+)/)?.[1] ?? 'agent')
+	const bot = [...JSON.stringify(request.messages).matchAll(/You are the bot (\w+)/g)].at(-1)?.[1]
+	const asked = text(request.messages.findLast((m) => m.role === 'user') ?? { content: '' })
+	if (bot === 'Lens' && asked.includes('Lens, refer to Sal'))
+		return say("I'll ask @Sal about it later")
+	if (bot === 'Lens' && asked.includes('Lens, hand over')) return say('@Sal your turn')
+	return say(bot ?? 'agent')
 })
 await api('POST', '/api/bots', { name: 'Lens', to: 'echo/echo@laptop' })
 await api('POST', '/api/bots', { name: 'Sal', to: 'echo/echo@laptop' })
@@ -73,5 +78,24 @@ check(
 	(await bots()).join() === 'Lens',
 	'asking a bot on purpose, as the picker does, makes it a member',
 	JSON.stringify(thread.agents),
+)
+
+await post('join us, Sal', 'Sal')
+await answered(id, 8)
+await post('Lens, refer to Sal', 'Lens')
+await answered(id, 9)
+await post('Lens, hand over', 'Lens')
+thread = await answered(id, 11)
+check(
+	answers(thread)
+		.slice(8)
+		.map((entry) => entry.data.author)
+		.join() === 'Lens,Lens,Sal',
+	"a bot's answer hands over only to the bots its opening @s name; an @ further in asks no one",
+	JSON.stringify(
+		answers(thread)
+			.slice(8)
+			.map((entry) => [entry.data.author, entry.data.body]),
+	),
 )
 done()

@@ -1,8 +1,8 @@
 /**
- * A message's opening @mentions ask those bots once, in mention order; a bot's answer hands over with an @ anywhere. In a group (the thread's agent plus bots, at least two), an unaddressed
+ * A message's opening @mentions ask those bots once, in mention order, a bot's answer's as anyone's. In a group (the thread's agent plus bots, at least two), an unaddressed
  * message asks whom a model picks, or nobody; so does one agent with two or more people writing, so people talking
- * to each other are left alone. On by default; MODULES=-director turns it off. A bot's answer can @mention another
- * bot, resting after three answers in a row until someone else writes. A paused thread (server.js) answers only
+ * to each other are left alone. On by default; MODULES=-director turns it off. A bot's answer that opens with another
+ * bot's @name hands over to it, resting after three answers in a row until someone else writes. A paused thread (server.js) answers only
  * @mentions and named recipients.
  *
  * A message the director picks for is saved first; its Pick task decides after, and writes the pick as the message's
@@ -29,7 +29,6 @@ import {
 	AGENT,
 	agentTo,
 	writtenTo,
-	mentioned,
 	summoned,
 	smallModel,
 	directorTimes,
@@ -498,14 +497,13 @@ export function server(core) {
 	/**
 	 * Whom a message asks before it's saved: `{to, picked?}`, `{direct: true}` when the director picks once it's saved,
 	 * or undefined to leave it to its own `to` or whom the thread asked last. `free` is a message that names no one.
-	 * An `answer`, a bot's last words, asks only the bots it @mentions, and no one once bots have answered `REST` times
+	 * An `answer`, a bot's last words, asks only the bots its opening @s name, and no one once bots have answered `REST` times
 	 * in a row.
 	 */
 	async function direct(threadId, message, free) {
 		const { participants, here } = await agentsOf(threadId, message.author)
 		const names = here.filter((agent) => agent.name).map((agent) => agent.name)
-		// A bot's answer hands over with an @ anywhere in it; anyone else's message asks only by its opening @s
-		const named = (message.answer ? mentioned : summoned)(message.body, names).map((name) =>
+		const named = summoned(message.body, names).map((name) =>
 			here.find((agent) => agent.name === name),
 		)
 		if (message.answer)
@@ -540,7 +538,7 @@ export function server(core) {
 		render: async ({ conversationId }) => {
 			const at = await core.home(conversationId)
 			if (!at || at.key === AGENT) return undefined
-			return 'To bring in another bot in this thread, write @ and its name in your answer; it answers here after you. Post only to ask somewhere else.'
+			return 'To bring in another bot in this thread, start your answer with @ and its name; it answers here after you. An @name further in only refers to the bot. Post only to ask somewhere else.'
 		},
 	}
 

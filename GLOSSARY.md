@@ -8,7 +8,7 @@
 - **Thread**: what people, one agent and any bots write to each other. _Hands off_ prevents its agents from editing files or running commands; in a bot's home it holds for that bot wherever it answers.
 - **Bot**: one agent in many threads, with a home thread, which is its id, a name, which is a label it can change, the agent it joins as, and instructions. Only bots have names.
 - **Member**: a bot in a thread for good, added on purpose with the model picker or the thread's details. The director picks among members, and a bot's list of threads holds those it's a member of.
-- **Visitor**: a bot a message asked by opening with its @name, which answers in the thread without becoming a member. Replies with no @ go back to it as to anyone asked last. An @name later in a message only refers to the bot and asks no one.
+- **Visitor**: a bot a message asked by opening with its @name, which answers in the thread without becoming a member. Replies with no @ go back to it as to anyone asked last. An @name later in a message, a bot's answer's too, only refers to the bot and asks no one.
 - **Checkout**: a working copy of a repo. A thread works in its folder's main checkout, or with `checkouts` on, in its own: a jj workspace or git worktree named after it.
 - **Conversation**: what one agent has read, its tool calls and its answers.
 - **Client**: the web page, the CLI or a Matrix room you use to read and write in threads; the server keeps the data.
