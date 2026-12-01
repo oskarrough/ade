@@ -293,6 +293,9 @@ export function ConnectRunner(props) {
 	const [name, setName] = createSignal(props.name ?? '')
 	const [error, setError] = createSignal('')
 	const [copied, setCopied] = createSignal('')
+	const [boxed, setBoxed] = createSignal(false)
+	/** A command as shown and copied: in a Docker box, it says so */
+	const line = (which) => `${minted()[which]}${boxed() ? ' --docker' : ''}`
 	// A new key for a runner that has one replaces it, online or not, so the button asks first, in its own words.
 	const [cutting, setCutting] = createSignal(false)
 	const existing = () => runners.find((runner) => runner.name === name().trim())
@@ -313,7 +316,7 @@ export function ConnectRunner(props) {
 	}
 	const copy = (which) =>
 		navigator.clipboard
-			.writeText(minted()[which])
+			.writeText(line(which))
 			.then(() => setCopied(which))
 			.catch(report)
 	return html`
@@ -347,6 +350,17 @@ export function ConnectRunner(props) {
 					>
 				</button>
 			</form>
+			<label class="boxed">
+				<input
+					type="checkbox"
+					checked=${() => boxed()}
+					onChange=${(event) => {
+						setBoxed(event.currentTarget.checked)
+						setCopied('')
+					}}
+				/>
+				<span>In a Docker box, so agents see only its folder</span>
+			</label>
 			<${Show} when=${cutting}>
 				<p class="mute">
 					${() =>
@@ -354,17 +368,27 @@ export function ConnectRunner(props) {
 				</p>
 			<//>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
-			<${Show} when=${minted}>
+			<${Show} when=${() => minted() && boxed() && minted().address === null}>
+				<p class="mute">
+					A box reaches this house over the network, and nobody can yet. Run
+					<code>tailscale serve --bg ${() => minted().servePort}</code> here, then get the command
+					again.
+				</p>
+			<//>
+			<${Show} when=${() => minted() && !(boxed() && minted().address === null)}>
+				<${Show} when=${boxed}>
+					<p class="mute">It needs Docker there, and asks for a model login on its first start.</p>
+				<//>
 				<p class="mute">Run this in the folder agents should use:</p>
 				<div class="command">
-					<pre>${() => minted().arbe}</pre>
+					<pre>${() => line('arbe')}</pre>
 					<button type="button" class="small" onClick=${(_e) => copy('arbe')}>
 						${() => (copied() === 'arbe' ? 'Copied' : 'Copy')}
 					</button>
 				</div>
 				<p class="mute">Without arbe installed there:</p>
 				<div class="command">
-					<pre>${() => minted().connect}</pre>
+					<pre>${() => line('connect')}</pre>
 					<button type="button" class="small" onClick=${(_e) => copy('connect')}>
 						${() => (copied() === 'connect' ? 'Copied' : 'Copy')}
 					</button>

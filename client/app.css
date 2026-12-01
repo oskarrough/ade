@@ -2406,6 +2406,21 @@ connect-runner {
 		color: var(--wait);
 	}
 
+	.boxed {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+		font-size: var(--text-small);
+		line-height: var(--text-small-line);
+		user-select: none;
+
+		> input {
+			width: auto;
+			margin: 0;
+		}
+	}
+
 	/* Invite someone's steps: what fixes reaching the house, the share link, the message; a step waits greyed */
 	.invite-steps {
 		margin: var(--space-3) 0 0;

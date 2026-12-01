@@ -350,7 +350,7 @@ const commands = {
 		const had = (await api('GET', '/api/runners')).find((runner) => runner.name === name)
 		const { key, arbe, connect } = await api('POST', '/api/runners', { name })
 		console.log(
-			`${had ? `This replaces ${name}'s key: ${name}${had.online ? ' is cut off and' : ''} stays offline until it connects with the line below.` : `A key for the new runner ${name}.`}\n\nOn the runner's machine, in the folder agents should start in:\n  ${arbe}\nwithout arbe installed there:\n  ${connect}\nOn this machine, \`arbe runner --name ${name}\` alone does it.\n\nARBE_KEY=${key}`,
+			`${had ? `This replaces ${name}'s key: ${name}${had.online ? ' is cut off and' : ''} stays offline until it connects with the line below.` : `A key for the new runner ${name}.`}\n\nOn the runner's machine, in the folder agents should start in:\n  ${arbe}\nwithout arbe installed there:\n  ${connect}\nOn this machine, \`arbe runner --name ${name}\` alone does it.\nTo keep it in a Docker box, so agents see only its folder, add --docker to either line.\n\nARBE_KEY=${key}`,
 		)
 	},
 	async runner() {
