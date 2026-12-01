@@ -13,7 +13,7 @@ import {
 	threadRows,
 	write,
 } from './server.js'
-import { rowOf, lastToolCall, modelsOf, thinkingWord, unmarked } from './agent.js'
+import { rowOf, lastToolCall, modelsOf, modelWord, thinkingWord, unmarked } from './agent.js'
 import { choose, configure, recipients, toFor } from './composer.js'
 import { Popover } from './popover.js'
 import { report } from './notice.js'
@@ -76,7 +76,8 @@ export function Runner(props) {
 									aria-label="Model"
 									onClick=${stop}
 								>
-									<span>${() => to().model?.split('/').pop() ?? 'Pick a model'}</span
+									<span
+										>${() => (to().model ? modelWord(to().runner, to().model) : 'Pick a model')}</span
 									><${Show} when=${() => to().thinkingLevel}
 										><span class="thinking-word"
 											>:${() => thinkingWord(to().thinkingLevel)}</span

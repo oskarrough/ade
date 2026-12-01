@@ -114,6 +114,8 @@ export function server(core) {
 			const title = fresh ? args.title?.trim() || defaultTitle(args.body) : ''
 			if (!fresh) await core.conversation(thread)
 			const row = fresh ? undefined : await core.thread(thread)
+			// A model id several providers offer is asked of this agent's own provider, so the bill stays where it is
+			const prefer = (await agentOf(api.conversationId, key))?.model?.split('/')[0]
 			const ask = (bots) =>
 				Promise.all([...new Set(bots)].map((bot) => core.whom(undefined, bot, false, signal)))
 			/** A bot that's in the thread speaks there as itself, like a person in the room: no question from home, no answer back */
@@ -163,7 +165,9 @@ export function server(core) {
 								: args.to === undefined
 									? undefined
 									: async () =>
-											args.to === 'nobody' ? [] : [await core.whom(thread, args.to, false, signal)],
+											args.to === 'nobody'
+												? []
+												: [await core.whom(thread, args.to, false, signal, prefer)],
 							fallback: async () =>
 								asker
 									? [asker]

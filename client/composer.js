@@ -46,7 +46,15 @@ import {
 	threadOf,
 	url,
 } from './server.js'
-import { agentTo, clampLevel, formatAgent, levelsOf, shortLabel, THINKING_LEVELS } from './agent.js'
+import {
+	agentTo,
+	clampLevel,
+	formatAgent,
+	levelsOf,
+	modelWord,
+	shortLabel,
+	THINKING_LEVELS,
+} from './agent.js'
 import { placePopover, Popover } from './popover.js'
 import { matches, metered, Metered, ModelPicker } from './model-picker.js'
 import { listKeys } from './list-keys.js'
@@ -1019,7 +1027,7 @@ const recipientWords = (to, thread) => {
 	const thinkingLevel =
 		to.thinkingLevel ?? (running ? running.thinkingLevel : runner?.thinkingLevel)
 	if (to.name) return [to.name]
-	const model = metered(to.runner, to.model) ? to.model : to.model?.split('/').pop()
+	const model = metered(to.runner, to.model) ? to.model : modelWord(to.runner, to.model)
 	return [model, thinkingLevel]
 }
 /** The folder the next message's agent works in: as picked, else where it runs now, else its runner's own */

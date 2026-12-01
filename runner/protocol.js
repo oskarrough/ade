@@ -480,7 +480,7 @@ export function remoteEnv(runners, name, cwd) {
 	return env
 }
 
-/** `resolve(pattern)` is pi's `--model pattern`: { model, thinkingLevel? */
+/** `resolve(pattern, prefer)` is pi's `--model pattern`, a model id several providers offer taken from `prefer`: { model, thinkingLevel? */
 export function serveRunner(config) {
 	const { dir, resolve, echo, ops: more = {}, readOnly = false, send, onTell } = config
 	const running = new Map()
@@ -494,7 +494,7 @@ export function serveRunner(config) {
 	const temps = path.join(os.tmpdir(), `arbe-${config.name}`)
 	const ops = {
 		...more,
-		resolve: ({ model }) => resolved(model),
+		resolve: ({ model, prefer }) => resolved(model, prefer),
 		/** The pi session files of a folder, one of them read, and a conversation's new entries appended to its own */
 		'pi-session-list': async ({ cwd }) => listPiSessions({ cwd: at(cwd) }),
 		'pi-session-read': async ({ cwd, file }) => readPiSession({ cwd: at(cwd), file }),
@@ -511,12 +511,12 @@ export function serveRunner(config) {
 	const at = (target, cwd = dir) => path.resolve(cwd, target ?? '.')
 
 	/** A model goes to the server without its headers, which can hold credentials */
-	async function resolved(pattern) {
+	async function resolved(pattern, prefer) {
 		const {
 			model: { headers: _headers, ...model },
 			thinkingLevel,
 			defaultThinkingLevel,
-		} = await resolve(pattern)
+		} = await resolve(pattern, prefer)
 		return {
 			model,
 			...(thinkingLevel ? { thinkingLevel } : {}),

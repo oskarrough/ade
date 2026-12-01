@@ -1,5 +1,6 @@
 /** Agents' labels and live work, shared by a thread and its runner. */
 import { createStore } from 'solid-js'
+import { runners } from './server.js'
 
 export const [doing, setDoing] = createStore({})
 
@@ -46,11 +47,17 @@ export function agentTo(text) {
 	}
 }
 
+/** A model by its own name, or with its provider when more than one provider on its runner offers that name */
+export const modelWord = (runner, model = '') => {
+	const id = model.split('/').pop()
+	return runners.find((each) => each.name === runner)?.shared?.includes(id) ? model : id
+}
+
 /** How a `to` is written, shown and typed alike, as util.js does: a bot's name, or the thread's agent as
- * `model:thinking@runner`, the model by its own name without its provider */
+ * `model:thinking@runner`, the model by its own name unless another provider there offers that name too */
 export const writtenTo = (to) =>
 	to.name ??
-	`${(to.model ?? '').split('/').pop()}${to.thinkingLevel ? `:${to.thinkingLevel}` : ''}@${to.runner}`
+	`${modelWord(to.runner, to.model)}${to.thinkingLevel ? `:${to.thinkingLevel}` : ''}@${to.runner}`
 
 /** What you type to ask it: the agent written out, and for a bot `ada=` before it */
 export const formatAgent = (to) =>
@@ -69,7 +76,7 @@ export const authorLabel = (author) =>
 export const shortLabel = (author) => {
 	if (!author?.includes('@')) return unmarked(author)
 	const to = agentTo(author)
-	return to.name ?? to.model?.split('/').pop() ?? author
+	return to.name ?? (to.model ? modelWord(to.runner, to.model) : author)
 }
 
 /** A runner's row for a model, whatever its thinking: a bot's name, or `provider/id@runner`, as /api/runners keys its agents */

@@ -23,7 +23,7 @@ import {
 } from './server.js'
 import { Popover } from './popover.js'
 import { Panes } from './panes.js'
-import { shortLabel, thinkingWord } from './agent.js'
+import { modelWord, shortLabel, thinkingWord } from './agent.js'
 import { ModelPicker } from './model-picker.js'
 import { PlainStep } from './run.js'
 import { ahead } from './time.js'
@@ -1184,7 +1184,7 @@ ${() =>
 						html`<button type="button" class="bot-model" aria-haspopup="true">
 							${() =>
 								chosen().model
-									? `${chosen().model.split('/').pop()}${chosen().thinkingLevel ? `:${thinkingWord(chosen().thinkingLevel)}` : ''}@${chosen().runner}`
+									? `${modelWord(chosen().runner, chosen().model)}${chosen().thinkingLevel ? `:${thinkingWord(chosen().thinkingLevel)}` : ''}@${chosen().runner}`
 									: 'Pick a model'}
 						</button>`}
 					ref=${(el) => (pickPanel = el)}

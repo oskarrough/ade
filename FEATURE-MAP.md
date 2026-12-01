@@ -15,7 +15,7 @@ server/
     (shared runners)                  runners stored with `owner`/`allow` lose them at startup after a backup
     adeCookie                         a browser's key under ade's cookie name, kept again under arbe's
     memberKey                         a bot an older message names, by the thread's `aliases`
-    address, whom, modelOn            whom a `to` asks, on which runner and model
+    address, whom, modelOn            whom a `to` asks, on which runner and model; a shared model id goes to the provider in use
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
     seat                              marks those visitors, and makes a bot named in `to` a member
     post, append, postEntry           write a message and hand it to each agent it asks; setPaused
@@ -161,7 +161,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     Composer             submit, add, pickRecipients, filled, compactNow, folderOf, where
     piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
     PickerBot            bots in the picker
-  agent.js               agent labels and live work: doing, agentTo, formatAgent, lastToolCall, liveOf, modelsOf
+  agent.js               agent labels and live work: doing, agentTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered
   runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one); Stranded, runnersWith
   bot.js                 BotSettings, ForgetBot, new bot, botThreads, botMenu, BotCard

@@ -1286,6 +1286,7 @@ function setOffers(runner, offered) {
 		thinkingLevels: offered.thinkingLevels ?? {},
 		metered: offered.metered ?? [],
 		free: offered.free ?? [],
+		shared: offered.shared ?? [],
 	})
 }
 /** What each runner said when it last connected; a runner whose key is gone stays here, so its agents can wait for its name */
@@ -1365,7 +1366,8 @@ const loopback = (address) =>
 
 // ── Addressing: whom a message asks ───────────────────────────────────────
 
-async function address(to, command = false, signal, useDefaultThinking = true) {
+/** `prefer`, a provider in use, takes a model id that several providers on the runner offer */
+async function address(to, command = false, signal, useDefaultThinking = true, prefer = undefined) {
 	// A bot by its home, as a pick made before a rename holds it, else by name; what `to` leaves out, it runs as now
 	const bot =
 		to?.home !== undefined
@@ -1391,6 +1393,7 @@ async function address(to, command = false, signal, useDefaultThinking = true) {
 					typeof to.model === 'string' ? to.model.trim() : '',
 					signal,
 					useDefaultThinking,
+					prefer,
 				)),
 	}
 	for (const key of ['thinkingLevel', 'dir'])
@@ -1418,8 +1421,11 @@ const clamped = async (to, level) => {
 }
 const addresses = (to, command, threadId) =>
 	Promise.all((to === null ? [] : [to].flat()).map((to) => whom(threadId, to, command)))
-/** `12` is thread 12's agent and `12/ada` a bot there; a runner named only digits is `@12` */
-async function whom(threadId, to, command = false, signal) {
+/**
+ * `12` is thread 12's agent and `12/ada` a bot there; a runner named only digits is `@12`. A model id several
+ * providers offer is `prefer`'s, the asking agent's provider, else the provider of the agent it switches.
+ */
+async function whom(threadId, to, command = false, signal, prefer = undefined) {
 	const [, at, rest] = (typeof to === 'string' && to.match(/^(\d+)(?:\/(.+))?$/)) || []
 	if (at && Number(at) !== threadId) throw new Error(`${to} is in thread ${at}, not ${threadId}`)
 	const text = at ? (rest ?? AGENT) : to
@@ -1436,7 +1442,13 @@ async function whom(threadId, to, command = false, signal) {
 	const asked = typeof text === 'string' ? agentTo(text) : text
 	const key = !command && (asked?.name === undefined ? AGENT : (await botAgent?.(asked.name))?.home)
 	const agent = key && agents?.[key] ? await agentOf(agents[key].conversation, key) : null
-	const resolved = await address(asked, command, signal, !agent?.thinkingLevel)
+	const resolved = await address(
+		asked,
+		command,
+		signal,
+		!agent?.thinkingLevel,
+		prefer ?? agent?.model?.split('/')[0],
+	)
 	if (!agent) return resolved
 	// The agent is there already, so this switches it from this message on. What the ask leaves out stays as it was:
 	// its thinking, as a runner alone resolves to pi's default thinking there, which no one asked for, and on the same
@@ -1451,16 +1463,21 @@ async function whom(threadId, to, command = false, signal) {
 }
 
 /** What `pi --model asked` makes of it on the runner, kept with its models */
-async function modelOn(name, runner, asked, signal, useDefaultThinking) {
-	// A model by its own name, as an agent is written, is the one model of that id it has run
+async function modelOn(name, runner, asked, signal, useDefaultThinking, prefer) {
+	// A model by its own name, as an agent is written, is `prefer`'s if it has run that, else the one model of that
+	// id it has run; with `prefer` an online runner says whether another provider offers it too
 	const ids = Object.keys(runner.models ?? {}).filter((ref) => ref.split('/').pop() === asked)
-	const had = runner.models?.[asked] ?? (ids.length === 1 ? runner.models[ids[0]] : undefined)
+	const only = ids.length === 1 ? runner.models[ids[0]] : undefined
+	const had =
+		runner.models?.[asked] ??
+		(prefer && runner.models?.[`${prefer}/${asked}`]) ??
+		(prefer && runners.isOnline(name) ? undefined : only)
 	if (had && (!useDefaultThinking || !runners.isOnline(name)))
 		return { model: `${had.provider}/${had.id}` }
 	if (!runners.isOnline(name)) throw new Error(`${name} is offline; name a model it has run`)
 	const { model, thinkingLevel, defaultThinkingLevel } = await runners.call(
 		name,
-		{ op: 'resolve', model: asked },
+		{ op: 'resolve', model: asked, ...(prefer && { prefer }) },
 		{ signal },
 	)
 	const ref = `${model.provider}/${model.id}`

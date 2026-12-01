@@ -264,13 +264,23 @@ async function refreshModels() {
 	return refreshing
 }
 
-/** What `pi --model pattern` runs */
-function resolve(pattern) {
+/**
+ * What `pi --model pattern` runs. A model id more than one logged-in provider offers is `prefer`'s, the provider
+ * already in use, when it offers it; else it's refused with the choices written out, since providers differ in cost.
+ */
+function resolve(pattern, prefer) {
 	const settings = SettingsManager.create(dir)
 	const asked = pattern
 		? { cliModel: pattern }
 		: { cliProvider: settings.getDefaultProvider(), cliModel: settings.getDefaultModel() }
-	const found = resolveCliModel({ ...asked, modelRuntime: models })
+	let found = resolveCliModel({ ...asked, modelRuntime: models })
+	const offering = pattern && !found.model ? sharedBy(pattern) : []
+	if (offering.includes(prefer))
+		found = resolveCliModel({ cliProvider: prefer, cliModel: pattern, modelRuntime: models })
+	else if (offering.length > 1)
+		throw new Error(
+			`${pattern} is offered by more than one provider on ${name}; ask for one: ${offering.map((provider) => `${provider}/${pattern}@${name}`).join(', ')}`,
+		)
 	if (!found.model)
 		throw new Error(
 			found.error?.replace(
@@ -288,6 +298,19 @@ function resolve(pattern) {
 				DEFAULT_THINKING_LEVEL,
 		),
 	}
+}
+/** The logged-in providers offering a model by that id, or every one when none is logged in */
+function sharedBy(id) {
+	const all = [
+		...new Set(
+			models
+				.getModels()
+				.filter((model) => model.id.toLowerCase() === id.toLowerCase())
+				.map((model) => model.provider),
+		),
+	]
+	const usable = all.filter((provider) => models.hasConfiguredAuth(provider))
+	return (usable.length ? usable : all).sort()
 }
 const defaultModel = () => {
 	try {
@@ -359,6 +382,14 @@ async function billing() {
 	}
 }
 
+/** Model ids more than one logged-in provider offers, which the page writes with their provider */
+async function shared() {
+	const providers = new Map()
+	for (const { provider, id } of await models.getAvailable().catch(() => []))
+		providers.set(id, new Set(providers.get(id)).add(provider))
+	return [...providers].filter(([, of]) => of.size > 1).map(([id]) => id)
+}
+
 const offers = async () => {
 	let scoped = []
 	try {
@@ -377,6 +408,7 @@ const offers = async () => {
 	]
 	return {
 		...(await billing()),
+		shared: await shared(),
 		offers: [...new Set(scoped.map(({ model }) => refOf(model)))],
 		thinkingLevels: Object.fromEntries(
 			leveled.map((model) => [refOf(model), getSupportedThinkingLevels(model)]),
