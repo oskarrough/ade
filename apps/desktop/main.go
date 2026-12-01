@@ -472,6 +472,7 @@ func main() {
 		return
 	}
 	mygo.Bind(Desktop{})
+	mygo.App.OnQuit(stopWaking)
 	// The starting page, its fonts and ade's styles, which it can't load from
 	// ade while ade is down
 	files, _ := fs.Sub(startingFiles, "starting")

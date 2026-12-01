@@ -111,23 +111,52 @@ func runHouse(ctx context.Context, action string, h house) (string, error) {
 	// The login shell's environment, as in a terminal: PATH with node and ade
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		cmd = exec.CommandContext(ctx, "wsl.exe", "--cd", "~", "-e", "sh", "-c", `exec "${SHELL:-sh}" -lc "exec sh -s `+action+`"`)
+		cmd = wslCommand(ctx, "--cd", "~", "-e", "sh", "-c", `exec "${SHELL:-sh}" -lc "exec sh -s `+action+`"`)
 	} else {
 		cmd = exec.CommandContext(ctx, "sh", "-c", `exec "${SHELL:-sh}" -lc "exec sh -s `+action+`"`)
 	}
-	hideWindow(cmd)
 	cmd.Stdin = strings.NewReader(script)
 	var out, problem bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &problem
 	err := cmd.Run()
-	text := strings.TrimSpace(out.String())
+	text := strings.TrimSpace(decodeWSL(out.Bytes()))
 	if err != nil {
-		if msg := strings.TrimSpace(problem.String() + "\n" + text); msg != "" {
+		msg := strings.TrimSpace(decodeWSL(problem.Bytes()) + "\n" + text)
+		// Windows ends a process that ran out of time with exit status 1,
+		// which on its own says nothing
+		if ctx.Err() != nil {
+			if msg == "" {
+				return text, errSlow
+			}
+			return text, fmt.Errorf("%w\n%s", errSlow, msg)
+		}
+		if msg != "" {
 			return text, errors.New(msg)
 		}
 		return text, err
 	}
 	return text, nil
+}
+
+var errSlow = errors.New("It gave no answer in time.")
+
+// whyNotStarted is the error page's note when house.sh start failed: what it
+// said, under a line to act on when it's a failure we know.
+func whyNotStarted(h house, err error) string {
+	said := err.Error()
+	first := ""
+	switch {
+	case errors.Is(err, errSlow):
+		first = "Starting ade took too long. Try again; if it keeps happening, Send feedback with the log."
+	case strings.Contains(said, "No folder "):
+		first = "The house's folder, " + h.dir() + ", isn't there. Create it, or change dir in house.json, then Try again."
+	case strings.Contains(said, ": not found") || strings.Contains(said, "command not found"):
+		first = "The command " + h.command() + " wasn't found in the login shell. Check that it runs in a terminal there, then Try again."
+	}
+	if first == "" {
+		return said
+	}
+	return first + "\n\n" + said
 }
 
 // houseLog is the log house.sh named, as a path this machine opens: on
@@ -156,12 +185,20 @@ func startHouse() bool {
 		boot.fail("", false)
 		return false
 	}
+	if runtime.GOOS == "windows" {
+		boot.set("Waking WSL")
+		if err := wakeWSL(); err != nil {
+			boot.fail(err.Error(), true)
+			return false
+		}
+		boot.set("Starting the server")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out, err := runHouse(ctx, "start", h)
 	noteLog(out)
 	if err != nil {
-		boot.fail("Couldn't start ade.\n"+err.Error(), true)
+		boot.fail(whyNotStarted(h, err), true)
 		return false
 	}
 	boot.Lock()
