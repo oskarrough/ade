@@ -4383,6 +4383,7 @@ const browserPackages = new Map([
 	['pele', new URL('./', import.meta.resolve('pele'))],
 	['marked', new URL('./', import.meta.resolve('marked'))],
 	['diff', new URL('./libesm/', import.meta.resolve('diff/package.json'))],
+	['uqr', new URL('./', import.meta.resolve('uqr'))],
 ])
 async function servePackage(res, pathname, head = false) {
 	for (const [name, root] of browserPackages) {

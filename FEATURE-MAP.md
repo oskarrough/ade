@@ -52,7 +52,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share), `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share, --qr), `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
@@ -80,7 +80,7 @@ runner/
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli/
-  cli.js                 the API from a terminal; `link`, the owner's browser link (POST /api/link); `update` (POST /api/update); `runners`
+  cli.js                 the API from a terminal; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
   util.js                shared helpers: errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
@@ -190,7 +190,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
   settings.js            Settings: Sharing, Runners, Bots, Memory, Director, Modules, About arbe (Join another house, in arbe desktop) and Send feedback as Sections; the unsaved bar
-  people.js              Settings' Sharing, for everyone: the house's name, version and address, or Unreachable with the step that fixes Serve (server.js serveFix); the owner and each guest with their link (OwnLink, POST /api/link) and, for the owner, Copy link, Remove, Invite someone (the name, then its steps: Unreachable's fix, the share link with Open Tailscale, and Copy message) and Remove others
+  people.js              Settings' Sharing, for everyone: the house's name, version and address, or Unreachable with the step that fixes Serve (server.js serveFix); the owner and each guest with their link (OwnLink, POST /api/link; Link, QR its QR code in a popover, drawn with uqr) and, for the owner, Copy link, Remove, Invite someone (the name, then its steps: Unreachable's fix, the share link with Open Tailscale, and Copy message) and Remove others
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, arbe desktop's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …

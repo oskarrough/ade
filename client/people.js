@@ -9,6 +9,8 @@ import { report } from './notice.js'
 import { tidyName } from './runner.js'
 import { unmarked } from './agent.js'
 import { shortVersion } from './version.js'
+import { Popover } from './popover.js'
+import { renderSVG } from 'uqr'
 
 export const [invited, setInvited] = createSignal(
 	/** @type {{name: string, at: string, link: string | null, message: string | null}[]} */ ([]),
@@ -30,7 +32,7 @@ export const loadInvites = () =>
 			setMachine(got.machine)
 		})
 		.catch(report)
-/** The last invite made here, {name}, whose message step 2 copies */
+/** The last invite made here, {name, link}, whose message step 2 copies */
 const [shown, setShown] = createSignal(null)
 /** The asker's own link, shown until Settings closes */
 const [deviceLink, setDeviceLink] = createSignal('')
@@ -69,7 +71,23 @@ function Unreachable() {
 	</li>`
 }
 
-/** A link shown with its copy in the corner */
+/** A link as a QR code to scan with a phone, drawn only once its button is pressed, since the link is a key */
+function QR(props) {
+	let code
+	return html`<${Popover}
+		class="qr"
+		end=${true}
+		button=${html`<button type="button" class="small" title="Show it as a QR code to scan">QR</button>`}
+		onToggle=${(event) => {
+			code.innerHTML =
+				event.newState === 'open' ? renderSVG(props.link, { border: 2, pixelSize: 4 }) : ''
+		}}
+	>
+		<div ref=${(el) => (code = el)} role="img" aria-label="QR code of the link"></div>
+	<//>`
+}
+
+/** A link shown with its copy in the corner, and its QR code when `qr` is the link to draw */
 function Link(props) {
 	const [copied, setCopied] = createSignal(false)
 	const copy = () =>
@@ -79,9 +97,12 @@ function Link(props) {
 			.catch(report)
 	return html`<div class="command">
 		<pre>${() => props.link}</pre>
-		<button type="button" class="small" onClick=${(_event) => copy()}>
-			${() => (copied() ? 'Copied' : (props.label ?? 'Copy'))}
-		</button>
+		<span class="actions">
+			<button type="button" class="small" onClick=${(_event) => copy()}>
+				${() => (copied() ? 'Copied' : (props.label ?? 'Copy'))}
+			</button>
+			<${Show} when=${() => props.qr}><${QR} link=${() => props.qr} /><//>
+		</span>
 	</div>`
 }
 
@@ -122,7 +143,7 @@ function OwnLink() {
 		<p class="mute">
 			Open this on your own phone or laptop. It brings it in as you, so never send it to anyone.
 		</p>
-		<${Link} link=${deviceLink} />
+		<${Link} link=${deviceLink} qr=${deviceLink} />
 	<//>`
 }
 
@@ -132,8 +153,8 @@ export function Sharing() {
 	const add = busy(
 		async () => {
 			setError('')
-			const { name: who } = await write('/api/invites', { name: name().trim() })
-			setShown({ name: who })
+			const { name: who, link } = await write('/api/invites', { name: name().trim() })
+			setShown({ name: who, link })
 			setName('')
 			await loadInvites()
 		},
@@ -259,7 +280,7 @@ export function Sharing() {
 										? 'The message to send them'
 										: 'Invite someone for the message to send them'}
 							<${Show} when=${() => !unreachable() && message()}>
-								<${Link} link=${message} label="Copy message" />
+								<${Link} link=${message} label="Copy message" qr=${() => shown().link} />
 							<//>
 						</li>
 					</ol>

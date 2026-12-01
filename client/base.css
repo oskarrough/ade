@@ -207,10 +207,31 @@ h2 {
 		padding-right: calc(2 * var(--space-6));
 	}
 
-	button {
+	> :is(button, .actions) {
 		position: absolute;
 		top: var(--space-2);
 		right: var(--space-2);
+	}
+
+	> .actions {
+		display: flex;
+		gap: var(--space-1);
+	}
+
+	&:has(> .actions) pre {
+		padding-right: calc(3 * var(--space-6));
+	}
+}
+
+/* A link's QR code, dark on white in either theme so any camera reads it */
+.popover.qr {
+	--popover-width: 17rem;
+
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: var(--radius-small);
 	}
 }
 

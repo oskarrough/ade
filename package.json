@@ -51,6 +51,7 @@
 		"marked": "^18.3.0",
 		"pele": "^1.13.0",
 		"solid-js": "2.0.3",
+		"uqr": "0.1.3",
 		"ws": "8.21.0"
 	},
 	"devDependencies": {

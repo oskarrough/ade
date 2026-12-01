@@ -2422,7 +2422,7 @@ connect-runner {
 				padding-right: var(--space-2);
 			}
 
-			button {
+			> .actions {
 				position: static;
 				margin-top: var(--space-2);
 			}

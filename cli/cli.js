@@ -6,6 +6,7 @@ import { on, once } from 'node:events'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import WebSocket from 'ws'
+import { renderUnicodeCompact } from 'uqr'
 import { moveFromAde, ownerKeyHere } from '../server/modules.js'
 
 moveFromAde()
@@ -42,11 +43,13 @@ const usage = `arbe [--server url] <command>
                    call a runner something else: threads, bots and tasks that use it follow, and
                    a connected one keeps working under the new name
   stop <thread>    stop its agents and commands
-  link             on the house's machine: a link that brings a browser on another device in as the owner
+  link             on the house's machine: a link that brings a browser on another device in as the owner;
+                   --qr prints it as a QR code to scan with a phone
   invite <name>    a key with their name on it, and the message to send them: join this machine on
                    Tailscale, then open the link that brings their browser in as them. --share <link>
                    keeps the Tailscale share link for every invite after. Inviting again replaces the
-                   key. Invites are the only way in besides your own key
+                   key. Invites are the only way in besides your own key. --qr adds their link as a
+                   QR code
   uninvite <name>  take the invite back: its key opens nothing from the next request
   invites          who holds an invite
   import <runner> [session]
@@ -54,6 +57,9 @@ const usage = `arbe [--server url] <command>
                    or start a new thread from one, by id or path, and print "thread N"; --title names it
   export <dir>     with export on: fetch every thread, archived ones included, and write each as
                    Markdown and JSON into <dir>, resolved against this shell's folder`
+
+/** A link as a QR code in half-height blocks, its light squares in the terminal's text colour, for a dark terminal */
+const qr = (link) => renderUnicodeCompact(link, { border: 2 })
 
 /** @template {import("node:util").ParseArgsOptionsConfig} T
  * @param {T} options */
@@ -87,6 +93,7 @@ const {
 	after: { type: 'string' },
 	message: { type: 'string' },
 	share: { type: 'string' },
+	qr: { type: 'boolean' },
 	help: { type: 'boolean', short: 'h' },
 })
 
@@ -371,6 +378,7 @@ const commands = {
 		if (!ownerKey) throw new Error('No owner key here: run this on the house’s machine')
 		const { link, local, fix, servePort } = await api('POST', '/api/link')
 		console.log(link)
+		if (flags.qr) console.log(qr(link))
 		if (fix) console.log(unreachable(fix, servePort))
 		else if (local !== link) console.log(`On this machine: ${local}`)
 	},
@@ -380,7 +388,7 @@ const commands = {
 		const name = rest[0]
 		if (!name)
 			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
-		const { message, fix, servePort, share, machine } = await api('POST', '/api/invites', {
+		const { link, message, fix, servePort, share, machine } = await api('POST', '/api/invites', {
 			name,
 			...(flags.share !== undefined && { share: flags.share }),
 		})
@@ -391,6 +399,7 @@ const commands = {
 		console.log(
 			`${name} can use every runner in this house, yours included, and their agents run as you there. Send ${name} this:\n\n${message}`,
 		)
+		if (flags.qr) console.log(`\nOr have ${name} scan their link:\n${qr(link)}`)
 		if (!share)
 			console.log(
 				`\nSo they can reach this machine, share it in Tailscale at ${machine}, then add its reusable link once with \`arbe invite ${name} --share <link>\`.`,
