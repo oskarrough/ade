@@ -372,6 +372,7 @@ export function Composer(props) {
 			<${Show} when=${() => props.thread} keyed>
 				${(thread) => html`<${Stranded} thread=${thread} />`}
 			<//>
+			${() => props.children}
 			<${Show} when=${active}><${Notice} from=${from} /><//>
 			<${Show} when=${() => draft().images.length}>
 				<ul class="images" aria-label="Images to send">

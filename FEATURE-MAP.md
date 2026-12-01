@@ -134,7 +134,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold
     rows                 server-shaped messages laid out with agent turns, lasting calls, cuts and memory lines
     Asked                in a bot's home, a question another thread asked it (askedHere)
-    Message              one message: author, pick, fork link, waiting, Body, Images; `Cross` for one that crossed threads
+    Message              one message: author, pick, fork link, waiting, an agent's question (asks you, answered by), Body, Images; `Cross` for one that crossed threads
     Body, threadLink     a message's markdown; thread titles as links
     Images               a message's images; a click opens its thread's Lightbox
     Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
@@ -234,7 +234,7 @@ Where a feature lives:
 - Runners and keys: runner/protocol.js, runner/runner.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - `$ cmd`: server.js Shell, printed, shells.
-- Status dots and questions: server.js status/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestion.
+- Status dots and questions: server.js status/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestion; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer.
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.

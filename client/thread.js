@@ -378,9 +378,24 @@ export function Thread(props) {
 				}
 				return answer ? [question, answer] : [question]
 			})
+			// An agent's question for a person: open while it's the newest and no one but its asker has written since, as the
+			// inbox has it; else answered by whoever wrote first after it
+			const asks = new Map()
+			for (const [index, entry] of all.entries()) {
+				if (entry.data.waitingOnPerson !== true) continue
+				const by = all
+					.slice(index + 1)
+					.find((later) => !later.data.stopped && later.data.author !== entry.data.author)
+					?.data.author
+				asks.set(entry.id, by ? { asks: 'answered', answeredBy: by } : { asks: 'asked' })
+			}
+			const lastAsked = all.findLast((entry) => asks.has(entry.id))
+			if (lastAsked && asks.get(lastAsked.id).asks === 'asked')
+				asks.set(lastAsked.id, { asks: 'open' })
 			const said = shown.map((entry) => ({
 				key: entry.sentAt != null ? `local:${entry.sentAt}` : entry.id,
 				...shapeEntry(entry, props.id),
+				...asks.get(entry.id),
 				waiting: waiting(entry),
 			}))
 			// One cut line, the newest compaction's; what the agent reads as lines folds into them, unless opened from it
@@ -490,6 +505,8 @@ export function Thread(props) {
 	const [viewing, setViewing] = createSignal(null)
 	/** A message's own row, if it has one here rather than inside an ask line or folded into memory */
 	const rowOf = (entry) => rows.find((row) => row.entry?.id === entry && !row.thread)
+	/** The thread's open question, for the strip above the composer */
+	const openQuestion = createMemo(() => rows.findLast((row) => row.asks === 'open'))
 	/** Scrolls to a message's row, bringing it on screen first if it's above the rows shown */
 	const showRow = (entry) => {
 		const row = rowOf(entry)
@@ -975,7 +992,24 @@ export function Thread(props) {
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>
-			<${Composer} thread=${() => props.id} />
+			<${Composer} thread=${() => props.id}>
+				<${Show} when=${openQuestion}>
+					${(row) => html`
+						<p class="notice asks" role="status">
+							<button
+								type="button"
+								class="ghost"
+								title="Show the question"
+								onClick=${(_e) => showRow(row().entry.id)}
+							>
+								<span style=${() => tintOf(homeOf(row().entry.data))}
+									>${() => authorLabel(row().entry.data.author)}</span
+								>${() => ` asks: ${(row().entry.data.body ?? '').trim().split('\n')[0]}`}
+							</button>
+						</p>
+					`}
+				<//>
+			<//>
 			<${Lightbox}
 				images=${images}
 				image=${viewing}
@@ -1046,13 +1080,35 @@ function Message(props) {
 				mine: row().voice === 'mine',
 				person: row().voice === 'said' && isPerson(row().speaker),
 				waiting: props.waiting,
-				same: row().voice === 'said' && !row().name,
+				same: row().voice === 'said' && !row().name && !row().asks,
+				question: !!row().asks,
+				open: row().asks === 'open',
 			})}
 		>
 			<${Switch}
 				fallback=${html`
-					<${Show} when=${() => row().name}>
-						<${Name} author=${() => row().name} home=${() => homeOf(data())} to=${() => row().to} />
+					<${Show}
+						when=${() => row().asks}
+						fallback=${html`
+							<${Show} when=${() => row().name}>
+								<${Name}
+									author=${() => row().name}
+									home=${() => homeOf(data())}
+									to=${() => row().to}
+								/>
+							<//>
+						`}
+					>
+						<small class="meta" title=${() => data().author}
+							><span style=${() => tintOf(homeOf(data()))}>${() => authorLabel(data().author)}</span
+							>${() => (row().asks === 'open' ? ' asks you' : ' asked you')}<${Show}
+								when=${() => row().answeredBy}
+								>${', answered by '}<span
+									style=${() => (isPerson(row().answeredBy) ? colorOf(row().answeredBy) : '')}
+									>${() => authorLabel(row().answeredBy)}</span
+								><//
+							></small
+						>
 					<//>
 					<${Show} when=${() => row().clamp} fallback=${html`<${Body} data=${() => data()} />`}>
 						<${Clamp}><${Body} data=${() => data()} /><//>
