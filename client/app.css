@@ -1443,8 +1443,7 @@ button.list-toggle {
 		}
 
 		.dot {
-			width: 0.75rem;
-			height: 0.75rem;
+			--dot: 0.75rem;
 		}
 
 		> .taken .dot {
@@ -2047,7 +2046,7 @@ svg.ring {
 	.rows > li {
 		> .dot {
 			align-self: start;
-			margin-top: calc((var(--control) - var(--dot)) / 2);
+			margin-top: calc((var(--control) - 1lh) / 2);
 		}
 
 		.revoke {
@@ -2416,6 +2415,11 @@ connect-runner {
 			position: absolute;
 			top: 2px;
 			right: 0;
+			height: var(--dot);
+
+			&::before {
+				display: block;
+			}
 		}
 	}
 
@@ -3153,7 +3157,6 @@ body.resizing {
 			}
 
 			> .dot {
-				align-self: center;
 				margin-right: var(--space-2);
 			}
 
@@ -3201,7 +3204,6 @@ body.resizing {
 
 			> .dot {
 				flex: none;
-				align-self: center;
 			}
 
 			> a {

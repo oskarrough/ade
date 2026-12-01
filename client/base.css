@@ -544,33 +544,42 @@ input[type='checkbox'] {
 	color: var(--mute);
 }
 
+/* A dot is a line of text whose one glyph is a circle on the x-height's middle, so it sits on the words beside it whether it's inline, in a row or atop one. Its state is its colour. */
 .dot {
 	display: inline-block;
 	width: var(--dot);
-	height: var(--dot);
-	border-radius: var(--radius-circle);
-	background: var(--line);
+	color: var(--line);
 	flex: none;
 
+	&::before {
+		content: '';
+		display: inline-block;
+		width: var(--dot);
+		height: var(--dot);
+		vertical-align: middle;
+		border-radius: var(--radius-circle);
+		background: currentColor;
+	}
+
 	&.on {
-		background: var(--ok);
+		color: var(--ok);
 	}
 
 	&.blocked {
-		background: var(--wait);
+		color: var(--wait);
 	}
 
 	&.working {
-		background: var(--ok);
+		color: var(--ok);
 		animation: blink 1s ease-in-out infinite;
 	}
 
 	&.done {
-		background: var(--pick);
+		color: var(--pick);
 	}
 
 	&.error {
-		background: var(--danger);
+		color: var(--danger);
 	}
 }
 
@@ -808,10 +817,6 @@ button[data-danger]:focus-visible:not(:disabled) {
 	padding: var(--space-2);
 	border-radius: var(--radius-small);
 
-	> .dot {
-		margin-top: var(--space-2);
-	}
-
 	/* An icon centred on the first line, so a two-line row's chevron or check stays beside its title. */
 	> svg.icon {
 		margin-top: calc((var(--text-ui-line) - var(--icon)) / 2);
@@ -827,13 +832,9 @@ button[data-danger]:focus-visible:not(:disabled) {
 	}
 }
 
-/* A runner heading is one line: its dot sits on the name's centre, not a two-line row's top. */
+/* A runner heading is one line. */
 .model-controls li > .who {
 	align-items: center;
-
-	> .dot {
-		margin-top: 0;
-	}
 }
 
 .rows > li:has(> .row:only-child) {

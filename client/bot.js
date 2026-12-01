@@ -162,7 +162,7 @@ export function BotSettings(props) {
 					title="The colour it gets by the order bots were made"
 					onClick=${() => setColor(null)}
 				>
-					<span class="dot" style=${() => `background: ${paint(props.bot.defaultColor)}`}></span>
+					<span class="dot" style=${() => `color: ${paint(props.bot.defaultColor)}`}></span>
 					Default
 				</button>
 				<${For} each=${hues}
@@ -175,7 +175,7 @@ export function BotSettings(props) {
 							title=${() => (holder(hue) ? `${holder(hue)}'s colour` : '')}
 							onClick=${() => setColor(hue)}
 						>
-							<span class="dot" style=${`background: ${paint(hue)}`}></span>
+							<span class="dot" style=${`color: ${paint(hue)}`}></span>
 						</button>`}<//
 				>
 			</div>
