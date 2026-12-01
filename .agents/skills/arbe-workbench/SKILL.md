@@ -65,6 +65,18 @@ A change to how transcript rows, sidebar dots or reply labels render gets checke
 - Bombadil's npm package holds only a binary and `.d.ts` files; its source, default actions and properties included, is github.com/antithesishq/bombadil at the tag of its version in package.json (`lib/bombadil/src/specification/` for the spec library, `lib/bombadil-cli/src/browser.rs` for flags). Its origin and `--allow-url` take only `http`, `https` and `file` (`*://` means either of the first two, `<all_urls>` anything); `chrome-error://` and `about:` are refused.
 - `pnpm fuzz --crash [--seed n] [--kills 100]` holds the server to "a restart or a crash loses nothing": it keeps a scratch house busy (slow turns, side questions, scheduled tasks, drafts, forks), kills it with SIGKILL 100 times, and after each restart checks nothing is lost, doubled or answered twice; every 20 kills it lets the house settle and checks everything was answered or failed with an error, and every task ran once. About three minutes on one core. It prints `nothing broke` or the first violation with its seed; the store and its log stay in `.work/fuzz/crash-<time>/` to open with sqlite3 or a server of your own. A replay repeats the moves, not the timing.
 
+## The Docker box
+
+Check `arbe runner --docker`'s box with plain `docker` commands, never a pty harness or a fresh `--no-cache` build.
+
+- Rebuild the image from your `runner/box.js`; past the first build Docker's cache makes a script change take about a second:
+  ``node -e "process.stdout.write(require('fs').readFileSync('runner/box.js','utf8').match(/dockerfile = String.raw\`([^\`]*)\`/)[1])" | docker build -q -t arbe-runner -``
+- Give it a scratch home, never a real runner's `arbe-runner-<name>` volume, which holds that runner's logins: `docker volume create arbe-runner-scratch`.
+- Tools and files, as the agents' user, skipping the firewall: `docker run --rm --entrypoint sh -u node -v arbe-runner-scratch:/home/node arbe-runner -c 'id -un; which pi claude agy git'`.
+- Through the firewall, as the box really starts: `docker run --rm --cap-add NET_ADMIN -v arbe-runner-scratch:/home/node arbe-runner sh -c 'curl -sS -m 3 http://host.docker.internal:3000 || echo blocked'`.
+- A model sign-in needs a human: hand Oskar the exact line, `docker run -it --rm --cap-add NET_ADMIN -v arbe-runner-<name>:/home/node arbe-runner pi`, then `/login`, and wait for him.
+- Done: `docker volume rm arbe-runner-scratch`.
+
 ## Packaging
 
 After packaging changes, prove npm and npx installs; Chord's optional `ws` peer must fit the root range.
