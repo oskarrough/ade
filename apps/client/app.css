@@ -212,6 +212,11 @@ agent-memory {
 	}
 }
 
+/* Archived isn't a thread it makes, so its word reads like its count, not like the rows above it. */
+.thread-list li.new.archived-row > .row {
+	color: var(--mute);
+}
+
 /* A new row reads like the rows it makes, in their ink, its + where their dot sits; the muted headings above are the only labels. */
 :is(.thread-list, .thread-family) li.new .plus {
 	flex: none;

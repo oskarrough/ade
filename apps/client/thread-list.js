@@ -128,7 +128,7 @@ export function ThreadList() {
 							${(thread) => html`<${ThreadItem} thread=${() => thread} />`}
 						<//>
 						<${Show} when=${() => archivedThreads.length}>
-							<li class="new">
+							<li class="new archived-row">
 								<button type="button" class="row" onClick=${() => setArchivedPage(true)}>
 									<span class="plus" aria-hidden="true"></span>
 									Archived
