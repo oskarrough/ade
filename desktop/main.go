@@ -117,20 +117,52 @@ func inviteKey(raw string) string {
 	return key
 }
 
-// keyFlag is how SetServer hands an invite's key to the app it relaunches,
-// which opens the page with it as a browser would and drops it at once, so it
-// is never saved, logged or passed to a later relaunch.
-const keyFlag = "-key="
-
-// withoutKey is the app's arguments without the key a switch handed over.
-func withoutKey(args []string) []string {
-	kept := []string{}
-	for _, arg := range args {
-		if !strings.HasPrefix(arg, keyFlag) && !strings.HasPrefix(arg, "-"+keyFlag) {
-			kept = append(kept, arg)
-		}
+// keyPath is where SetServer leaves an invite's key for the app it
+// relaunches, readable by this user alone, beside settings.json but never in
+// it, and out of the process list, where an argument would show it.
+func keyPath() string {
+	if dir := filepath.Dir(settingsPath()); settingsPath() != "" {
+		return filepath.Join(dir, "invite.key")
 	}
-	return kept
+	return ""
+}
+
+// handKey leaves the key for the next start. A relaunch that doesn't happen
+// takes it back: the app still running a while after asking for one.
+func handKey(key string) error {
+	file := keyPath()
+	if file == "" {
+		return fmt.Errorf("no folder to keep the invite in")
+	}
+	_ = os.Remove(file)
+	if err := os.WriteFile(file, []byte(key), 0o600); err != nil {
+		return fmt.Errorf("couldn't keep the invite for the restart: %w", err)
+	}
+	go func() {
+		time.Sleep(15 * time.Second)
+		_ = os.Remove(file)
+	}()
+	return nil
+}
+
+// takeKey is the key the app that relaunched this one left, deleted as it's
+// read; one older than a minute is a relaunch that never came, and opens
+// nothing.
+func takeKey() string {
+	file := keyPath()
+	if file == "" {
+		return ""
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return ""
+	}
+	data, err := os.ReadFile(file)
+	_ = os.Remove(file)
+	if err != nil || time.Since(info.ModTime()) > time.Minute {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
 
 func sameOrigin(raw string) bool {
@@ -228,11 +260,12 @@ func (Desktop) SetServer(raw string) error {
 	s := loadSettings()
 	s.URL, s.Last = found, ""
 	saveSettings(s)
-	if key == "" {
-		mygo.App.Relaunch()
-	} else {
-		mygo.App.Relaunch(append(withoutKey(os.Args[1:]), keyFlag+key)...)
+	if key != "" {
+		if err := handKey(key); err != nil {
+			return err
+		}
 	}
+	mygo.App.Relaunch()
 	return nil
 }
 
@@ -610,15 +643,13 @@ func main() {
 	flagHouse := flag.String("house", "", `start arbe in this folder when it's down, e.g. ~/sites/arbe2 ("off" never does)`)
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "arbe")`)
 	flagURL := flag.String("url", "", "the arbe server, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
-	flagKey := flag.String(strings.Trim(keyFlag, "-="), "", "")
 	flag.Parse()
-	key := *flagKey
 	firstLaunch = *flagURL == "" && loadSettings().URL == ""
-	os.Args = append(os.Args[:1], withoutKey(os.Args[1:])...)
 
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
+	key := takeKey()
 	mygo.Bind(Desktop{})
 	mygo.App.OnQuit(func() { stopWaking() })
 	// The starting page, its fonts and arbe's styles, which it can't load from
