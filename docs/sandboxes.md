@@ -8,13 +8,13 @@ curl -fsSL https://<machine>.ts.net/connect-runner | ARBE_KEY=air_… sh -s -- -
 
 or, with arbe installed, `arbe runner --docker --server https://<machine>.ts.net --name box --dir ~/code/project`.
 
-The box sees only the folders you name, at the same paths, and has a home of its own. Agents in it find no `~/.ssh`, no other projects and no Windows drives. It has git, node, pi, Claude Code, Codex and agy. Your pi extensions come along; your logins don't.
+The box sees only the folders you name, at the same paths, and has a home of its own. Agents in it find no `~/.ssh`, no other projects and no Windows drives. It has git, gh, node, pi, Claude Code, Codex and agy. Your pi extensions come along; your logins don't.
 
 ## Its first start
 
-The first start builds the image, which takes a few minutes. Then the box stops and asks for a model login. Add `--login` to the same line, and you get a shell in the box: sign in to Claude Code with `claude`, to Codex with `codex login --device-auth`, to Antigravity with `agy`, then connect pi to them with `pi` and `/login`. Any of them can be skipped; one login is enough. Type `exit` and start the box again without `--login`. The login stays in a Docker volume, `arbe-runner-box`, so it survives restarts. `docker volume rm arbe-runner-box` throws it away.
+The first start builds the image, which takes a few minutes. Then the box stops and asks for a model login. Add `--login` to the same line, and you get a shell in the box: sign in to Claude Code with `claude`, to Codex with `codex login --device-auth`, to Antigravity with `agy`, then connect pi to them with `pi` and `/login`. Any of them can be skipped; one login is enough. To push, also run `gh auth login` with a fine-grained token scoped to just that repo, `gh auth setup-git`, and `git config --global user.name` and `user.email`. Type `exit` and start the box again without `--login`. The login stays in a Docker volume, `arbe-runner-box`, so it survives restarts. `docker volume rm arbe-runner-box` throws it away.
 
-Whoever uses the box spends that login. A subscription works, but it's yours they're spending; an API key with a spending cap puts a ceiling on it.
+Whoever uses the box spends that login. A subscription works, but it's yours they're spending; an API key with a spending cap puts a ceiling on it. Likewise, whoever uses the box pushes as its GitHub login.
 
 ## What it needs
 

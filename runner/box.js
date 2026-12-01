@@ -4,7 +4,7 @@ import path from 'node:path'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 /**
- * The box: git, node, pi, Claude Code, Codex and agy, and a firewall in front of Docker Desktop's ways back to this machine's
+ * The box: git, gh, node, pi, Claude Code, Codex and agy, and a firewall in front of Docker Desktop's ways back to this machine's
  * localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
  * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as `node` with every
  * capability dropped, so they can't take the firewall down. npm skips install scripts, so Claude Code's, which puts its
@@ -17,6 +17,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-cer
  && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code @openai/codex \
  && cd /usr/local/lib/node_modules/@anthropic-ai/claude-code && node install.cjs && cd / \
  && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli.gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
+ && apt-get update && apt-get install -y --no-install-recommends gh \
+ && rm -rf /var/lib/apt/lists/*
 COPY --chmod=755 <<'SH' /usr/local/bin/box
 #!/bin/sh
 set -e
@@ -149,7 +153,7 @@ function ready(name) {
 	return true
 }
 
-/** A shell in the box's home, as `arbe runner --docker --login`, to sign in to its models. Answers its exit code. */
+/** A shell in the box's home, as `arbe runner --docker --login`, to sign in to its models and GitHub. Answers its exit code. */
 export async function boxLogin({ name }) {
 	if (!ready(name)) return 1
 	console.log(
@@ -162,8 +166,15 @@ export async function boxLogin({ name }) {
 			'  agy                        Antigravity, with your Google account',
 			'  pi                         then /login, to connect pi to them or to another provider',
 			'',
+			'To push to GitHub, best with a fine-grained token for just the repo (github.com/settings/personal-access-tokens):',
+			'',
+			'  gh auth login              paste the token when asked',
+			'  gh auth setup-git          so git pushes with it',
+			'  git config --global user.name "Your Name"',
+			'  git config --global user.email you@example.com',
+			'',
 			`Type exit when you're done, and start ${name} again without --login.`,
-			`Anyone using ${name} spends these logins.`,
+			`Anyone using ${name} spends these logins, and pushes as that GitHub login.`,
 			'',
 		].join('\n'),
 	)
