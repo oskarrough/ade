@@ -30,7 +30,7 @@ curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.
 Or run it via npx:
 
 ```bash
-npx --allow-git=all github:oskarrough/arbe2#semver:*
+npx --allow-git=all 'github:oskarrough/arbe2#semver:*'
 ```
 
 > Note, arbe requires that you have [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) logged in to a model provider (`npm i -g @earendil-works/pi-coding-agent`, `pi`, `/login`). The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
