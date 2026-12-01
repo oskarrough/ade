@@ -11,14 +11,13 @@ import {
 	configDir,
 	done,
 	kill,
+	routed,
+	say,
 	newest,
 	repo,
-	routed,
 	runner,
-	say,
 	scriptedRunner,
 	server,
-	shareRunners,
 	text,
 	until,
 	view,
@@ -27,8 +26,6 @@ import {
 // A second of quiet: room for the @mention below to land before the pick starts
 writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ director: { burst: 1 } }))
 await server({ MODULES: '+bots,-auto-title,-memory' })
-// Guests here ask agents on the owner's runners
-shareRunners()
 const { id } = (await api('POST', '/api/threads', { title: 'saved first' })).json
 /** What the thread held when each pick began, and what each pick read */
 const picks = []

@@ -1,10 +1,12 @@
 # Security
 
-A runner runs only its owner's work until they share it. Share one, in Settings → Runners, and everyone in your house can run agents on it, and those agents run as you on that machine: a friend can read anything your user there can, your SSH private keys, API keys in `.env` files, the owner key, browser sessions, your notes.
+Letting someone into your house means they can use every runner in it, yours included, and their agents run as you on your machines. On any shared runner, a friend can read anything your user there can: your SSH private keys, API keys in `.env` files, the owner key, browser sessions, your notes.
 
-That's on purpose. Steering agents together is the point, so share a machine that holds nothing you'd mind, a VPS or a runner started as a separate OS user.
+That's on purpose. Steering agents together is the point.
 
 Owner-only controls are about who runs the settings. They're not a security line.
+
+A machine that holds things you won't share gets `--owner`, which keeps its runner to yourself, or runs its runner as a separate OS user, or lives on a VPS.
 
 Arbe has no accounts and no hosted platform. You run it yourself, as the desktop app or as a Node server, and it trusts how a request arrived, never a name the request gives. Arbe has no sandbox.
 
@@ -21,11 +23,11 @@ A public address, or a tunnel other than Tailscale, isn't built or supported.
 
 ## What they can do
 
-Each runner has an owner: whoever made it, or the house owner for the server's own runner and any other with no maker recorded. Only its owner's work runs on it, unless they turn on "Shared with everyone in this house" on its row in Settings → Runners; then everyone's does, and anyone can read whatever that runner's user can, the owner key too. Only its owner turns that on or off; the owner can't share a guest's runner. A runner starts private.
+Everyone in the house, owner and guests alike, shares every runner, the server's own included, and can read whatever that runner's user can, the owner key too. Start a runner with `--owner` to keep it to yourself.
 
 Guests can't change settings, restart the server, remake the SQL tables, see invites or read a hook's secret. Anyone can make bots and scheduled tasks; only the owner or a bot's maker changes or forgets it, and only the owner or whoever a task runs as edits, cancels, pauses, resumes, moves or runs it early. Archiving a thread ends its tasks.
 
-A guest can add a runner of their own, under a name no runner has had. It's theirs, private like any other until they share it, when it runs everyone's agents as that guest's user. Only its maker gives it a new key; its maker or the owner revokes it. Names never change hands, even once revoked, and the server's own runner and every runner the owner made are the owner's.
+A guest can add a runner of their own, under a name no runner has had. It's shared like the rest and runs everyone's agents as that guest's user. Only its maker gives it a new key; its maker or the owner revokes it. Names never change hands, even once revoked, and the server's own runner and every runner the owner made are the owner's.
 
 ## Agents
 
@@ -36,17 +38,6 @@ An agent never writes as the owner, on any runner. It posts, asks and schedules 
 - A runner strips `ARBE_KEY` and `ARBE_OWNER_KEY` from what its agents run.
 
 A bot can change itself in its home thread, including when a guest asks it to.
-
-What runs on a runner runs for someone, and only its owner, or anyone once it's shared, gets it:
-
-- A person's message, command or new thread runs for its author: asking an agent or bot on a runner they may not use is refused with a 403 that says why, and nothing is saved. Moving an agent onto such a runner is refused too.
-- A message the director picks for runs for its author; a pick they may not use asks nobody, and the message says why.
-- An @mention of a bot asks the bot on its own runner, for whoever wrote it: a guest @mentioning a bot that lives on your private runner is refused.
-- A scheduled task, and a hook that fires one, runs for whoever scheduled it: a run they may not put on a runner posts its instructions, asks nobody, and says why. Its check script, which runs with an agent's tools, is refused the same way and counts as a failed check.
-- An agent runs with its runner's owner's rights: when it posts, asks, schedules, @mentions a bot or runs a command on another runner, it may use its own runner and whatever that runner's owner may. An agent on a shared runner could be working for anyone, so beyond its own it reaches only shared runners.
-- A fork runs nothing: its agents answer the next message, which is checked as above.
-- House work, a thread's title, memory and recap, and the director's choice, use a model with no tools, on the thread agent's runner; when that's offline, only on a runner that agent may use.
-- Matrix's people aren't the house's: a Matrix room only reaches shared runners.
 
 ## How the server decides
 
@@ -59,7 +50,7 @@ The rest is for whoever changes the code: `whoSent` and `answersTo` in server/se
 
 An invite link carries its key after `#key=`; the page trades it for the cookie and drops it from the address. A link whose key opens nothing, or a browser whose invite was taken back, gets a page that says so and nothing else. Inviting someone again replaces their key and closes what the old one opened. Uninviting works from the next request: the key opens nothing, their sockets close, their runners' keys go and the tasks that run as them end. An invite under the owner's name opens nothing.
 
-A runner shows its key, `air_…`, as a bearer, and keeps it in `~/.config/arbe/key.<name>` (mode 600); the server's own runner holds its key in memory only. A new key for a name cuts off the old one. The server decides which runner takes whose work (`runsFor`); the runner enforces `--read-only`, which refuses writes and commands.
+A runner shows its key, `air_…`, as a bearer, and keeps it in `~/.config/arbe/key.<name>` (mode 600); the server's own runner holds its key in memory only. A new key for a name cuts off the old one. The server enforces `--owner` and `--allow`; the runner enforces `--read-only`, which refuses writes and commands.
 
 Hooks (`+hooks`, off by default) open a third listener, the only one meant for the internet: `POST /hooks/<task id>` and nothing else, with a secret per task and caps on size, time and load. Publishing it with `tailscale funnel` is yours to do; arbe never turns Funnel on. Matrix (`+matrix`, off by default) lets the people in `MATRIX_USERS` ask an agent from a room.
 

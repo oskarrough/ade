@@ -82,8 +82,8 @@ export function People(props) {
 					<small
 						>${() =>
 							props.on
-								? 'Only you and people with an invite get in, tailnet friends included. Each invited person can use the runners shared with everyone.'
-								: 'Anyone on your tailnet gets in under their Tailscale login and can use the runners shared with everyone. Invites open nothing until this is on.'}</small
+								? 'Only you and people with an invite get in, tailnet friends included. Each invited person can use every runner in the house, yours included.'
+								: 'Anyone on your tailnet gets in under their Tailscale login and can use every runner in the house, yours included. Invites open nothing until this is on.'}</small
 					>
 				</div>
 				<${Switch}

@@ -2,23 +2,22 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
+	createThread,
+	postEntry,
 	answered,
 	answers,
 	api,
 	brief,
 	check,
 	conversationOf,
-	createThread,
 	dir,
 	done,
 	kill,
 	person,
-	postEntry,
 	quiet,
 	runner,
 	server,
 	settled,
-	shareRunners,
 	sleep,
 	text,
 	until,
@@ -26,8 +25,6 @@ import {
 } from './lib.js'
 
 let srv = await server()
-// Guests here ask agents on the owner's runners
-shareRunners()
 let laptop = await runner('laptop')
 
 const id = await createThread('test')

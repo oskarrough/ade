@@ -287,43 +287,6 @@ if (oldMembers) {
 	)
 }
 /**
- * A store from before runners belonged to whoever made them holds the `owner` and `allow` each runner connected with,
- * which nothing reads now: a runner runs its owner's work alone until they share it (`runsFor`), so every runner is
- * private from here on. The server drops those fields before it opens the store, under its lock and in one
- * transaction, after a copy of the store goes beside it.
- */
-const oldRunners = String.raw`document_id in (select id from documents where kind = '"arbe.runners"') and exists (select 1 from json_each(content) runner where runner.value -> '$.owner' is not null or runner.value -> '$.allow' is not null)`
-const runnersWithOwners = (() => {
-	if (!existsSync(file)) return false
-	const db = new DatabaseSync(file, { readOnly: true })
-	try {
-		return Boolean(db.prepare(`select 1 from document_revisions where ${oldRunners} limit 1`).get())
-	} catch (error) {
-		if (/no such table/.test(error.message)) return false
-		throw error
-	} finally {
-		db.close()
-	}
-})()
-if (runnersWithOwners) {
-	const backup = [
-		`${file}.before-private-runners`,
-		`${file}.before-private-runners-${Date.now()}`,
-	].find((name) => !existsSync(name))
-	const convert = String.raw`update document_revisions set content = (select json_group_object(runner.key, json(json_remove(runner.value, '$.owner', '$.allow'))) from json_each(content) runner) where ${oldRunners}`
-	const db = new DatabaseSync(file)
-	try {
-		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
-		unconverted ??= backup
-		db.exec(`begin immediate; ${convert}; commit`)
-	} finally {
-		db.close()
-	}
-	console.log(
-		`converted runners to belong to whoever made them, each private until its owner shares it in Settings → Runners; the store as it was is in ${backup}`,
-	)
-}
-/**
  * A store from before bots had ids keys each bot by its name, in the bots document and in every thread it's in, so a
  * rename moved it everywhere. Bots are keyed by their home thread's id now. The server converts such a store before it
  * opens it, under its lock and in one transaction, after a copy of the store goes beside it (`convertBots`).
@@ -672,6 +635,8 @@ function loginList(logins) {
 		throw new Error('ownerLogins is a list of tailnet logins, like ana@github')
 	return logins.map((login) => login.toLowerCase())
 }
+/** A person a runner names: a tailnet login, `ana@github`, as Serve names them; any other name as it is, the owner's */
+const personal = (name) => (name.includes('@') ? personName(name) : name)
 const nobody = (serve, req) =>
 	invitesOn && cookieKey(req)
 		? // Only a key that once opened the house becomes the cookie
@@ -712,8 +677,6 @@ const Runners = sessionDoc('arbe.runners', () => ({}))
 const Keys = sessionDoc('arbe.keys', () => ({}))
 /** Who made each runner a guest made, by its name, kept after its key is revoked; one made by the owner isn't here */
 const Makers = sessionDoc('arbe.makers', () => ({}))
-/** The runners their owners share with everyone in the house, by name; any other is private */
-const Shared = sessionDoc('arbe.shared', () => ({}))
 /** Each invite, by the name on it: `{key, at}`, `key` the SHA-256 of the key it gave */
 const Invites = sessionDoc('arbe.invites', () => ({}))
 /** The name the server's own runner got the first time, kept so a new hostname doesn't make it another runner */
@@ -1112,9 +1075,9 @@ registry.install(
 				replay: 'safe',
 				execute: async (_args, api) => {
 					const own = api.env?.id.replace(/^runner:/, '')
-					const [all, may] = [await known(), await runsFor(`@${own}`)]
+					const all = await known()
 					const lines = Object.entries(all)
-						.filter(([name]) => !may(name))
+						.filter(([name]) => mayRun(own, name, all))
 						.map(([name, runner]) =>
 							[
 								name,
@@ -1140,6 +1103,13 @@ registry.install(
 	}),
 )
 registry.install(defineExtension({ name: 'arbe', tasks: [Anchor, Admit, Deliver, Shell] }))
+function mayRun(own, name, all) {
+	try {
+		return Boolean(all[name]) && (reach([{ runner: name }], `@${own}`, all), true)
+	} catch {
+		return false
+	}
+}
 /** `bash` with an optional `runner`: the command runs there, in its folder; the conversation stays where it is */
 function anyRunner(bash) {
 	const { command, timeout } = bash.parameters.properties
@@ -1160,8 +1130,7 @@ function anyRunner(bash) {
 			if (!name || name === own) return bash.execute(args, api, context)
 			const all = await known()
 			if (!all[name]) throw new Error(`No runner named ${name}; \`runners\` lists them`)
-			const refused = (await runsFor(`@${own}`))(name)
-			if (refused) throw new Error(refused)
+			if (!mayRun(own, name, all)) throw new Error(`${name} doesn't take work from ${own}`)
 			if (!runners.isOnline(name)) throw new Error(`${name} is offline`)
 			const env = remoteEnv(runners, name, all[name].dir)
 			return bash.execute(args, Object.create(api, { env: { value: env } }), context)
@@ -1504,33 +1473,15 @@ async function modelOn(name, runner, asked, signal, useDefaultThinking) {
 	return { model: ref, ...(level ? { thinkingLevel: level } : {}) }
 }
 
-/**
- * Where `by` may put agents to work, as a function of a runner's name that says why not, or '' where it may. A runner
- * runs its owner's work, its maker's or, with no maker, the house owner's, unless its owner shares it with everyone.
- * A person is `by` by name. An agent, `@runner`, works with its own runner's owner's rights and always on its own
- * runner; on a shared runner it could be anyone's, so elsewhere only on shared ones. Read in `tx` when given.
- */
-async function runsFor(by, tx = undefined) {
-	const [makers, shared] = tx
-		? [await tx.doc(Makers), await tx.doc(Shared)]
-		: [
-				(await harness.snapshot(Makers, context)) ?? {},
-				(await harness.snapshot(Shared, context)) ?? {},
-			]
-	const ownerOf = (name) => makers[name] ?? owner
-	const from = typeof by === 'string' && by.startsWith('@') ? by.slice(1) : undefined
-	const person = from === undefined ? by : shared[from] ? undefined : ownerOf(from)
-	return (name) =>
-		shared[name] || name === from || (person !== undefined && person === ownerOf(name))
-			? ''
-			: `${name} is ${ownerOf(name)}'s private runner, so it runs only their work. Settings → Runners shows which runners you can use.`
-}
-/** Throws, as a 403, unless `by` may put to work every runner `to` names (`runsFor`) */
-async function reach(to, by, tx = undefined) {
-	const may = await runsFor(by, tx)
-	for (const { runner } of to) {
-		const refused = may(runner)
-		if (refused) throw Object.assign(new Error(refused), { status: 403 })
+function reach(to, by, available) {
+	for (const { runner: name } of to) {
+		const { owner, allow = [] } = available[name]
+		if (owner && by !== owner && by !== `@${name}` && !allow.includes(by)) {
+			throw Object.assign(
+				new Error(`${name} takes work only from ${[owner, ...allow].join(', ')}`),
+				{ status: 403 },
+			)
+		}
 	}
 }
 
@@ -1792,7 +1743,7 @@ async function post(tx, threadId, message, options = {}) {
 		if (!recipient) throw new Error('Only an agent can post from another thread')
 		by = `@${(await agentOf(recipient.conversation, nameOf(row, recipient.conversation), tx)).runner}`
 	}
-	await reach(message.to ?? [], by, tx)
+	await reach(message.to ?? [], by, await tx.doc(Runners))
 	if (options.member || options.opener) message = { ...message, posted: true }
 	const entry = await append(tx, threadId, message, options)
 	/** A bot that opens a thread joins it after its first message, which it has said and so never reads back */
@@ -1928,12 +1879,9 @@ async function route(
 		if (row.paused && to.length) [to, picked] = [[], PAUSED]
 	}
 	try {
-		await reach(to, data.author, tx)
+		await reach(to, data.author, await tx.doc(Runners))
 	} catch (error) {
-		;[to, picked] = [
-			[],
-			error.status === 403 ? error.message : `Pick failed: ${errorLine(error, 'director')}`,
-		]
+		;[to, picked] = [[], `Pick failed: ${errorLine(error, 'director')}`]
 	}
 	const behind = {}
 	for (const key of to.map((one) => keyOf(storedTo(one))))
@@ -2209,8 +2157,15 @@ async function outcome(threadId, agent, settled, mine) {
 	/** A bot's answer that @mentions another bot here asks it, as the director allows, if its runner takes work from this one */
 	const directed =
 		done && key !== AGENT && (await direct?.(threadId, { author: name, body, answer: true }, false))
-	const may = directed && (await runsFor(`@${(await agentOf(agent, key)).runner}`))
-	const to = (directed?.to ?? []).filter((to) => !may(to.runner))
+	const runners = directed && (await known())
+	const by = directed && `@${(await agentOf(agent, key)).runner}`
+	const to = (directed?.to ?? []).filter((to) => {
+		try {
+			return (reach([to], by, runners), true)
+		} catch {
+			return false
+		}
+	})
 	const told = [
 		{
 			thread: threadId,
@@ -2975,10 +2930,10 @@ function written(input) {
 	const body = images ? (input.body ?? '').trim() : field(input.body, 'body')
 	return { images, body, command: !images && body.match(/^\$\s+([\s\S]+)/)?.[1] }
 }
-/** Whether a message may ask whom it asks: runners that take its author's work, a command one, a thread one agent */
+/** Whether a message may ask whom it asks: a command one runner, which takes work from its author; a thread one agent */
 async function mayAsk(to, author, command) {
 	if (command && !to.length) throw new Error('Pick a runner to run the command on')
-	await reach(to, author)
+	if (command) reach(to, author, await known())
 	if (!command && to.filter((to) => !to.name).length > 1)
 		throw new Error('A thread has one agent: ask one model here, plus any bots')
 }
@@ -3039,7 +2994,7 @@ function pickOf(pick) {
  * An agent in a thread moved in place to another runner, as asking it there would move it: its model and thinking,
  * its folder starting over there. What it waits to answer, and a turn held up by the runner it leaves, go with it.
  */
-async function moveAgent(threadId, input, person) {
+async function moveAgent(threadId, input) {
 	const runner = field(input.runner, 'runner')
 	const { agents } = await conversation(threadId).then(() => thread(threadId))
 	const key = Object.keys(agents).find((key) => agents[key].conversation === input.conversation)
@@ -3051,8 +3006,6 @@ async function moveAgent(threadId, input, person) {
 	const to = /** @type {To} */ (
 		await address({ ...was, runner }, false, undefined, !was.thinkingLevel)
 	)
-	// What it waits to answer is asked again there, as this person asking it
-	await reach([to], person)
 	await commit(async (tx) =>
 		reconfigure(tx, (await tx.doc(Thread, threadId)).agents[key], to, threadId),
 	)
@@ -3697,13 +3650,6 @@ const core = {
 	known,
 	folder,
 	reach,
-	runsFor,
-	/** Which runners may do a thread's house work, its titles, memory and recap, when its agent's own runner can't: the
-	 * online ones that agent could work on (`runsFor`) */
-	housework: async (agent) => {
-		const may = await runsFor(`@${agent.runner}`)
-		return (name) => runners.isOnline(name) && !may(name)
-	},
 	address,
 	whom,
 	agentOf,
@@ -4001,8 +3947,6 @@ const routes = /** @type {[string, Function][]} */ ([
 		},
 		'DELETE /api/runners/:name': (req, name, url) =>
 			revoke(name, url.searchParams.get('key') ?? undefined, user(req)),
-		'POST /api/runners/:name/shared': async (req, name) =>
-			share(name, (await input(req)).shared, user(req)),
 		'GET /api/invites': async (req) => {
 			ownerOnly(req, 'Only the owner sees invites')
 			const all = (await harness.snapshot(Invites, context)) ?? {}
@@ -4085,7 +4029,7 @@ const routes = /** @type {[string, Function][]} */ ([
 		'POST /api/threads/:id/title': async (req, id) => setTitle(id, await input(req)),
 		'POST /api/threads/:id/tools': async (req, id) => setTools(id, await input(req)),
 		'POST /api/threads/:id/pause': async (req, id) => setPaused(id, await input(req)),
-		'POST /api/threads/:id/move': async (req, id) => moveAgent(id, await input(req), user(req)),
+		'POST /api/threads/:id/move': async (req, id) => moveAgent(id, await input(req)),
 		'POST /api/threads/:id/typing': async (req, id) => {
 			await conversation(id)
 			const { typing: on, seq } = await input(req)
@@ -4414,7 +4358,6 @@ exec "$run" "$data/runner-updater.js" "${server}" "$@"
 async function runnerList() {
 	const [all, last] = [await work(), await known()]
 	const makers = (await harness.snapshot(Makers, context)) ?? {}
-	const shared = (await harness.snapshot(Shared, context)) ?? {}
 	return Object.keys(await keys()).map((name) => {
 		const { models, offers, thinkingLevels, ...runner } = last[name] ?? {}
 		const here = all.filter((job) => job.runner === name)
@@ -4428,8 +4371,6 @@ async function runnerList() {
 			...(lent?.name === name && { own: true }),
 			/** The guest who made it; the owner's runners have none */
 			...(makers[name] && { by: makers[name] }),
-			/** Whether everyone in the house may run work on it; else only its owner, its maker or the owner */
-			shared: Boolean(shared[name]),
 			offers: offers ?? [],
 			models: Object.keys(models ?? {}),
 			/** Each model's thinking levels, as pi cycles them: those it has run, then what it reports for its offers and default */
@@ -4940,25 +4881,6 @@ async function revoke(name, requestKey, by = owner) {
 	return result
 }
 
-/** Shares a runner with everyone in the house, or keeps it to its owner again; only its owner decides */
-async function share(name, shared, by) {
-	if (typeof shared !== 'boolean') throw new Error('shared is true or false')
-	const result = await commit(async (tx) => {
-		const [all, makers, on] = [await tx.doc(Keys), await tx.doc(Makers), await tx.doc(Shared)]
-		if (!all[name]) throw Object.assign(new Error(`No runner named ${name}`), { status: 404 })
-		const maker = makers[name] ?? owner
-		if (by !== maker)
-			throw Object.assign(new Error(`${name} is ${maker}'s runner; only ${maker} shares it`), {
-				status: 403,
-			})
-		if (shared) on[name] = true
-		else delete on[name]
-		return { name, shared }
-	})
-	feed.touch('runners')
-	return result
-}
-
 // ── Invites ───────────────────────────────────────────────────────────────
 
 /**
@@ -5116,6 +5038,11 @@ async function upgrade(req, raw, head, serve = false) {
 	const resolved = (await known())[name]?.models ?? {}
 	if (connection.phase === 'closed') return
 	const runner = {
+		/** Whom it takes work from: people by their names here, and `@runner` for agents working on that runner */
+		owner: query('owner') && personal(query('owner')),
+		allow: url.searchParams
+			.getAll('allow')
+			.map((who) => (who.startsWith('@') ? who : personal(who))),
 		host: query('host'),
 		home: query('home'),
 		dir: query('dir') || '/',
@@ -5159,6 +5086,7 @@ async function upgrade(req, raw, head, serve = false) {
 			`runner ${name} online`,
 			tilde(runner.dir) + (runner.readOnly ? ' (read-only)' : ''),
 			runner.model || `no default model: ${runner.modelError || 'none set'}`,
+			...(runner.owner ? [`work from ${[runner.owner, ...runner.allow].join(', ')}`] : []),
 		].join(' · '),
 	)
 }

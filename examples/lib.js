@@ -203,16 +203,7 @@ export async function runner(name, { args = [], env = {}, wait = true, dir: fold
 	return child
 }
 
-let sharing = false
-/** From here on, each runner the example connects is shared with everyone in the house, for one where guests ask agents on the owner's runners */
-export const shareRunners = () => {
-	sharing = true
-}
-export const keyFor = async (name) => {
-	const { key } = (await api('POST', '/api/runners', { name })).json
-	if (sharing) await api('POST', `/api/runners/${name}/shared`, { shared: true })
-	return key
-}
+export const keyFor = async (name) => (await api('POST', '/api/runners', { name })).json.key
 
 /** A request from the owner, on the server's own machine; `as` a friend's name, from them through Tailscale Serve */
 export async function api(method, route, body, as = undefined) {

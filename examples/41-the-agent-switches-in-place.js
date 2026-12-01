@@ -4,6 +4,8 @@ import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import {
+	createThread,
+	postEntry,
 	answered,
 	answers,
 	api,
@@ -11,26 +13,21 @@ import {
 	call,
 	check,
 	conversationOf,
-	createThread,
 	dir,
 	done,
 	executing,
 	localRunner,
 	owner,
 	person,
-	postEntry,
 	say,
 	scriptedRunner,
 	server,
 	settled,
-	shareRunners,
 	text,
 	view,
 } from './lib.js'
 
 await server()
-// Guests here ask agents on the owner's runners
-shareRunners()
 /** Two models on one runner; each request says what it was handed and how hard it thought */
 const requests = []
 const script = fauxProvider({

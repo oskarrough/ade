@@ -3,28 +3,25 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import WebSocket from 'ws'
 import {
+	createThread,
+	postEntry,
 	answered,
-	api,
 	base,
+	api,
 	call,
 	check,
-	createThread,
 	done,
-	postEntry,
-	repo,
 	say,
 	scriptedRunner,
 	server,
-	shareRunners,
 	text,
 	until,
+	repo,
 	view,
 } from './lib.js'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 
 await server({ MODULES: '+inbox,+bots' })
-// Guests here ask agents on the owner's runners
-shareRunners()
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult') return say('asked')

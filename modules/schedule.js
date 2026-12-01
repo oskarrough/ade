@@ -595,21 +595,12 @@ export function server(core) {
 			)
 			return { thread: threadId, entry, to: [input.conversation] }
 		}
-		// A person's task asks only on runners that take their work; else it says why and asks no one
-		const may = await core.runsFor(input.by, tx)
-		const refused = (asked.to ?? []).map((one) => may(one.runner)).find(Boolean)
-		if (refused) asked = { to: [], picked: refused }
 		if (input.to !== undefined) {
 			const thread = await core.startThread(tx, defaultTitle(input.instructions), threadId)
 			const { entry } = await core.post(
 				tx,
 				thread,
-				{
-					author: input.by,
-					...mark,
-					...(asked.to.length ? { to: asked.to } : {}),
-					...(asked.picked ? { picked: asked.picked } : {}),
-				},
+				{ author: input.by, ...mark, to: asked.to },
 				{ fired },
 			)
 			return { thread, entry }
@@ -715,19 +706,11 @@ export function server(core) {
 					if (!(input.check && checking)) return post(event, then)
 					const conversation = await checker(threadId, input)
 					const after = { ...(then.sleep ?? checkpoint), phase: 'checked', then }
-					// A person's check runs with the agent's tools, on its runner, so only on one that takes their work
-					const refused =
-						conversation !== undefined &&
-						input.conversation === undefined &&
-						(await core.runsFor(input.by))((await core.agentOf(conversation))?.runner)
-					if (conversation === undefined || refused)
+					if (conversation === undefined)
 						return rt.commit(
 							() => ({
 								status: 'running',
-								checkpoint: {
-									...after,
-									said: { failed: refused || 'it has no agent to check as' },
-								},
+								checkpoint: { ...after, said: { failed: 'it has no agent to check as' } },
 							}),
 							ctx,
 						)

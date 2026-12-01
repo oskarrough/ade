@@ -38,7 +38,9 @@ const { values: args } = parseArgs({
 		name: { type: 'string' },
 		dir: { type: 'string', multiple: true, default: [process.cwd()] },
 		'discover-dirs': { type: 'boolean', default: false },
+		owner: { type: 'string', default: '' },
 		'read-only': { type: 'boolean', default: false },
+		allow: { type: 'string', multiple: true, default: [] },
 		key: { type: 'string' },
 		'key-file': { type: 'string' },
 		help: { type: 'boolean', short: 'h' },
@@ -54,6 +56,9 @@ if (args.help) {
   --name name       runner's name, how threads address it (this folder's name)
   --dir folder      folder threads start in (current folder); repeat to suggest more
   --discover-dirs   offer git and jj checkouts beneath the folders
+  --owner login     take work only from this person and those allowed: the owner by their
+                    login on the server's machine, a friend by their tailnet login
+  --allow name      also take work from this person or @runner; repeat for more
   --read-only       refuse writes and commands
   --key key         runner key (else the one saved for its name, then ARBE_KEY)
   --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
@@ -361,6 +366,7 @@ async function connect() {
 	const { model, thinkingLevel, error } = defaultModel()
 	const query = new URLSearchParams({
 		runner: name,
+		owner: args.owner,
 		host: os.hostname(),
 		home: os.homedir(),
 		dir,
@@ -382,6 +388,7 @@ async function connect() {
 				: "pi isn't logged in, so only echo answers: install pi (`npm i -g @earendil-works/pi-coding-agent`), run `pi`, then `/login`.",
 		)
 	}
+	for (const who of args.allow) query.append('allow', who)
 	for (const folder of folders()) query.append('folder', folder)
 	const socket = new WebSocket(`${server.replace(/^http/, 'ws')}/ws?${query}`, {
 		headers: { authorization: `Bearer ${args.key}` },
@@ -422,6 +429,7 @@ async function connect() {
 				? update()
 				: modules.find((module) => module.name === message.op)?.told?.(message),
 	})
+	const from = args.owner ? [args.owner, ...args.allow].join(', ') : ''
 	let shown = false
 	const online = () => {
 		save()
@@ -436,6 +444,7 @@ async function connect() {
 				`${name} is online${args['read-only'] ? ', read-only' : ''}`,
 				`  server  ${server}`,
 				...roots.map((root, index) => `  ${index ? '      ' : 'folder'}  ${home(root)}`),
+				...(from ? [`  works for  ${from}`] : []),
 				`  log     ${home(logFile)}`,
 				'Ctrl+C to stop',
 			].join('\n'),

@@ -82,10 +82,10 @@ export function server(core) {
 		const own = agent && (await core.agentOf(agent.conversation))
 		if (!own) return undefined
 		const to = { runner: own.runner, model: own.model, thinkingLevel: 'off' }
-		// Its agent's runner offline, a small model on another runner that agent could work on writes it
+		// Its agent's runner offline, a small model on any runner that's online writes it
 		const writer = core.runners.isOnline(own.runner)
 			? to
-			: smallModel(to, await core.known(), 'off', await core.housework(to))
+			: smallModel(to, await core.known(), 'off', core.runners.isOnline)
 		await core.runners.online(writer.runner, signal)
 		return writer === to ? to : core.address(writer, false, signal)
 	}

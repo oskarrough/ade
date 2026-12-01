@@ -5,12 +5,10 @@ import {
 	api,
 	me,
 	minted,
-	ownerOf,
 	revokeRunner,
 	runners,
 	server,
 	setMinted,
-	shareRunner,
 	threadOf,
 	threadRows,
 	write,
@@ -21,7 +19,7 @@ import { Popover } from './popover.js'
 import { report } from './notice.js'
 import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
-import { Dot, Switch } from './dot.js'
+import { Dot } from './dot.js'
 import { ModelPicker } from './model-picker.js'
 
 export function Runner(props) {
@@ -150,8 +148,7 @@ export function Runners(props) {
 	return html`
 		<div class="runner-page">
 			<p class="mute">
-				A runner lends a machine to this house, so agents can work on it: only its owner's, unless
-				they share it with everyone here.
+				A runner lends a machine to this house, so agents can work on it.
 				<${Show} when=${() => props.onPeople}>
 					To bring a person in instead, invite them from
 					<a
@@ -218,16 +215,6 @@ function RunnerItem(props) {
 					>
 				<//>
 			</div>
-			<${Switch}
-				on=${() => props.runner.shared}
-				disabled=${() => ownerOf(props.runner) !== me()}
-				title=${() =>
-					ownerOf(props.runner) === me()
-						? `Shared with everyone in this house: ${props.runner.shared ? 'on' : 'off'}`
-						: `${props.runner.shared ? 'Shared with everyone in this house' : `Only ${ownerOf(props.runner)}'s work runs here`}; only ${ownerOf(props.runner)} changes that`}
-				onToggle=${(on) => shareRunner(props.runner.name, on)}
-				><small>Shared</small><//
-			>
 			<${Show} when=${() => me() === server().settings.owner || props.runner.by === me()}>
 				<${Sure}
 					class="small revoke"
@@ -356,8 +343,8 @@ export function ConnectRunner(props) {
 			<//>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
 			<p class="mute">
-				A new runner is yours alone: only your agents work on it, as whoever runs it there, until
-				you share it.
+				A runner is shared: everyone in this house can run agents on it, as whoever runs it there.
+				Start it with <code>--owner</code> to keep it to yourself.
 			</p>
 			<${Show} when=${minted}>
 				<p class="mute">On that machine, in the folder agents should start in:</p>

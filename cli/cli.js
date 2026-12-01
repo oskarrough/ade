@@ -352,7 +352,7 @@ const commands = {
 			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
 		const { link, on } = await api('POST', '/api/invites', { name })
 		console.log(
-			`${name} can use the runners you share, in Settings → Runners, and their agents run as you there; every other runner stays yours.\n\nSend ${name} this link; it brings their browser in as ${name}:\n  ${link}\nIf they reach this house at another address, put the same #key=… after that one.${on ? '' : '\n\nInvites are off, so it opens nothing yet: set "invites": true in arbe.json and restart. Then only keys get in, yours included: open the link `arbe link` prints.'}`,
+			`${name} can use every runner in this house, yours included, and their agents run as you there; start a runner with --owner to keep it to yourself.\n\nSend ${name} this link; it brings their browser in as ${name}:\n  ${link}\nIf they reach this house at another address, put the same #key=… after that one.${on ? '' : '\n\nInvites are off, so it opens nothing yet: set "invites": true in arbe.json and restart. Then only keys get in, yours included: open the link `arbe link` prints.'}`,
 		)
 	},
 	async uninvite() {

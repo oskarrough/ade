@@ -2,7 +2,7 @@
 import html from '@solidjs/html'
 import { createEffect, createSignal, For, onSettled, Show } from 'solid-js'
 import { listKeys } from './list-keys.js'
-import { api, runners, usable } from './server.js'
+import { api, runners } from './server.js'
 import { levelsOf, modelsOf, thinkingWord } from './agent.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
@@ -41,13 +41,9 @@ export function ModelPicker(props) {
 	const [typed, setTyped] = createSignal('')
 	const search = () => typed().trim()
 	const [visible, setVisible] = createSignal(false)
-	/** Only runners your agents may work on: yours, and those shared with everyone */
-	const online = () => runners.filter((runner) => runner.online && usable(runner))
+	const online = () => runners.filter((runner) => runner.online)
 	/** Online runners first; an offline one shows greyed, so you see where a thread waits, and can't be picked */
-	const listed = () => [
-		...online(),
-		...runners.filter((runner) => !runner.online && runner.dir && usable(runner)),
-	]
+	const listed = () => [...online(), ...runners.filter((runner) => !runner.online && runner.dir)]
 	const askedRunner = () =>
 		runners.find((runner) => runner.name === props.selectedRunner && runner.dir) ?? online()[0]
 	const clear = () => {

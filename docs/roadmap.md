@@ -30,7 +30,7 @@ Friends in my house. The question: does steering agents together in one thread w
 
 The server knows who's talking: a message's author comes from how the request arrived (the owner key, an invite's key, localhost while invites are off, or the tailnet login), never from a name the client sends. Friends join through the tailnet, where Tailscale's node sharing lets me add people from outside my own and the server knows who's who from their login, or by invite: `"invites": true` in arbe.json, then `arbe invite sam` prints sam's link and `arbe uninvite sam` takes it back. Done apart from the test with a real friend, not a simulation.
 
-Guests can add runners of their own. Every runner runs only its owner's work until they share it in Settings → Runners, and only whoever made a runner gives it a new key. Still to come: inviting someone shows every runner in the house and whose machine each one is, and guests see the same list. No runner-side setting: a runner only joins a house its owner gave it the key to.
+Guests can add runners of their own, shared like the rest; only whoever made a runner gives it a new key. Still to come: inviting someone shows every runner in the house and whose machine each one is, and guests see the same list. No runner-side setting: a runner only joins a house its owner gave it the key to.
 
 Later, once a second person's machine is in the house: when someone new joins, that machine's owner gets a note with one click to take their machine out.
 

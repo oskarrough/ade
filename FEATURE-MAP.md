@@ -14,8 +14,7 @@ server/
     fromAde, convertFromAde           a store with ade's kinds and read tables, renamed to arbe's at startup after a backup
     adeCookie                         a browser's key under ade's cookie name, kept again under arbe's
     memberKey                         a bot an older message names, by the thread's `aliases`
-    address, whom, modelOn            whom a `to` asks, on which runner and model
-    runsFor, reach, Shared, share     whose work a runner takes: its owner's, or everyone's once shared (POST /api/runners/:name/shared); `housework` keeps titles, memory and recap to them
+    address, whom, modelOn, reach     whom a `to` asks, on which runner and model
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
     seat                              marks those visitors, and makes a bot named in `to` a member
     post, append, postEntry           write a message and hand it to each agent it asks; setPaused
@@ -43,7 +42,7 @@ server/
     factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
     loadEntries                       the shared entry cache
     recent, older, back, conversationRecord   each thread's newest entries, older ones on demand
-    anyRunner                         `bash` with a `runner`, and the `runners` tool
+    anyRunner, mayRun                 `bash` with a `runner`, and the `runners` tool
     harnessSettings, provide          Pi's settings; a runner's models as Pi's provider
     forkThread, seenBy, positionAt      forks
     compact, compactingAt             compaction
@@ -228,7 +227,6 @@ Where a feature lives:
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js.
 - Runners and keys: runner/protocol.js, runner/runner.js, server.js mintKey/revoke/upgrade, client runner.js.
-- Private and shared runners: server.js runsFor/reach (every path that puts an agent to work), share and Shared, the startup conversion `runnersWithOwners`; schedule.js run and due for a person's tasks and checks; client runner.js RunnerItem's switch, server.js `usable`/`shareRunner`, model-picker.js listing only usable runners.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - `$ cmd`: server.js Shell, printed, shells.
 - Status dots and questions: server.js status/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestion.

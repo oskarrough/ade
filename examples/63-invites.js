@@ -1,5 +1,5 @@
 /** With invites on, only keys get in: the owner's, and an invite's, which is its name until the owner takes it back.
- * A tailnet login or the server's own machine alone is nobody. A guest uses the runners the owner shares and adds their own,
+ * A tailnet login or the server's own machine alone is nobody. A guest uses the owner's runners and adds their own,
  * which nobody else can take over or revoke but the owner. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -71,7 +71,6 @@ await until(
 		(await as(ownerKey, 'GET', '/api/runners')).json.find((one) => one.name === 'laptop')?.online,
 	15000,
 )
-await as(ownerKey, 'POST', '/api/runners/laptop/shared', { shared: true })
 const started = await as(sam.key, 'POST', '/api/threads', {
 	title: 'sam’s',
 	body: 'hello',
@@ -83,7 +82,7 @@ const thread = await until(async () => {
 })
 check(
 	thread.entries[0].data.author === 'sam' && thread.entries.some((entry) => entry.data.answer),
-	'sam’s message is sam’s, and the owner’s shared runner answers it',
+	'sam’s message is sam’s, and the owner’s runner answers it',
 )
 
 const mine = await as(sam.key, 'POST', '/api/runners', { name: 'samlap' })

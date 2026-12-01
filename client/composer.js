@@ -45,7 +45,6 @@ import {
 	threadRows,
 	threadOf,
 	url,
-	usable,
 } from './server.js'
 import { agentTo, clampLevel, formatAgent, levelsOf, shortLabel, THINKING_LEVELS } from './agent.js'
 import { placePopover, Popover } from './popover.js'
@@ -903,7 +902,7 @@ export const agent = (thread = current()) => {
 	const last = lastTo(thread)
 	if (last && !last.some((name) => name.includes('@'))) return null
 	const own = ownAgent(thread)
-	const first = runners.find((runner) => runner.online && usable(runner)) ?? runners[0]
+	const first = runners.find((runner) => runner.online) ?? runners[0]
 	return own ?? (first?.model ? fallback(first) : null)
 }
 /** The bots it asks beside it: those picked, or those the thread asked last, as they run */
