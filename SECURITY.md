@@ -67,7 +67,7 @@ Hooks (`+hooks`, off by default) open a third listener, the only one meant for t
 ## Known gaps
 
 - The check on the server's machine is skin-deep: `env -u ARBE_AGENT_OF curl -X POST …` from an agent's shell there writes as the owner.
-- On Docker Desktop, any container reaches the server's machine's localhost through `host.docker.internal`, and with a `Host: localhost` header counts as the owner. A box from `arbe runner --docker` blocks that address; other containers you run don't.
+- On Docker Desktop, any container reaches the server's machine's localhost through `host.docker.internal`, and with a `Host: localhost` header counts as the owner. A box from `arbe runner --docker` blocks that address and the rest of 192.168.65.0/24, Docker Desktop's proxy at `http.docker.internal:3128` included; other containers you run don't.
 - It only exists on Linux; on macOS an agent's writes from the server's machine count as the owner's.
 - An agent on a friend's machine comes through Serve as that friend.
 - Stripping keys keeps them out of an agent's environment, not off the disk: an agent that reads `owner.key`, a browser's cookies or a shell profile exporting `ARBE_OWNER_KEY` can write as you.

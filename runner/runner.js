@@ -5,6 +5,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	statSync,
 	writeFileSync,
 } from 'node:fs'
@@ -220,6 +221,25 @@ const save = () => {
 }
 // In a box, the runner inside dials the house itself; this one only builds and starts it
 if (args.docker) {
+	const real = (folder) => {
+		try {
+			return realpathSync.native(folder)
+		} catch {
+			return path.resolve(folder)
+		}
+	}
+	const inside = (folder, root) => !/^\.\.(\/|$)/.test(path.relative(root, folder))
+	// Your home holds your keys, and arbe's folders the owner key: a box that sees them is you
+	for (const root of roots.map(real))
+		for (const [what, folder] of [
+			['your home folder', os.homedir()],
+			["arbe's data", dataDir()],
+			["arbe's settings", config],
+		])
+			if (inside(real(folder), root))
+				stop(
+					`A box can't have ${root}: it holds ${what}, which would make its agents you. Name the project folder:\n  ${again('--dir', '~/code/project')}`,
+				)
 	if (local)
 		stop(
 			`A box reaches the house over the network, never this machine's localhost, where it would count as the owner. Name the house's tailnet address, as Runners shows it:\n  ${again('--server', 'https://<machine>.ts.net')}`,

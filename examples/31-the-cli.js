@@ -1,6 +1,7 @@
 /** The CLI asks a thread's agent, in a new thread or an old one, and prints its answers as they land */
 import { execFile } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
+import path from 'node:path'
 import { promisify } from 'node:util'
 import {
 	createThread,
@@ -8,7 +9,9 @@ import {
 	api,
 	base,
 	check,
+	configDir,
 	dir,
+	home,
 	done,
 	owner,
 	repo,
@@ -37,6 +40,32 @@ const cli = async (...args) => (await output(...args)).stdout
 		),
 		'runner --help prints its options without connecting',
 		stdout,
+	)
+}
+
+// A Docker box that saw your home or arbe's own folders would hold the owner key
+for (const [folder, what] of [
+	[home, 'your home folder'],
+	[configDir, "arbe's"],
+]) {
+	const refused = await promisify(execFile)(
+		process.execPath,
+		['runner/runner.js', '--docker', '--server', 'https://house.invalid', '--dir', folder],
+		{
+			cwd: repo,
+			timeout: 8000,
+			env: {
+				...process.env,
+				HOME: home,
+				XDG_CONFIG_HOME: path.dirname(configDir),
+				XDG_DATA_HOME: path.dirname(configDir),
+			},
+		},
+	).catch((error) => error)
+	check(
+		refused.code === 1 && refused.stdout.includes(`it holds ${what}`),
+		`a Docker box refuses a folder holding ${what === "arbe's" ? "arbe's owner key" : what}, before it dials or builds anything`,
+		JSON.stringify(refused.stdout),
 	)
 }
 

@@ -4,8 +4,9 @@ import path from 'node:path'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 /**
- * The box: git, node, pi, Claude Code and agy, and a firewall in front of Docker Desktop's way back to this machine's
- * localhost, where the house would take a request for its owner's. The runner and its agents run as `node` with every
+ * The box: git, node, pi, Claude Code and agy, and a firewall in front of Docker Desktop's ways back to this machine's
+ * localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
+ * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as `node` with every
  * capability dropped, so they can't take the firewall down.
  */
 const dockerfile = String.raw`FROM node:24-slim
@@ -17,10 +18,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-cer
 COPY --chmod=755 <<'SH' /usr/local/bin/box
 #!/bin/sh
 set -e
-for ip in $(getent ahosts host.docker.internal | cut -d' ' -f1 | sort -u); do
+# Root's own PATH: the agents' ~/.local/bin is in the volume they write
+agents=$PATH
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+iptables -I OUTPUT -d 192.168.65.0/24 -j REJECT
+# but its DNS server lives there too
+for ns in $(sed -n 's/^nameserver \([0-9.]*\)$/\1/p' /etc/resolv.conf); do
+  for proto in udp tcp; do iptables -I OUTPUT -d $ns -p $proto --dport 53 -j ACCEPT; done
+done
+for ip in $(getent ahosts host.docker.internal gateway.docker.internal http.docker.internal | cut -d' ' -f1 | sort -u); do
   case $ip in *:*) ip6tables -I OUTPUT -d $ip -j REJECT ;; *) iptables -I OUTPUT -d $ip -j REJECT ;; esac
 done
-exec setpriv --reuid=node --regid=node --init-groups --inh-caps=-all --bounding-set=-all env HOME=/home/node "$@"
+exec setpriv --reuid=node --regid=node --init-groups --inh-caps=-all --bounding-set=-all env HOME=/home/node PATH="$agents" "$@"
 SH
 ENV PATH=/home/node/.local/bin:$PATH
 WORKDIR /home/node

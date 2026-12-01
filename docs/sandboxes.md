@@ -28,7 +28,9 @@ Ctrl+C stops the box and removes its container. The volume, with its logins, sta
 
 The box can reach the internet, your LAN and your tailnet. Its agents can read the runner key inside it. That key opens nothing in the house, but someone holding it could connect as `box` and knock the real one off; `arbe key box` gives it a fresh one.
 
-On Docker Desktop, `host.docker.internal` reaches your machine's localhost, where the house would take a request for its owner's. The box blocks that address with a firewall that the runner and its agents can't take down. [runner/box.js](../runner/box.js) holds the whole recipe.
+The folders you name are writable from the box, so code an agent plants there, a git hook, an `.envrc`, a package script, runs as you the next time you use the folder. `--docker` refuses your home folder, and any folder holding arbe's own, where the owner key lives.
+
+On Docker Desktop, `host.docker.internal` and its neighbours in 192.168.65.0/24, among them a proxy at `http.docker.internal:3128`, reach your machine's localhost, where the house would take a request for its owner's. The box blocks that whole range with a firewall that the runner and its agents can't take down. [runner/box.js](../runner/box.js) holds the whole recipe.
 
 If you build a box of your own, never give it `--privileged` or the Docker socket (`/var/run/docker.sock`). Either one hands it your machine.
 
