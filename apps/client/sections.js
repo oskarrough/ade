@@ -6,7 +6,8 @@
  *
  * `sections` is a list of `{id, label, page, find?, parent?, foot?}`: one with a `parent` is a page opened from that
  * section, not listed; a `foot` one sits at the list's end. `open` is the one open, '' for the list, and `onOpen`
- * picks another; on a wide screen nothing open shows `start`.
+ * picks another; on a wide screen nothing open shows `start`. `wide` overrides the screen's width, `search` false drops
+ * the search, and `closer` stands in for the ×, as for Panes.
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show, untrack } from 'solid-js'
@@ -26,7 +27,8 @@ const plain = (text) =>
 export function Sections(props) {
 	let frame
 	const [query, setQuery] = createSignal('')
-	const shown = () => props.open || (wide() ? props.start : '')
+	const beside = () => props.wide ?? wide()
+	const shown = () => props.open || (beside() ? props.start : '')
 	const sectionOf = (id) => props.sections.find((section) => section.id === id)
 	const section = createMemo(() => sectionOf(shown()))
 	const listed = () => props.sections.filter((section) => !section.parent && !section.foot)
@@ -71,21 +73,26 @@ export function Sections(props) {
 	return html`<div class="sections" ref=${(element) => (frame = element)}>
 		<${Panes}
 			title=${() => sectionOf(section()?.parent)?.label ?? props.title}
-			beside=${wide}
+			beside=${beside}
 			back=${() => Boolean(section()?.parent)}
-			head=${html`<input
-				type="search"
-				class="section-search"
-				placeholder=${() => `Search ${props.title.toLowerCase()}`}
-				aria-label=${() => `Search ${props.title.toLowerCase()}`}
-				spellcheck="false"
-				autocomplete="off"
-				value=${query}
-				onInput=${(event) => setQuery(event.currentTarget.value)}
-				onKeyDown=${(event) => {
-					if (event.key === 'Enter' && hits().length) go(hits()[0].section.id, hits()[0].id)
-				}}
-			/>`}
+			closer=${props.closer}
+			head=${
+				props.search === false
+					? undefined
+					: html`<input
+							type="search"
+							class="section-search"
+							placeholder=${() => `Search ${props.title.toLowerCase()}`}
+							aria-label=${() => `Search ${props.title.toLowerCase()}`}
+							spellcheck="false"
+							autocomplete="off"
+							value=${query}
+							onInput=${(event) => setQuery(event.currentTarget.value)}
+							onKeyDown=${(event) => {
+								if (event.key === 'Enter' && hits().length) go(hits()[0].section.id, hits()[0].id)
+							}}
+						/>`
+			}
 			open=${shown}
 			detailTitle=${() => section()?.label}
 			onClose=${(event) => props.onClose(event)}

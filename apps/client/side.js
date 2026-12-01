@@ -1,11 +1,18 @@
 /**
  * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Recap, Canvas
- * when their modules are on, and Trail). The thread's name opens it on Details; its tabs do the rest.
+ * when their modules are on, and Trail). The thread's name opens it on Details; its tabs do the rest. A column too
+ * narrow for its tabs, or any on a phone, shows the page alone with a back arrow to the list of pages, and a phone
+ * opens it on that list. The toggle opens it on the page last used in that thread.
  */
 import html from '@solidjs/html'
-import { createSignal, For, Show } from 'solid-js'
+import { createSignal, For, onSettled, Show, untrack } from 'solid-js'
 import { Icon } from './icons.js'
-import { server } from './server.js'
+import { Sections } from './sections.js'
+import { server, titleOf } from './server.js'
+
+const phone = matchMedia('(max-width: 700px)')
+const [onPhone, setOnPhone] = createSignal(phone.matches)
+phone.addEventListener('change', () => setOnPhone(phone.matches))
 
 const PAGES = [
 	{ key: 'details', label: 'Details' },
@@ -25,44 +32,111 @@ const [shown, setShown] = createSignal(new Map())
 export const sideOf = (id) => {
 	const key = shown().get(id)
 	if (!key) return undefined
+	if (key === 'list') return { key, label: 'Pages' }
 	const pages = pagesOf(id)
 	return pages.find((page) => page.key === key) ?? pages[0]
 }
-/** The page each thread's column showed last, for the toggle to open it on again */
-const last = new Map()
+/** The page each thread's column showed last, for the toggle to open it on again, kept per device; Details isn't kept */
+const LAST = 'side-last'
+const lastOf = (id) => JSON.parse(localStorage.getItem(LAST) ?? '{}')[id]
+const keepLast = (id, key) => {
+	const { [id]: _, ...rest } = JSON.parse(localStorage.getItem(LAST) ?? '{}')
+	const kept = Object.entries(key === 'details' ? rest : { ...rest, [id]: key }).slice(-200)
+	localStorage.setItem(LAST, JSON.stringify(Object.fromEntries(kept)))
+}
 /** Shows a page in the thread's column, or closes it with none */
-export const openSide = (id, key) =>
+export const openSide = (id, key) => {
+	if (id && key && key !== 'list') keepLast(id, key)
 	setShown((pages) => {
-		if (pages.has(id)) last.set(id, pages.get(id))
 		const next = new Map(pages)
 		if (key) next.set(id, key)
 		else next.delete(id)
 		return next
 	})
+}
 export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? null : key)
+/** Opens the column where the toggle does, or shuts it: the list on a phone, else the page last used */
+export const toggleShown = (id) =>
+	openSide(id, sideOf(id) ? null : onPhone() ? 'list' : (lastOf(id) ?? 'details'))
 
-/** The column's head: a page's name, or the tabs between its pages; the active one closes the column */
-export const PageTabs = (props) => html`
-	<${Show}
-		when=${() => pagesOf(props.id).length > 1}
-		fallback=${html`<h2>${() => sideOf(props.id)?.label}</h2>`}
-	>
-		<nav class="tabs">
-			<${For} each=${() => pagesOf(props.id)}>
-				${(page) => html`
-					<button
-						type="button"
-						class="ghost small"
-						aria-pressed=${() => String(sideOf(props.id)?.key === page.key)}
-						onClick=${(_event) => toggleSide(props.id, page.key)}
-					>
-						${page.label}
-					</button>
-				`}
-			<//>
-		</nav>
-	<//>
-`
+/**
+ * The column's head: a page's name, or the tabs between its pages, the active one closing the column. Where the tabs
+ * don't fit, the page's name with a back arrow to the list instead; the tabs stay, hidden, to say when they would.
+ */
+export const PageTabs = (props) => {
+	const [cramped, setCramped] = createSignal(false)
+	const narrow = () => onPhone() || cramped()
+	let nav, title
+	onSettled(() => {
+		if (!nav) return
+		const fit = () => {
+			const tabs = [...nav.children]
+			if (!tabs.length) return
+			const need = tabs.at(-1).getBoundingClientRect().right - tabs[0].getBoundingClientRect().left
+			// The tabs and the name take the same flexible slot, so whichever shows says how wide it is
+			const slot = untrack(narrow) ? title : nav
+			setCramped(need > slot.clientWidth + 1)
+		}
+		const watch = new ResizeObserver(fit)
+		watch.observe(nav.parentElement)
+		return () => watch.disconnect()
+	})
+	return html`
+		<${Show}
+			when=${() => pagesOf(props.id).length > 1}
+			fallback=${html`<h2>${() => sideOf(props.id)?.label}</h2>`}
+		>
+			<nav
+				class=${() => ['tabs', { measure: narrow() }]}
+				ref=${(element) => (nav = element)}
+				inert=${narrow}
+				aria-hidden=${() => (narrow() ? 'true' : undefined)}
+			>
+				<${For} each=${() => pagesOf(props.id)}>
+					${(page) => html`
+						<button
+							type="button"
+							class="ghost small"
+							aria-pressed=${() => String(sideOf(props.id)?.key === page.key)}
+							onClick=${(_event) => toggleSide(props.id, page.key)}
+						>
+							${page.label}
+						</button>
+					`}
+				<//>
+			</nav>
+			<div class="side-title" hidden=${() => !narrow()} ref=${(element) => (title = element)}>
+				<button
+					type="button"
+					class="ghost small"
+					aria-label="All pages"
+					onClick=${(_event) => openSide(props.id, 'list')}
+				>
+					<${Icon} name="back" />
+				</button>
+				<h2>${() => sideOf(props.id)?.label}</h2>
+			</div>
+		<//>
+	`
+}
+
+/** The column's pages as a list, where a narrow column or a phone goes back to */
+export function SidePages(props) {
+	const id = untrack(() => props.id)
+	return html`
+		<aside class="side side-pages" aria-label="Pages">
+			<${Sections}
+				title=${() => (id ? titleOf(id) : 'New thread')}
+				sections=${() => pagesOf(id).map((page) => ({ id: page.key, label: page.label, page: () => null }))}
+				open=""
+				wide=${false}
+				search=${false}
+				onOpen=${(key) => openSide(id, key)}
+				closer=${(_) => html`<${SideToggle} id=${id} />`}
+			/>
+		</aside>
+	`
+}
 
 /** Opens and shuts the column from one spot: the thread's header while it's shut, the column's own once it's open, which line up at the window's edge */
 export const SideToggle = (props) => html`
@@ -72,8 +146,7 @@ export const SideToggle = (props) => html`
 		aria-label=${() => (sideOf(props.id) ? 'Hide the side panel' : 'Show the side panel')}
 		title=${() => (sideOf(props.id) ? 'Hide the side panel' : 'Show the side panel')}
 		aria-pressed=${() => String(Boolean(sideOf(props.id)))}
-		onClick=${(_event) =>
-			openSide(props.id, sideOf(props.id) ? null : (last.get(props.id) ?? 'details'))}
+		onClick=${(_event) => toggleShown(props.id)}
 	>
 		<${Icon} name=${() => (sideOf(props.id) ? 'panel-open' : 'panel')} />
 	</button>

@@ -19,7 +19,7 @@ import {
 	titleOf,
 	threadOf,
 } from './server.js'
-import { sideOf, toggleSide } from './side.js'
+import { sideOf, toggleShown } from './side.js'
 import { Dot } from './dot.js'
 import { System } from './system.js'
 import { Tutorial } from './tutorial.js'
@@ -121,9 +121,9 @@ function Client() {
 						<button
 							class="ghost thread-name"
 							type="button"
-							aria-pressed=${() => String(sideOf(current())?.key === 'details')}
+							aria-pressed=${() => String(Boolean(sideOf(current())))}
 							style=${() => tintOf(current())}
-							onClick=${() => page().kind === 'threads' && toggleSide(current(), 'details')}
+							onClick=${() => page().kind === 'threads' && toggleShown(current())}
 						>
 							<${Dot}
 								state=${() => (page().kind === 'threads' ? threadOf(current())?.status : '')}

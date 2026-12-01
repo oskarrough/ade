@@ -2825,8 +2825,8 @@ body.resizing {
 	display: flex;
 	flex: 0 1 var(--side-width, var(--column-width));
 	flex-direction: column;
-	/* Room for all four tabs and the toggle beside them, at the text's own size. */
-	min-width: 19rem;
+	/* Narrower than its tabs need, it shows one page with a back arrow to the list of them. */
+	min-width: 14rem;
 	align-self: stretch;
 	overflow: hidden;
 	border-right: 1px solid var(--line);
@@ -2872,6 +2872,32 @@ body.resizing {
 
 	> button {
 		flex: none;
+	}
+}
+
+/* Tabs that don't fit stay laid out, unseen, to measure when they would; the page's name and a way back stand in. */
+.panes nav.tabs.measure {
+	position: absolute;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.panes .side-title {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-width: 0;
+	gap: var(--space-1);
+
+	&[hidden] {
+		display: none;
+	}
+
+	> h2 {
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 }
 
@@ -3273,7 +3299,7 @@ body.resizing {
 
 	/* The rightmost side column shares its top row with the window's buttons, so it's that much wider still. */
 	.threads > .side:not(:has(~ .thread)) {
-		min-width: calc(19rem + var(--mygo-titlebar-inset-right, 0px));
+		min-width: calc(14rem + var(--mygo-titlebar-inset-right, 0px));
 	}
 
 	.threads > .thread > header,

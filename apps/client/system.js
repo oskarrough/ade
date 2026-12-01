@@ -12,14 +12,14 @@ import { Thread } from './thread.js'
 import { Canvas } from './canvas.js'
 import { Recap } from './recap.js'
 import { Trail } from './trail.js'
-import { sideOf } from './side.js'
+import { SidePages, sideOf } from './side.js'
 import { DetailsPage } from './thread-details.js'
 import { ThreadList } from './thread-list.js'
 import { Wires } from './wires.js'
 import { QuoteButton } from './quote.js'
 import { Usage } from './usage.js'
 
-const SIDE_PAGES = { canvas: Canvas, trail: Trail, recap: Recap }
+const SIDE_PAGES = { canvas: Canvas, trail: Trail, recap: Recap, list: SidePages }
 
 export function System() {
 	const activePage = () => {
@@ -207,7 +207,7 @@ function ListEdge() {
 
 /** The side column's edges drag the same way, either side of it: the recap, details and canvas share its width. */
 function SideEdge(props) {
-	const fit = (px) => Math.round(Math.min(Math.max(px, 304), innerWidth * 0.7))
+	const fit = (px) => Math.round(Math.min(Math.max(px, 224), innerWidth * 0.7))
 	const page = (el) => (props.after ? el.previousElementSibling : el.nextElementSibling)
 	return Edge({
 		label: 'Side column width',

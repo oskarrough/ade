@@ -167,14 +167,14 @@ apps/client/             the web client, Solid 2, no build (README.md there)
   canvas/agent/          canvas_act's action schema from tldraw's agent starter kit
   canvas/tldraw.js       the one place tldraw's version is named
   recap.js               Recap tab: topicsOf, Topic, Page
-  side.js                the side column: pagesOf, sideOf, openSide, toggleSide, PageTabs, SideToggle
+  side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used, the list on a phone), PageTabs (tabs, or back and name when they don't fit), SidePages (the list), SideToggle
   trail.js               Trail tab: `trail/<id>` feed, and whatHappened, a message's story from its right-click menu
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
   settings.js            Settings: People, Devices, Bots, Memory, Director, Modules, About ade and Send feedback as Sections; the unsaved bar
   people.js              Settings' People and Devices, the owner's: invites required or not, invite links, who holds one; the owner link
-  sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings; built for the side panel too)
+  sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
   system.js, wires.js    the live system diagram and its wires
   tutorial.js            walkthrough buttons
