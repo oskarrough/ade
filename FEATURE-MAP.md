@@ -49,7 +49,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites (`invites` in arbe.json): keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; cli.js `invite`, `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing

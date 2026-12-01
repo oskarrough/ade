@@ -431,7 +431,7 @@ func (Desktop) Login() error {
 // ownerKey lets the window in as the owner of a house on this machine, as
 // the CLI comes in: the owner key from beside the store goes into the cookie
 // the server reads, HTTPOnly so no script on the page sees it, and only until
-// the app quits. With invites on, only a key gets in, localhost included.
+// the app quits.
 // houseKey is the owner key, which the app also uses to ask whether arbe has
 // the threads list ready
 var houseKey string

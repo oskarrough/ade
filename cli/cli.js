@@ -40,9 +40,9 @@ const usage = `arbe [--server url] <command>
   stop <thread>    stop its agents and commands
   link             on the server's machine: a link that brings a browser in as the owner
   invite <name>    a key with their name on it, as a link that brings their browser in as them;
-                   inviting again replaces it. It opens the house only with "invites": true in arbe.json
+                   inviting again replaces it. Invites are the only way in besides your own key
   uninvite <name>  take the invite back: its key opens nothing from the next request
-  invites          whether invites are on, and who holds one
+  invites          who holds an invite
   import <runner> [session]
                    with pi-sessions on: list the pi sessions in the runner's folder (--dir for another),
                    or start a new thread from one, by id or path, and print "thread N"; --title names it
@@ -83,8 +83,7 @@ const {
 	help: { type: 'boolean', short: 'h' },
 })
 
-/** The owner's key: ARBE_OWNER_KEY when given; on the server's own machine, the one beside its store, which a house
- * with invites on needs even there */
+/** The owner's key: ARBE_OWNER_KEY when given; on the server's own machine, the one beside its store */
 const local = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(flags.server)
 const ownerKey = process.env.ARBE_OWNER_KEY || (local ? ownerKeyHere() : '')
 const auth = ownerKey ? { authorization: `Bearer ${ownerKey}` } : {}
@@ -350,9 +349,9 @@ const commands = {
 		const name = rest[0]
 		if (!name)
 			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
-		const { link, on } = await api('POST', '/api/invites', { name })
+		const { link } = await api('POST', '/api/invites', { name })
 		console.log(
-			`${name} can use every runner in this house, yours included, and their agents run as you there; start a runner with --owner to keep it to yourself.\n\nSend ${name} this link; it brings their browser in as ${name}:\n  ${link}\nIf they reach this house at another address, put the same #key=… after that one.${on ? '' : '\n\nInvites are off, so it opens nothing yet: set "invites": true in arbe.json and restart. Then only keys get in, yours included: open the link `arbe link` prints.'}`,
+			`${name} can use every runner in this house, yours included, and their agents run as you there; start a runner with --owner to keep it to yourself.\n\nSend ${name} this link; it brings their browser in as ${name}:\n  ${link}\nIf they reach this house at another address, put the same #key=… after that one.`,
 		)
 	},
 	async uninvite() {
@@ -360,8 +359,7 @@ const commands = {
 		console.log(`${rest[0]}'s invite is taken back`)
 	},
 	async invites() {
-		const { on, invites } = await api('GET', '/api/invites')
-		console.log(`Invites are ${on ? 'on' : 'off'}.`)
+		const { invites } = await api('GET', '/api/invites')
 		for (const { name, at } of invites)
 			console.log(`  ${name}  invited ${at.slice(0, 16).replace('T', ' ')}`)
 	},

@@ -65,8 +65,8 @@ export let servePort = 0
 export let hookPort = 0
 /** The owner, as the server names them: whoever asks from its own machine */
 export let owner
-/** A friend as the server names them, coming in through Tailscale Serve as `name@github` */
-export const person = (name) => `~${name}+github`
+/** A friend as the server names them: `~` and the name on their invite */
+export const person = (name) => `~${name}`
 
 /** Its on-disk path, case as stored, since a shell's `pwd` prints that and macOS's temp folder sits behind a symlink */
 const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'arbe-example-')))
@@ -205,13 +205,28 @@ export async function runner(name, { args = [], env = {}, wait = true, dir: fold
 
 export const keyFor = async (name) => (await api('POST', '/api/runners', { name })).json.key
 
-/** A request from the owner, on the server's own machine; `as` a friend's name, from them through Tailscale Serve */
+/** Each friend's invite key, by name, made the first time they ask */
+const invites = new Map()
+/** The key on `name`'s invite: the owner invites them once, and a retry gets the same key back */
+export async function inviteKey(name) {
+	if (!invites.has(name))
+		invites.set(
+			name,
+			(await api('POST', '/api/invites', { name, key: `example-invite-${name}` })).json.key,
+		)
+	return invites.get(name)
+}
+/** A request from the owner, on the server's own machine; `as` a friend's name, from them through Tailscale Serve with
+ * their invite's key */
 export async function api(method, route, body, as = undefined) {
 	const res = await fetch(`http://127.0.0.1:${as ? servePort : port}${route}`, {
 		method,
 		headers: {
 			'content-type': 'application/json',
-			...(as && { 'tailscale-user-login': `${as}@github` }),
+			...(as && {
+				'tailscale-user-login': `${as}@github`,
+				authorization: `Bearer ${await inviteKey(as)}`,
+			}),
 		},
 		body: body && JSON.stringify(body),
 	})

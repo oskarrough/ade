@@ -1,19 +1,32 @@
-/** With invites on, only keys get in: the owner's, and an invite's, which is its name until the owner takes it back.
- * A tailnet login or the server's own machine alone is nobody. A guest uses the owner's runners and adds their own,
- * which nobody else can take over or revoke but the owner. */
+/** Only keys get in: the owner's, and an invite's, which is its name until the owner takes it back. A tailnet login
+ * alone is nobody, even one the owner once listed as theirs; the server's own machine is the owner. A guest uses the
+ * owner's runners and adds their own, which nobody else can take over or revoke but the owner. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import WebSocket from 'ws'
-import { api, base, check, configDir, db, done, owner, runner, server, until } from './lib.js'
+import {
+	api,
+	base,
+	check,
+	configDir,
+	db,
+	done,
+	owner,
+	runner,
+	server,
+	servePort,
+	until,
+} from './lib.js'
 
 writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({}))
 await server()
 await runner('laptop')
 const ownerKey = readFileSync(path.join(path.dirname(db), 'owner.key'), 'utf8').trim()
-/** A request with a key as a bearer, or a cookie */
+/** A request through Tailscale Serve, as everyone but the owner on this machine comes, with a key as a bearer, or a
+ * cookie */
 const as = async (key, method, route, body = undefined, headers = {}) => {
-	const res = await fetch(base + route, {
+	const res = await fetch(`http://127.0.0.1:${servePort}${route}`, {
 		method,
 		headers: {
 			'content-type': 'application/json',
@@ -25,34 +38,31 @@ const as = async (key, method, route, body = undefined, headers = {}) => {
 	return { status: res.status, json: await res.json(), cookie: res.headers.get('set-cookie') }
 }
 
+/** Through Tailscale Serve as `login`, with `key` or none */
+const viaServe = async (login, key = undefined) =>
+	(
+		await fetch(`http://127.0.0.1:${servePort}/api/server`, {
+			headers: {
+				'tailscale-user-login': login,
+				...(key && { authorization: `Bearer ${key}` }),
+			},
+		})
+	).status
+
+check((await viaServe('sam@github')) === 401, 'a tailnet login without a key is refused')
 const sam = (await as(ownerKey, 'POST', '/api/invites', { name: 'sam' })).json
 const ana = (await as(ownerKey, 'POST', '/api/invites', { name: 'ana' })).json
-check(sam.link.endsWith(`#key=${sam.key}`) && sam.on === false, 'an invite is a key in a link', sam)
+check(sam.link.endsWith(`#key=${sam.key}`), 'an invite is a key in a link', sam)
 check(
-	(await as(sam.key, 'GET', '/api/server')).json.me === owner,
-	'while invites are off, an invite’s key opens nothing of its own: this machine is still the owner',
-)
-
-const turnedOn = await as(ownerKey, 'POST', '/api/settings', { invites: true })
-const ownerCookie = String(turnedOn.cookie).split(';')[0]
-await until(
-	async () => (await as(ownerKey, 'GET', '/api/server')).json.settings?.invites === true,
-	15000,
-)
-
-check(
-	(await api('GET', '/api/server')).status === 401,
-	'with invites on, no key is refused, even from this machine',
+	(await viaServe('sam@github', sam.key)) === 200 &&
+		(await as(sam.key, 'GET', '/api/server')).json.me === '~sam',
+	'and the same person with their invite’s key is let in, as the name on it',
 )
 check(
-	(await api('GET', '/api/server', undefined, 'oskar')).status === 401,
-	'and a tailnet login alone is nobody',
+	(await api('GET', '/api/server')).json.me === owner,
+	'the server’s own machine is the owner without a key',
 )
 check((await as(ownerKey, 'GET', '/api/server')).json.me === owner, 'the owner key is the owner')
-check(
-	(await as(undefined, 'GET', '/api/server', undefined, { cookie: ownerCookie })).json.me === owner,
-	'the browser that turned invites on keeps the owner key, so it isn’t locked out',
-)
 const { link } = (await as(ownerKey, 'POST', '/api/link')).json
 check(link.endsWith(`#key=${ownerKey}`), 'the owner link brings another device in as the owner')
 check((await as(sam.key, 'POST', '/api/link')).status === 403, 'and only the owner gets it')
@@ -60,12 +70,11 @@ check((await as(sam.key, 'POST', '/api/link')).status === 403, 'and only the own
 const kept = await as(sam.key, 'POST', '/api/me')
 const cookie = String(kept.cookie).split(';')[0]
 const asSam = await as(undefined, 'GET', '/api/server', undefined, { cookie })
-check(asSam.json.me === 'sam', 'the link’s key becomes a cookie that is sam', asSam.json.me)
+check(asSam.json.me === '~sam', 'the link’s key becomes a cookie that is sam', asSam.json.me)
 
-const settings = await as(sam.key, 'POST', '/api/settings', { invites: false })
+const settings = await as(sam.key, 'POST', '/api/settings', {})
 check(settings.status === 403, 'a guest can’t change settings', settings.status)
 
-// The owner's runner dials back after the restart
 await until(
 	async () =>
 		(await as(ownerKey, 'GET', '/api/runners')).json.find((one) => one.name === 'laptop')?.online,
@@ -81,14 +90,14 @@ const thread = await until(async () => {
 	return seen.entries?.some((entry) => entry.data.answer) && seen
 })
 check(
-	thread.entries[0].data.author === 'sam' && thread.entries.some((entry) => entry.data.answer),
+	thread.entries[0].data.author === '~sam' && thread.entries.some((entry) => entry.data.answer),
 	'sam’s message is sam’s, and the owner’s runner answers it',
 )
 
 const mine = await as(sam.key, 'POST', '/api/runners', { name: 'samlap' })
 check(Boolean(mine.json.key), 'a guest adds a runner of their own', mine.status)
 const listed = (await as(ownerKey, 'GET', '/api/runners')).json
-check(listed.find((one) => one.name === 'samlap')?.by === 'sam', 'and it lists as theirs')
+check(listed.find((one) => one.name === 'samlap')?.by === '~sam', 'and it lists as theirs')
 const anaTakes = await as(ana.key, 'POST', '/api/runners', { name: 'samlap' })
 const ownerTakes = await as(ownerKey, 'POST', '/api/runners', { name: 'samlap' })
 const samTakes = await as(sam.key, 'POST', '/api/runners', { name: 'laptop' })
@@ -166,7 +175,7 @@ check(
 	'and their scheduled tasks end',
 )
 check(
-	(await as(anaAgain.key, 'GET', '/api/server')).json.me === 'ana',
+	(await as(anaAgain.key, 'GET', '/api/server')).json.me === '~ana',
 	'and other invites still work',
 )
 
@@ -195,8 +204,12 @@ check(
 	'and the owner can make it again',
 )
 
-// An invite whose name the owner later takes for their own is nobody, not the owner
-writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ invites: true, owner: 'kim' }))
+// An invite whose name the owner later takes for their own is nobody, not the owner. A setting from before invites were
+// the only way in is dropped as the server starts, with the file as it was kept beside it, and lets no login in.
+writeFileSync(
+	path.join(configDir, 'arbe.json'),
+	JSON.stringify({ invites: false, ownerLogins: ['kim@github'], owner: 'kim' }),
+)
 await as(ownerKey, 'POST', '/api/restart')
 await until(async () => (await as(ownerKey, 'GET', '/api/server')).json.me === 'kim', 15000)
 const kimNow = await as(kim.key, 'GET', '/api/server')
@@ -204,5 +217,18 @@ check(kimNow.status === 401, 'an invite named as the owner is turned away', [
 	kimNow.status,
 	kimNow.json.me,
 ])
+const converted = JSON.parse(readFileSync(path.join(configDir, 'arbe.json'), 'utf8'))
+const before = JSON.parse(
+	readFileSync(path.join(configDir, 'arbe.json.before-invites-only'), 'utf8'),
+)
+check(
+	!('invites' in converted) &&
+		!('ownerLogins' in converted) &&
+		converted.owner === 'kim' &&
+		before.ownerLogins?.[0] === 'kim@github',
+	'old settings are converted once, with the file as it was kept beside it',
+	converted,
+)
+check((await viaServe('kim@github')) === 401, 'and a login once listed as the owner’s is nobody')
 
 done()

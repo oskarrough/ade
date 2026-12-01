@@ -3,7 +3,8 @@
 - **Server**: the one process you start. It keeps the house's data in one SQLite file, `arbe.sqlite`, with the owner key beside it; settings (`arbe.json`) live in `~/.config/arbe`.
 - **House**: one server, its runners, and the people in it: the owner and guests. [SECURITY.md](SECURITY.md) says who gets in.
 - **Owner**: whose server it is, with every right: settings, restarts, invites. [SECURITY.md](SECURITY.md) has the rest.
-- **Guest**: anyone else who gets in, by their Tailscale login or an invite. They can use every runner in the house.
+- **Guest**: anyone else who gets in, always by an invite; a Tailscale login only lets them reach the house. They sign as `~` and the name on it, and can use every runner in the house.
+- **Invite**: a key with a person's name on it, sent as a link. Besides the owner's own machine and key, it's the only way into a house.
 - **Runner**: connects a machine to the server, offering its folders and the model logins pi has there. File tools reach nothing outside those folders; shell commands aren't confined. The server holds no logins.
 - **Agent**: a model, how hard it thinks, and the runner it works on, written `sonnet:high@laptop`. Every part is optional; `laptop` alone is that runner's default model. Each thread has one. Change its model or runner whenever you like and it keeps the conversation. It has no name.
 - **Thread**: what people, one agent and any bots write to each other.

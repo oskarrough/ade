@@ -1,6 +1,6 @@
 /** A view's feed sends one versioned stream: never an older state after a newer one, deltas on reconnect, and writes land once with the seq they reached */
 import WebSocket from 'ws'
-import { api, base, check, done, kill, runner, server, until } from './lib.js'
+import { api, base, check, done, kill, person, runner, server, until } from './lib.js'
 
 await server({ MODULES: '+bots,+schedule,+talk' })
 
@@ -313,7 +313,7 @@ check(
 	o0.voice === 'mine' &&
 		o1.voice === 'said' &&
 		o1.showName === true &&
-		o1.speaker === '~ida+github' &&
+		o1.speaker === person('ida') &&
 		o2.voice === 'said' &&
 		o2.showName === false &&
 		i0.voice === 'said' &&

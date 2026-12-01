@@ -58,7 +58,7 @@ export const formatAgent = (to) =>
 
 /** A person's name without the `~` the server marks people with, nor the `+github` after their login; any other
  * author as it is */
-const unmarked = (author) =>
+export const unmarked = (author) =>
 	author?.startsWith('~') ? author.slice(1).replace(/\+.*$/, '') : (author ?? '')
 
 /** An author as a message shows it: a person's or bot's name, or an agent written out, older `provider/id` ones too */

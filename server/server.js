@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {
 	appendFileSync,
+	copyFileSync,
 	existsSync,
 	readdirSync,
 	readFileSync,
@@ -540,25 +541,23 @@ const adeCookie = () => `ade_key_${port}`
 const cookieKey = (req) => cookie(req, keyCookie()) ?? cookie(req, adeCookie())
 /** The key a request shows, as a bearer or the cookie */
 const keyIn = (req) => /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? cookieKey(req)
+/** Whom an invite's key brings in: `~` and the name on it, a person as a tailnet login was, so no guest reads as a bot.
+ * An invite under the owner's name, the owner having taken it since, is nobody. */
+const guestOf = (key) => {
+	const name = guests.get(sha256(key))
+	return name && name !== owner ? personName(name) : null
+}
 /**
  * Who sent a request, from how it arrived, never from a name it gives: the owner's key, as a bearer or the cookie, is
- * the owner anywhere. With invites on, an invite's key is its name, and nothing else gets in: no login, no localhost.
- * With them off, on Serve's listener, the login Tailscale names; on the main one, a request straight from this
- * machine, not through a proxy, is the owner. Anyone else is nobody: null.
+ * the owner anywhere, and an invite's key is its guest. Without one, only a request straight from this machine, on the
+ * main listener and not through a proxy, is the owner. A tailnet login alone is nobody: null.
  */
 function whoSent(req, serve) {
 	const given = keyIn(req)
 	if (given && isOwnerKey(given)) return owner
-	// An invite under the owner's name, the owner having taken it since, is nobody
-	if (invitesOn) {
-		const guest = given && guests.get(sha256(given))
-		return guest && guest !== owner ? guest : null
-	}
-	if (serve) {
-		const login = req.headers['tailscale-user-login']
-		if (typeof login !== 'string' || !login) return null
-		return ownerLogins.includes(login.toLowerCase()) ? owner : personName(login)
-	}
+	const guest = given && guestOf(given)
+	if (guest) return guest
+	if (serve) return null
 	const proxied = ['x-forwarded-for', 'forwarded', 'tailscale-user-login'].some(
 		(header) => header in req.headers,
 	)
@@ -617,35 +616,13 @@ function agentPeer(socket) {
 }
 const agentRefused =
 	'An agent writes here only through its own tools, never as a person. Put what you have to say, images as `![](path)`, in your answer; to reach another thread, use the post tool.'
-/**
- * The owner by a tailnet login alone, through Serve, with no owner key shown. Tailscale names a machine's user, not the
- * process, so an agent on that machine comes in with the same login: it reads as the owner and writes nothing.
- */
-function ownerByLogin(req, serve) {
-	const given = keyIn(req)
-	return serve && !invitesOn && !(given && isOwnerKey(given)) && whoSent(req, serve) === owner
-}
-const loginRefused = `Through Tailscale your login only reads as the owner, since an agent on your device comes in with it too. To write, bring this device in once with the owner link, from Settings' Devices on a device that has it or \`arbe link\` on the server's machine; the CLI takes ARBE_OWNER_KEY. ${agentRefused}`
-/** Tailnet logins as `name@provider`, as Tailscale-User-Login gives them, compared without case; anything else throws */
-function loginList(logins) {
-	if (
-		!Array.isArray(logins) ||
-		logins.some((login) => typeof login !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(login))
-	)
-		throw new Error('ownerLogins is a list of tailnet logins, like ana@github')
-	return logins.map((login) => login.toLowerCase())
-}
 /** A person a runner names: a tailnet login, `ana@github`, as Serve names them; any other name as it is, the owner's */
 const personal = (name) => (name.includes('@') ? personName(name) : name)
-const nobody = (serve, req) =>
-	invitesOn && cookieKey(req)
+const nobody = (req) =>
+	cookieKey(req)
 		? // Only a key that once opened the house becomes the cookie
 			'Your invite to this house was taken back'
-		: invitesOn
-			? 'This house lets in only people with a key: open the invite link you were given, or, as its owner, the one `arbe link` prints'
-			: serve
-				? 'Tailscale Serve named nobody: open it from a device logged in to the tailnet'
-				: 'Who are you? Open the link `arbe link` prints on the server, or send its owner key as a bearer'
+		: 'This house lets in only people with a key: open the invite link you were given, or, as its owner, the one `arbe link` prints'
 // ── Docs and tasks ────────────────────────────────────────────────────────
 
 const KIND = 'arbe.message'
@@ -3721,15 +3698,19 @@ const core = {
 const defaults = await builtIn()
 /** arbe.json, as it started; the page changes it, and a restart takes it up */
 const settings = await readConfig()
+// Invites are the only way in, so the switch for them and the tailnet logins that read as the owner go, once, with
+// the file as it was kept beside it
+if ('invites' in settings.config || 'ownerLogins' in settings.config) {
+	copyFileSync(settings.file, `${settings.file}.before-invites-only`)
+	delete settings.config.invites
+	delete settings.config.ownerLogins
+	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
+}
 core.config = settings.config
 /** The owner's name, as their messages are signed: `owner` in arbe.json, else their login on this machine. Set it to
  * the name their history has, and it stays theirs. */
 const owner = ownerName(settings.config.owner ?? os.userInfo().username)
 core.owner = owner
-/** Tailnet logins that are the owner through Serve, `ownerLogins` in arbe.json: the owner's own devices */
-const ownerLogins = loginList(settings.config.ownerLogins ?? [])
-/** `invites` in arbe.json: only the owner key and invites' keys get in, the owner's own machine and tailnet logins not */
-const invitesOn = settings.config.invites === true
 /** Each invite's name by its key's SHA-256, kept here so a request asks no commit, and changed with the doc */
 const guests = new Map()
 const knowInvites = (all) => {
@@ -3877,8 +3858,6 @@ async function serverInfo(viewer) {
 		work: await harness.inspect(context),
 		settings: {
 			owner,
-			ownerLogins,
-			invites: invitesOn,
 			memory: {
 				model: settings.config.memory?.model ?? '',
 				compactAt: compactAt ?? null,
@@ -3901,16 +3880,13 @@ const ownerOnly = (req, refusal) => {
 const routes = /** @type {[string, Function][]} */ ([
 	...Object.entries({
 		'GET /api/server': (req) => serverInfo(user(req)),
-		'POST /api/settings': async (req, _id, _url, res) => {
+		'POST /api/settings': async (req) => {
 			// Settings name the owner and their logins, so only the owner changes them
 			ownerOnly(req, 'Only the owner changes settings')
 			const body = await input(req)
-			const saved = await saveSettings(body)
-			// With invites on only keys get in, so the browser that turned them on keeps the owner's
-			if (body.invites === true) keepKey(req, res, ownerKey)
-			return saved
+			return saveSettings(body)
 		},
-		/** The owner's key as a link, to bring another device in while invites are on */
+		/** The owner's key as a link, to bring another device in */
 		'POST /api/link': async (req) => {
 			ownerOnly(req, 'Only the owner has the owner link')
 			return { link: `${(await reachableAt(req)) ?? origin(req)}/#key=${ownerKey}` }
@@ -3951,7 +3927,6 @@ const routes = /** @type {[string, Function][]} */ ([
 			ownerOnly(req, 'Only the owner sees invites')
 			const all = (await harness.snapshot(Invites, context)) ?? {}
 			return {
-				on: invitesOn,
 				address: await reachableAt(req),
 				servePort,
 				invites: Object.entries(all).map(([name, { at }]) => ({ name, at })),
@@ -4248,7 +4223,7 @@ async function handleRequest(req, res, serve = false) {
 		return send(res, 403, { error: 'Cross-origin writes are refused; use the server’s own page' })
 	if (url.pathname.startsWith('/api/')) {
 		const sender = whoSent(req, serve)
-		if (!sender) return send(res, 401, { error: nobody(serve, req) })
+		if (!sender) return send(res, 401, { error: nobody(req) })
 		senders.set(req, sender)
 	}
 	if (!['GET', 'HEAD'].includes(req.method) && fromAgent(req))
@@ -4256,13 +4231,11 @@ async function handleRequest(req, res, serve = false) {
 	/** A browser brought in with the owner's key or an invite's keeps it as a cookie its scripts can't read */
 	if (req.method === 'POST' && url.pathname === '/api/me') {
 		const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
-		const me = given && (isOwnerKey(given) ? owner : guests.get(sha256(given)))
+		const me = given && (isOwnerKey(given) ? owner : guestOf(given))
 		if (!me) return send(res, 403, { error: 'That key opens nothing here' })
 		keepKey(req, res, given)
 		return send(res, 201, { me })
 	}
-	if (!['GET', 'HEAD'].includes(req.method) && ownerByLogin(req, serve))
-		return send(res, 403, { error: loginRefused, needs: 'owner-key' })
 	if (req.method === 'OPTIONS') {
 		res.writeHead(204)
 		return res.end()
@@ -4899,8 +4872,8 @@ async function invite(name, server, requestKey) {
 		return true
 	})
 	knowInvites((await harness.snapshot(Invites, context)) ?? {})
-	if (replaced) closeSockets(name, `${name} was invited again`)
-	return { name, key, link: `${server}/#key=${key}`, on: invitesOn }
+	if (replaced) closeSockets(personName(name), `${name} was invited again`)
+	return { name, key, link: `${server}/#key=${key}` }
 }
 /**
  * Puts someone out, from the next request on: their key opens nothing, their sockets close, their runners' keys go,
@@ -4916,15 +4889,15 @@ async function uninvite(name, requestKey) {
 				throw Object.assign(new Error(`Nobody named ${name} is invited`), { status: 404 })
 			delete all[name]
 			const [keyed, makers] = [await tx.doc(Keys), await tx.doc(Makers)]
-			const theirs = Object.keys(keyed).filter((runner) => makers[runner] === name)
+			const theirs = Object.keys(keyed).filter((runner) => makers[runner] === personName(name))
 			for (const runner of theirs) delete keyed[runner]
 			return { uninvited: name, runners: theirs }
 		},
 	)
 	knowInvites((await harness.snapshot(Invites, context)) ?? {})
-	closeSockets(name, `${name}'s invite was taken back`)
+	closeSockets(personName(name), `${name}'s invite was taken back`)
 	for (const runner of result.runners) runners.kick(runner, 4001, `${runner} was revoked`)
-	for (const hook of uninvitedHooks) await hook(name)
+	for (const hook of uninvitedHooks) await hook(personName(name))
 	return result
 }
 const closeSockets = (name, why) => {
@@ -4950,7 +4923,7 @@ async function upgrade(req, raw, head, serve = false) {
 	const sender = !name && whoSent(req, serve)
 	if (!name && !sender) return refuse('401 Unauthorized')
 	// A module's socket writes, the canvas's strokes; the feed's only reads
-	if (taker && (fromAgent(req) || ownerByLogin(req, serve))) return refuse('403 Forbidden')
+	if (taker && fromAgent(req)) return refuse('403 Forbidden')
 	const socket = await new Promise((resolve) => wss.handleUpgrade(req, raw, head, resolve))
 	// Their invite may have gone while the socket opened
 	if (sender && whoSent(req, serve) !== sender)
@@ -5099,15 +5072,7 @@ async function upgrade(req, raw, head, serve = false) {
  * the director's a small model on each thread's runner. `bots.voice` empty means no shared instruction; equal to
  * DEFAULT_VOICE it's left out of arbe.json, since that's what every bot reads without one.
  */
-async function saveSettings({
-	modules: wanted = {},
-	memory,
-	director,
-	bots,
-	owner: name,
-	ownerLogins: logins,
-	invites,
-}) {
+async function saveSettings({ modules: wanted = {}, memory, director, bots, owner: name }) {
 	const known = [
 		...Object.keys(defaults),
 		...customModules.map((entry) => path.basename(entry, '.js')),
@@ -5165,15 +5130,6 @@ async function saveSettings({
 	if (name !== undefined) {
 		if (name === '') delete next.owner
 		else next.owner = ownerName(name)
-	}
-	if (logins !== undefined) {
-		if (loginList(logins).length) next.ownerLogins = loginList(logins)
-		else delete next.ownerLogins
-	}
-	if (invites !== undefined) {
-		if (typeof invites !== 'boolean') throw new Error('invites is on or off: true or false')
-		if (invites) next.invites = true
-		else delete next.invites
 	}
 	if (bots !== undefined) {
 		if (typeof bots.voice !== 'string') throw new Error('bots voice is text')

@@ -1,6 +1,6 @@
 # API and CLI
 
-Everything the page does, you can do with a few requests. You don't say who you are; the server knows from how you came in ([SECURITY.md](../SECURITY.md)), and ignores an `x-user` header or a `?user=`. On its own machine you're the owner. Through the Serve port you're the login in `Tailscale-User-Login`; the owner's login only reads until it shows the owner key, and a write without it answers 403 with `needs: "owner-key"`. The owner's `owner.key` beside the store works anywhere as `Authorization: Bearer <key>`. With invites on, only that key or an invite's gets you in. `GET /api/server` answers with `me`, the name your messages, read marks and drawings get. The owner's is `owner` in arbe.json, or their login on the server's machine; set it to the name your history has, and it stays yours. A tailnet login that isn't the owner's is `~` and the login with `@` written as `+`, so it never reads as a bot or an agent.
+Everything the page does, you can do with a few requests. You don't say who you are; the server knows from how you came in ([SECURITY.md](../SECURITY.md)), and ignores an `x-user` header or a `?user=`. On its own machine you're the owner. Anywhere else you need a key, as `Authorization: Bearer <key>`: the owner's `owner.key` beside the store, or an invite's. A tailnet login alone gets you nothing. `GET /api/server` answers with `me`, the name your messages, read marks and drawings get. The owner's is `owner` in arbe.json, or their login on the server's machine; set it to the name your history has, and it stays yours. A guest is `~` and the name on their invite, so they never read as a bot or an agent.
 
 ```sh
 api() { curl -s -H 'content-type: application/json' "localhost:3000/api/$1" ${2:+-d "$2"}; }
@@ -76,8 +76,8 @@ GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits s
                                        `since`, the newest 20; an installed release gives its release notes instead
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie
 POST   /api/link                       the owner's: {link}, the owner key as a link, to bring another device in
-GET    /api/invites                    the owner's: {on, invites: [{name, at}]}
-POST   /api/invites {name}             the owner's: {name, key, link, on}, a key with that name on it; again, a new one
+GET    /api/invites                    the owner's: {invites: [{name, at}], address, servePort}
+POST   /api/invites {name}             the owner's: {name, key, link}, a key with that name on it; again, a new one
 DELETE /api/invites/:name              the owner's: from the next request the key opens nothing, their sockets close, their runners'
                                        keys go and the scheduled tasks that run as them end
 POST   /api/restart                    the owner’s: {restarts}, whether the server starts again in place or stops
@@ -340,7 +340,7 @@ PORT=3001 npx --allow-git=all github:oskarrough/arbe2     # a fixed port; otherw
 DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2
 ```
 
-These win over the file; leave them unset to choose from the page. Only the owner changes settings: `POST /api/settings` from anyone else is refused with 403, since settings name the owner and the tailnet logins that count as them. Saving answers `{saved, restarts}` and restarts the server or stops it. A save that sets `invites: true` also keeps the owner key as the asking browser's cookie, so turning invites on from the page doesn't lock that page out.
+These win over the file; leave them unset to choose from the page. Only the owner changes settings: `POST /api/settings` from anyone else is refused with 403, since settings name the owner. Saving answers `{saved, restarts}` and restarts the server or stops it.
 
 ```sh
 MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/arbe2

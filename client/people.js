@@ -1,9 +1,8 @@
-/** Settings' People and Devices, the owner's alone: whether only invited people get in, an invite's link, who's in and
- * the runners they added; and the owner's link that brings their own other device in */
+/** Settings' People and Devices, the owner's alone: an invite's link, who's in and the runners they added; and the
+ * owner's link that brings their own other device in */
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
 import { api, runners, write } from './server.js'
-import { Switch } from './dot.js'
 import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
 import { report } from './notice.js'
@@ -53,8 +52,7 @@ function Link(props) {
 	</div>`
 }
 
-/** People's rows: who gets in, the invite form, and who's in. With invites off, the form and the list stay usable but
- * dimmed, since an invite opens nothing until they're on. */
+/** People's rows: the invite form, and who's in */
 export function People(props) {
 	const [name, setName] = createSignal('')
 	const [error, setError] = createSignal('')
@@ -75,39 +73,18 @@ export function People(props) {
 		{ onError: (failure) => setError(failure.message) },
 	)
 	return html`
-		<ul class="rows">
-			<li data-find="invites">
-				<div>
-					<span>Only invited people get in</span>
-					<small
-						>${() =>
-							props.on
-								? 'Only you and people with an invite get in, tailnet friends included. Each invited person can use every runner in the house, yours included.'
-								: 'Anyone on your tailnet gets in under their Tailscale login and can use every runner in the house, yours included. Invites open nothing until this is on.'}</small
-					>
-				</div>
-				<${Switch}
-					on=${() => props.on}
-					title=${() => `Only invited people get in: ${props.on ? 'on' : 'off'}`}
-					disabled=${() => props.disabled}
-					onToggle=${(_on) => props.onToggle()}
-				/>
-			</li>
-		</ul>
-		<div class=${() => ['invites', { off: !props.on }]}>
+		<div>
 			<ul class="rows">
 				<li class="wide connect-runner" data-find="invite">
 					<div>
 						<span>Invite someone</span>
 						<small
-							>An invite link brings them in under the name you give. They paste it into arbe
-							desktop’s Join a friend’s, or open it in a browser. Someone outside your tailnet first
-							needs this machine
+							>Only people with an invite get in. Share this machine with them in
 							<a href="https://tailscale.com/kb/1084/sharing" target="_blank" rel="noopener"
-								>shared with them</a
+								>Tailscale</a
 							>
-							in Tailscale. A runner isn’t a way in: it only lends their own machine to the
-							house.</small
+							so they can reach it, then send the invite link so they can enter, under the name you
+							give. Each can use every runner in the house, yours included.</small
 						>
 					</div>
 					<form
@@ -179,10 +156,7 @@ export function Devices(props) {
 				<li class="wide connect-runner" data-find="devices">
 					<div>
 						<span>Your other devices</span>
-						<small
-							>Through Tailscale they read as you. To write, or while invites are required, a device
-							needs your key: this link brings it in as you.</small
-						>
+						<small>This link brings a device in as you.</small>
 					</div>
 					<button
 						type="button"
@@ -207,7 +181,7 @@ export function Devices(props) {
 
 function Person(props) {
 	const theirs = () =>
-		runners.filter((runner) => runner.by === props.person.name).map((runner) => runner.name)
+		runners.filter((runner) => runner.by === `~${props.person.name}`).map((runner) => runner.name)
 	const remove = busy(async () => {
 		await write(`/api/invites/${encodeURIComponent(props.person.name)}`, undefined, 'DELETE')
 		if (shown()?.name === props.person.name) setShown(null)

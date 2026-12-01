@@ -12,12 +12,12 @@ Arbe has no accounts and no hosted platform. You run it yourself, as the desktop
 
 ## Who gets in
 
-With invites off, the default:
+Only invited people, and you:
 
-- You, the owner, on the server's own machine, or anywhere with the owner key.
-- Anyone on your tailnet, through `tailscale serve`, as their tailnet login. A login listed in arbe.json's `ownerLogins` reads as you, and writes as you once that device holds the owner key (see Agents below).
+- You, the owner, on the server's own machine, or anywhere with the owner key. The desktop app and the CLI on the server's machine send it for you, `ARBE_OWNER_KEY` carries it elsewhere, and `arbe link`, or Open on another device in Settings' Sharing, gives a link that brings a browser in with it.
+- Anyone holding an invite key, as the name on it. `arbe invite sam` gives sam a key, `arbe uninvite sam` takes it back, `arbe invites` lists them; Settings' Sharing does the same from the page.
 
-With invites on (`"invites": true` in arbe.json), it's invite-only: everyone needs a key, tailnet friends included. You use the owner key; the desktop app and the CLI on the server's machine send it for you, `ARBE_OWNER_KEY` carries it elsewhere, and `arbe link` prints a link that brings a browser in with it. `arbe invite sam` gives sam a key, `arbe uninvite sam` takes it back, `arbe invites` lists them. Settings' People does the same from the page, and turning invites on there keeps the owner key in that browser; Settings' Devices gives the owner link for your other devices.
+Tailscale is how they reach the house, not how they get in: share the machine in Tailscale so they can reach it, then send the invite link so they can enter. A tailnet login alone opens nothing, yours included.
 
 A public address, or a tunnel other than Tailscale, isn't built or supported.
 
@@ -34,7 +34,7 @@ A guest can add a runner of their own, under a name no runner has had. It's shar
 An agent never writes as the owner, on any runner. It posts, asks and schedules through its tools; what its shell sends the house may read, and writes nothing as you.
 
 - On the server's machine, a runner marks its agents' commands with `ARBE_AGENT_OF`, the server they work for. On Linux the server finds the process behind each write from this machine in `/proc`; one so marked may read but not write, owner key or not, and module sockets refuse it.
-- Through Serve, Tailscale names a device's user, not the process, so an agent on your laptop comes in with your login. A login in `ownerLogins` alone therefore only reads as you. To write, a device shows the owner key: a browser keeps it as a cookie after opening the owner link once (Settings' Devices, or `arbe link`), and the CLI sends `ARBE_OWNER_KEY`.
+- Through Serve, Tailscale names a device's user, not the process, so an agent on your laptop would come in with your login. That's why a login opens nothing: a device shows the owner key, which a browser keeps as a cookie after opening the owner link once (Settings' Sharing, or `arbe link`), and the CLI sends as `ARBE_OWNER_KEY`.
 - A runner strips `ARBE_KEY` and `ARBE_OWNER_KEY` from what its agents run.
 
 A bot can change itself in its home thread, including when a guest asks it to.
@@ -43,12 +43,14 @@ A bot can change itself in its home thread, including when a guest asks it to.
 
 The rest is for whoever changes the code: `whoSent` and `answersTo` in server/server.js.
 
-- The main port, 3000 unless taken, lets in the owner: a request straight from this machine, to a localhost name, with no `X-Forwarded-For`, `Forwarded` or `Tailscale-User-Login`. Anything through a proxy is nobody here. With `HOST` set to a network address, only the owner key gets past it.
-- The Serve port, the next free one or `SERVE_PORT`, takes the login in `Tailscale-User-Login`. No login, no entry. An owner login without the owner key reads but doesn't write (`ownerByLogin`).
-- The owner key works on either, as a bearer or the `HttpOnly`, `SameSite=Strict` cookie `POST /api/me` sets, or the settings save that turns invites on. With invites on, only the owner key and invite keys count, on both ports.
+- A key decides first, on either port, as a bearer or the `HttpOnly`, `SameSite=Strict` cookie `POST /api/me` sets: the owner key is the owner, and an invite's key is `~` and the name on it.
+- Otherwise the main port, 3000 unless taken, lets in the owner: a request straight from this machine, to a localhost name, with no `X-Forwarded-For`, `Forwarded` or `Tailscale-User-Login`. Anything through a proxy is nobody here. With `HOST` set to a network address, only a key gets past it.
+- The Serve port, the next free one or `SERVE_PORT`, lets in no one without one, whatever `Tailscale-User-Login` says.
 - Both refuse a `Host` they don't answer to (DNS rebinding) and a write whose `Origin` isn't their own page.
 
 An invite link carries its key after `#key=`; the page trades it for the cookie and drops it from the address. A link whose key opens nothing, or a browser whose invite was taken back, gets a page that says so and nothing else. Inviting someone again replaces their key and closes what the old one opened. Uninviting works from the next request: the key opens nothing, their sockets close, their runners' keys go and the tasks that run as them end. An invite under the owner's name opens nothing.
+
+Before invites were the only way in, arbe.json could hold `invites` and `ownerLogins`. The server drops both once as it starts, keeping the file as it was beside it as `arbe.json.before-invites-only`.
 
 A runner shows its key, `air_…`, as a bearer, and keeps it in `~/.config/arbe/key.<name>` (mode 600); the server's own runner holds its key in memory only. A new key for a name cuts off the old one. The server enforces `--owner` and `--allow`; the runner enforces `--read-only`, which refuses writes and commands.
 

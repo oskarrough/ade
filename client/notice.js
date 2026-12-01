@@ -1,7 +1,6 @@
 /** What went wrong, above the active composer's input, or above the inbox's answer box it came from; goes by itself. */
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
-import { keyless } from './server.js'
 import { createEffect, createSignal, Show } from 'solid-js'
 
 const [notice, setNotice] = createSignal(
@@ -16,8 +15,7 @@ export const report = (error, /** @type {symbol} */ from = undefined) => {
 export function Notice(props) {
 	const text = () => (notice().from === props.from ? notice().text : '')
 	createEffect(text, (text) => {
-		// Bringing the device in takes another one, so that notice waits to be dismissed
-		if (!text || text === keyless) return
+		if (!text) return
 		const timer = setTimeout(() => setNotice({ text: '' }), 6000)
 		return () => clearTimeout(timer)
 	})

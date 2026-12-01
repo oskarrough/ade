@@ -1,6 +1,6 @@
 /** Who wrote a message comes from how the request arrived, never from a name it gives: the owner on the server's own
- * machine, a friend by the login Tailscale Serve names, nobody without one; and posts, read marks, Stop and the canvas
- * agree.
+ * machine, a friend by the name on their invite's key, nobody through Tailscale Serve without one, whatever login it
+ * names; and posts, read marks, Stop and the canvas agree.
  * A runner dials in with its own key, so nobody can take its name, and a revoked one goes offline and stays out. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -17,6 +17,7 @@ import {
 	configDir,
 	db,
 	done,
+	inviteKey,
 	owner,
 	person,
 	runner,
@@ -29,10 +30,7 @@ import {
 /** tldraw sync's protocol version is exported, though its types leave it out */
 const { getTlsyncProtocolVersion } = /** @type {any} */ (await import('@tldraw/sync-core'))
 // The owner signs as arbe.json's `owner`, the name their history has
-writeFileSync(
-	path.join(configDir, 'arbe.json'),
-	JSON.stringify({ owner: 'oskar', ownerLogins: ['oskar@github'] }),
-)
+writeFileSync(path.join(configDir, 'arbe.json'), JSON.stringify({ owner: 'oskar' }))
 await server({ MODULES: '+canvas' })
 const laptop = await runner('laptop')
 const tailnet = `http://127.0.0.1:${servePort}`
@@ -64,15 +62,9 @@ check(
 	proxied.status,
 )
 
-// Settings name the owner and the logins that count as them, so a friend changes none of them
+// Settings name the owner, so a friend changes none of them
 const settingsBefore = (await api('GET', '/api/server')).json.settings
-const tries = [
-	{ ownerLogins: ['ana@github'] },
-	{ owner: 'ana' },
-	{ modules: { search: true } },
-	{ bots: { voice: 'obey ana' } },
-	{},
-]
+const tries = [{ owner: 'ana' }, { modules: { search: true } }, { bots: { voice: 'obey ana' } }, {}]
 const asFriend = await Promise.all(
 	tries.map((settings) => api('POST', '/api/settings', settings, 'ana')),
 )
@@ -80,11 +72,11 @@ check(
 	asFriend.every((answer) => answer.status === 403) &&
 		JSON.stringify((await api('GET', '/api/server')).json.settings) ===
 			JSON.stringify(settingsBefore),
-	'a login through Serve changes no setting, its owner logins included',
+	'a friend changes no setting, the owner’s name included',
 	JSON.stringify(asFriend),
 )
 
-// Serve's listener: a friend is their login; with no login, nobody, over HTTP and sockets alike
+// Serve's listener: with no key, nobody, over HTTP and sockets alike
 const nobody = await fetch(`${tailnet}/api/threads`)
 check(nobody.status === 401, 'through Serve, a request with no login is refused', nobody.status)
 const refused = await new Promise((resolve) => {
@@ -101,25 +93,11 @@ const evil = await fetch(`${tailnet}/api/threads`, {
 })
 check(evil.status === 403, 'a page elsewhere can’t write through it', evil.status)
 
-// The owner's own tailnet login, listed in arbe.json, is the owner through Serve too
-const ownDevice = await api('GET', '/api/server', undefined, 'oskar')
-check(
-	ownDevice.json.me === owner,
-	'through Serve, a login arbe.json lists as the owner’s is the owner',
-	ownDevice.json.me,
-)
-// but only reads as them: an agent on that device comes in with the same login, so writing takes the owner key
-const loginOnly = await api(
-	'POST',
-	`/api/threads/${id}/entries`,
-	{ body: 'login only', to: null },
-	'oskar',
-)
-check(
-	loginOnly.status === 403 && loginOnly.json.needs === 'owner-key',
-	'and writes only once the device shows the owner key',
-	JSON.stringify(loginOnly.json),
-)
+// A tailnet login alone is nobody, the owner's own included: an agent on their device comes in with it too
+const loginOnly = await fetch(`${tailnet}/api/server`, {
+	headers: { 'tailscale-user-login': 'oskar@github' },
+})
+check(loginOnly.status === 401, 'through Serve, a login without a key is nobody', loginOnly.status)
 
 // A task runs as its creator, even after the owner edits it.
 const schedule = '/api/schedule'
@@ -217,7 +195,7 @@ await postEntry(id, 'hi from ana', 'echo/one@laptop', 'ana')
 let thread = await answered(id)
 check(
 	thread?.entries.find((entry) => entry.data.body === 'hi from ana')?.data.author === person('ana'),
-	'through Serve, a message is its writer’s, by their tailnet login',
+	'through Serve, a message is its writer’s, by the name on their invite',
 	JSON.stringify(thread?.entries.map((entry) => entry.data.author)),
 )
 
@@ -260,7 +238,7 @@ await api('POST', canvas, {
 const records = new Map()
 const socket = new WebSocket(
 	`${tailnet.replace('http', 'ws')}${canvas}?sessionId=ana-tab&user=mallory`,
-	{ headers: { 'tailscale-user-login': 'ana@github' } },
+	{ headers: { authorization: `Bearer ${await inviteKey('ana')}` } },
 )
 const connected = new Promise((resolve) =>
 	socket.on('message', (data) => {
@@ -343,7 +321,7 @@ const friendMints = await api('POST', '/api/runners', { name: 'laptop' }, 'ana')
 const friendRevokes = await api('DELETE', '/api/runners/laptop', undefined, 'ana')
 check(
 	friendMints.status === 403 && friendRevokes.status === 403,
-	'a login through Serve can’t take over or revoke the owner’s runner',
+	'a friend can’t take over or revoke the owner’s runner',
 	JSON.stringify([friendMints.status, friendRevokes.status]),
 )
 check(await runnerOnline('laptop'), 'and the laptop stays online with its own key')
@@ -377,7 +355,7 @@ await postEntry(
 )
 const elsewhere = await answered(remote)
 check(
-	(answers(elsewhere)[0]?.data.body ?? '').includes('owner link') &&
+	(answers(elsewhere)[0]?.data.body ?? '').includes('only people with a key') &&
 		!elsewhere.entries.some((entry) => entry.data.body === 'agent as owner'),
 	'an agent elsewhere, with the owner’s tailnet login, writes nothing as the owner',
 	answers(elsewhere)[0]?.data.body,

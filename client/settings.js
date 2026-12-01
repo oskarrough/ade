@@ -44,7 +44,6 @@ export function Settings() {
 		...(server().off ?? []).map((name) => ({ name, on: false })),
 	]
 	const owns = () => me() === server().settings?.owner
-	const invitesOn = () => draft.invites ?? Boolean(server().settings?.invites)
 	const overridden = (name) => server().settings?.overrides.includes(name)
 	const editable = () => owns() && !restarting() && save.state() !== 'busy'
 	const on = (module) => draft.modules[module.name] ?? module.on
@@ -138,7 +137,6 @@ export function Settings() {
 	const save = busy(() =>
 		restart({
 			modules: snapshot(draft.modules),
-			...(draft.invites !== undefined && { invites: draft.invites }),
 			...Object.fromEntries(
 				SECTIONS.map((section) => [section, changesIn(section)]).filter(
 					([, changed]) => Object.keys(changed).length,
@@ -196,11 +194,6 @@ export function Settings() {
 			label: 'People',
 			owner: true,
 			find: () => [
-				{
-					id: 'invites',
-					label: 'Only invited people get in',
-					text: 'require invites tailnet friends',
-				},
 				{ id: 'invite', label: 'Invite someone', text: 'copy link guest' },
 				{ id: 'person-owner', label: 'Who’s in', text: 'owner you' },
 				...invited().map((person) => ({
@@ -209,17 +202,7 @@ export function Settings() {
 					text: 'invited remove',
 				})),
 			],
-			page: () =>
-				html`<${People}
-					on=${invitesOn}
-					owner=${() => server().settings?.owner}
-					disabled=${() => !editable()}
-					onToggle=${(_on) =>
-						setDraft((store) => {
-							if (store.invites === undefined) store.invites = !invitesOn()
-							else delete store.invites
-						})}
-				/>`,
+			page: () => html`<${People} owner=${() => server().settings?.owner} />`,
 		},
 		{
 			id: 'devices',
@@ -579,8 +562,6 @@ const shown = (text) => {
 /** Changes not saved yet, kept if the settings close before saving: module switches, then each section's fields */
 const [draft, setDraft] = createStore({
 	modules: {},
-	/** Invites on or off, while it differs from what the server runs */
-	invites: undefined,
 	memory: {},
 	director: {},
 	bots: {},
@@ -590,7 +571,6 @@ const SECTIONS = ['memory', 'director', 'bots']
 const discard = () =>
 	setDraft((store) => {
 		store.modules = {}
-		store.invites = undefined
 		for (const section of SECTIONS) store[section] = {}
 	})
 /** What the server runs for a field it may leave unset */
@@ -611,7 +591,6 @@ const changesIn = (section) =>
 /** How many switches and fields differ from what the server runs */
 const changes = () =>
 	Object.keys(draft.modules).length +
-	Number(draft.invites !== undefined) +
 	SECTIONS.reduce((count, section) => count + Object.keys(changesIn(section)).length, 0)
 
 /** The list's foot's Runners, with how many are online, opening Settings on them */

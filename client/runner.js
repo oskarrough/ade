@@ -13,7 +13,7 @@ import {
 	threadRows,
 	write,
 } from './server.js'
-import { rowOf, lastToolCall, modelsOf, thinkingWord } from './agent.js'
+import { rowOf, lastToolCall, modelsOf, thinkingWord, unmarked } from './agent.js'
 import { choose, configure, recipients, toFor } from './composer.js'
 import { Popover } from './popover.js'
 import { report } from './notice.js'
@@ -200,7 +200,7 @@ function RunnerItem(props) {
 					<small class=${() => ({ doing: props.runner.online })}>${summary}</small>
 				<//>
 				<${Show} when=${() => props.runner.by}>
-					<small>${() => `${props.runner.by}'s machine`}</small>
+					<small>${() => `${unmarked(props.runner.by)}'s machine`}</small>
 				<//>
 				<${Show} when=${() => props.runner.version}>
 					<small
