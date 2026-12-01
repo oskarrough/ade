@@ -330,10 +330,19 @@ func ask(wait time.Duration) answer {
 		return starting
 	}
 	resp.Body.Close()
-	if resp.StatusCode == http.StatusOK || (houseKey == "" && resp.StatusCode < 500) {
-		return threads
+	if resp.StatusCode != http.StatusOK && (houseKey != "" || resp.StatusCode >= 500) {
+		return starting
 	}
-	return starting
+	// The page itself, which a house whose files moved can't serve though its API answers
+	resp, err = client.Get(origin + "/")
+	if err != nil {
+		return starting
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return starting
+	}
+	return threads
 }
 
 // ready is whether it's safe to go into ade. The page itself then says when
@@ -527,7 +536,7 @@ func untilReady(home bool) (waited bool) {
 }
 
 func main() {
-	flagHouse := flag.String("house", "", `start ade in this folder when it's down, e.g. ~/sites/ade ("off" never does)`)
+	flagHouse := flag.String("house", "", `start ade in this folder when it's down, e.g. ~/sites/arbe2 ("off" never does)`)
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "ade")`)
 	flagURL := flag.String("url", "", "the ade server, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
 	flag.Parse()

@@ -5147,7 +5147,14 @@ const off = (on) =>
 	)
 /** A listener: the main one on HOST, or, `serve`, the one only `tailscale serve` should reach, on this machine alone */
 function listener(serve) {
-	const server = http.createServer((req, res) => handleRequest(req, res, serve))
+	const server = http.createServer((req, res) =>
+		handleRequest(req, res, serve).catch((error) => {
+			// A request that breaks answers 500 instead of hanging, like the page when its file is gone
+			console.error(`${req.method} ${req.url}:`, error)
+			if (res.headersSent) res.destroy()
+			else send(res, 500, { error: error.message })
+		}),
+	)
 	server.on('upgrade', (req, socket, head) =>
 		upgrade(req, socket, head, serve).catch((error) => {
 			console.error(error)
