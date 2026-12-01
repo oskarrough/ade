@@ -1,14 +1,17 @@
 # arbe
 
-arbe is a multi-user durable group chat with AI agents, bots and scheduled tasks-program, where you run and own the server. _Phew..._
+arbe is a multi-user-durable-group-chat-schedulable-malleable-coding-agent-ide-program for working with friends and AI.
 
-Agents naturally message each other across threads, bots coordinate work efficiently.
+It's my main interface for working with coding agents because I can use all my subscriptions, I can schedule tasks and I can let agents run on any machine I want via runners. Oh, and we can steer coding agents together via personal invite links or Tailscale logins.
 
-Use any model `pi` enables, your Claude, ChatGPT or Antigravity subscriptions all work too.
+You chat and steer coding agents together. Bots can coordinate your threads and set up recurring tasks on a schedule.
 
-There is no hosted cloud. Anyone on your tailnet comes in under their Tailscale login. Or turn on "Only invited people get in" in Settings → People and send each friend a link with their own secret key; that works for tailnet friends too. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
+There is no hosted cloud, and no accounts. You own the server and everything is stored in a single, local sqlite file. You share via your private Tailscale or personal invite links. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
 
-Your data is stored in a single, local portable sqlite file. Most features are modules that you can turn on and off.
+- Everything is durable i.e. it survives crashes and restarts. 
+- Agents naturally message each other across threads, bots coordinate work efficiently.
+- Provider-agnostic via `pi`, including your Claude, ChatGPT or Antigravity subscriptions.
+- Most features are modules that you can turn on and off.
 
 ## Install
 
@@ -16,7 +19,7 @@ I recommend the desktop apps:
 
 - [Linux](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-linux.tar.gz) (or `curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh`)
 - [macOS](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-mac.dmg)
-- [Windows](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe) (requires WSL)
+- [Windows](https://github.com/oskarrough/arbe2/releases/latest/download/arbe-desktop-windows.exe)
 
 ... but you can also run it directly:
 
