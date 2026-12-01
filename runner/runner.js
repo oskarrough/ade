@@ -134,8 +134,10 @@ const saved = (() => {
 	}
 })()
 /**
- * The keys to try, in turn: one given by flag or file alone; else the one saved for this name, then ARBE_KEY, which an
- * agent's shell inherits from its own runner. The server's own runner has only the key the server gave it.
+ * The keys to try, in turn: one given by flag or file alone; else the one saved for this name on this server, then
+ * ARBE_KEY. A key saved for another server is never tried, and one saved before keys named their server comes after
+ * ARBE_KEY, so a new house's key isn't shadowed by an old one's. The server's own runner has only the key the server
+ * gave it.
  */
 const keys = lent
 	? [inherited]
@@ -143,7 +145,9 @@ const keys = lent
 		? [args.key]
 		: args['key-file']
 			? [saved?.key]
-			: [saved?.key, inherited]
+			: saved?.server === server
+				? [saved.key, inherited]
+				: [inherited, saved?.server ? undefined : saved?.key]
 // Renamed in the house, it comes back under its new name, whatever started it
 if (saved?.name && saved.key && saved.name !== name) name = saved.name
 const tried = keys.filter(Boolean)
@@ -219,7 +223,7 @@ async function mint() {
 const save = () => {
 	if (lent || args['key-file']) return
 	mkdirSync(config, { recursive: true })
-	writeFileSync(keyFile, JSON.stringify({ key: args.key, dir, name }), { mode: 0o600 })
+	writeFileSync(keyFile, JSON.stringify({ key: args.key, server, dir, name }), { mode: 0o600 })
 }
 // In a box, the runner inside dials the house itself; this one only builds and starts it
 if (args.login && !args.docker)
@@ -270,7 +274,7 @@ function renamed(to) {
 	name = to
 	console.log(`${name} is this runner's name now`)
 	if (lent) return
-	const kept = JSON.stringify({ key: args.key, dir, name })
+	const kept = JSON.stringify({ key: args.key, server, dir, name })
 	writeFileSync(keyFile, kept, { mode: 0o600 })
 	if (!args['key-file']) writeFileSync(path.join(config, `key.${name}`), kept, { mode: 0o600 })
 }
