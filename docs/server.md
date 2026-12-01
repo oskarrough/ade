@@ -27,7 +27,7 @@ An agent works on its own runner, but can run a command on any runner in the hou
 
 Agents start in the folder you run arbe from. Add shortcuts with `--dir ~/sites --dir ~/notes`; threads start in the first, and the folder picker suggests them all. A thread can start in any folder on the machine, though: type its path in the picker. Arbe has no sandbox: doing one properly is hard, and a half-baked one would only make you feel safe.
 
-On a server, install arbe as a command, `npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'` or `pnpm add -g 'github:oskarrough/arbe2#semver:*'`; either takes the newest release, not main. Since npm 12, npm and npx refuse packages from GitHub without `--allow-git=all`; pnpm doesn't need it. bun can't read `#semver:*`, so `bun add -g oskarrough/arbe2` follows main instead; rerunning that line keeps the commit it has, and `bun update -g arbe` takes the newest. Or fork/clone the repo and `npm link` (or `pnpm link`) it.
+On a server, install arbe as a command, `npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'` or `pnpm add -g 'github:oskarrough/arbe2#semver:*'`; either takes the newest release, not main. Since npm 12, npm and npx refuse packages from GitHub without `--allow-git=all`; pnpm doesn't need it. bun can't read `#semver:*`, so it takes `bun add -g oskarrough/arbe2#stable`: `stable` is a branch that `pnpm release` moves to each new release. Rerunning that line keeps the commit it has; `bun update -g arbe` takes the newest, a minute or so after a release, once GitHub's download cache catches up. Or fork/clone the repo and `npm link` (or `pnpm link`) it.
 
 ## Who gets in
 
@@ -121,7 +121,7 @@ order by answer.id desc;
 
 ## Updates
 
-A global install updates when you stop the server and run its install line again, which fetches the newest release (with bun, `bun update -g arbe`, which fetches main); the server's own runner comes back with it, and runners on other machines started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own doesn't: it says when the server is newer, and updates once you rerun that machine's install line and start it again. npx fetches the newest release each time it starts arbe. The desktop app checks every hour and gets a newer one ready beside the running one; Update, in the list's foot, restarts into it. From a terminal, the owner's `arbe update` does the same. A house running from a checkout updates from its own files; there, and on a global install, `arbe update` only tells you how.
+A global install updates when you stop the server and run its install line again, which fetches the newest release (with bun, `bun update -g arbe`); the server's own runner comes back with it, and runners on other machines started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own doesn't: it says when the server is newer, and updates once you rerun that machine's install line and start it again. npx fetches the newest release each time it starts arbe. The desktop app checks every hour and gets a newer one ready beside the running one; Update, in the list's foot, restarts into it. From a terminal, the owner's `arbe update` does the same. A house running from a checkout updates from its own files; there, and on a global install, `arbe update` only tells you how.
 
 ## Known gaps
 

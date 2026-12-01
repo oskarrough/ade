@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Cuts a release of arbe: tags origin's main as the next v<major>.<minor>.<patch>, with the subjects of the commits since
-# the previous release as its message, and pushes the tag. Installed houses, arbe desktop's and npx's, update only to
-# these. `pnpm release` takes the next patch; `pnpm release 0.3.0` names the version. The tag's last line signs its
-# files with arbe desktop's update key (desktop/README.md says where it lives), and installs take nothing unsigned.
+# the previous release as its message, pushes the tag, and moves the `stable` branch to it for installs that can't
+# read a tag range, like bun's. Installed houses, arbe desktop's and npx's, update only to these. `pnpm release` takes
+# the next patch; `pnpm release 0.3.0` names the version. The tag's last line signs its files with arbe desktop's update
+# key (desktop/README.md says where it lives), and installs take nothing unsigned.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -63,5 +64,5 @@ HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh desktop/house.sh verify "$files" "$ta
 git tag --annotate --cleanup=verbatim --message "$notes
 
 Signature: $signature" "$tag" "$commit"
-git push --quiet origin "refs/tags/$tag"
+git push --quiet --atomic origin "refs/tags/$tag" "$commit:refs/heads/stable"
 echo "Released main as $tag, with $(printf '%s\n' "$notes" | wc -l | tr -d ' ') changes since ${previous:-the start}"
