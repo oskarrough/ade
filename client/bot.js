@@ -14,6 +14,7 @@ import {
 	openThread,
 	page,
 	paint,
+	runners,
 	saveBot,
 	server,
 	threadOf,
@@ -195,6 +196,12 @@ export function ForgetBot(props) {
 	`
 }
 
+/** With no model picked yet, an online runner's default, else the first model it offers; its home's picker changes it */
+const firstModel = () => {
+	const runner = runners.find((each) => each.online && (each.model || each.models?.length))
+	return runner && { runner: runner.name, model: runner.model || runner.models[0] }
+}
+
 export function NewBot(props) {
 	let input
 	const [error, setError] = createSignal('')
@@ -210,8 +217,8 @@ export function NewBot(props) {
 		if (!/^[\w.-]{1,40}$/.test(entered)) return setError('Invalid')
 		setSaving(true)
 		try {
-			const pick = snapshot(agent() ?? agent(null))
-			if (!pick) throw new Error('Pick a model first in New thread')
+			const pick = snapshot(agent() ?? agent(null)) ?? firstModel()
+			if (!pick) throw new Error('No runner is online to run it')
 			const { home } = await write('/api/bots', {
 				name: entered,
 				to: { ...pick, name: undefined },
