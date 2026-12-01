@@ -19,7 +19,7 @@ const INTERNAL = /nothing changes for you/i
 /** The checkout's commit or the installed release's tag; null for an install that names neither */
 const version = () => server().release ?? server().commit
 /** `version`, shortened to a commit's first seven characters; a release's tag is already short */
-const shortVersion = () => server().release ?? server().commit?.slice(0, 7)
+export const shortVersion = () => server().release ?? server().commit?.slice(0, 7)
 /** Where the running version lives in the source: a commit's page on a checkout, a release's on an install */
 const sourceHref = () =>
 	server().release

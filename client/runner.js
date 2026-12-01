@@ -128,8 +128,8 @@ function AgentRow(props) {
 	`
 }
 
-/** Settings' Runners: what a runner is for, every runner with its state, and the form that adds one. `onPeople` opens
- * People, for the owner, who invites a person there instead. */
+/** Settings' Runners: what a runner is for, every runner with its state, and the form that adds one. `onSharing` opens
+ * Sharing, for the owner, who invites a person there instead. */
 export function Runners(props) {
 	/** Agents working or waiting, read once for every row: a thread's status turns with its agents', so idle threads are skipped whole */
 	const active = createMemo(() =>
@@ -149,15 +149,15 @@ export function Runners(props) {
 		<div class="runner-page">
 			<p class="mute">
 				A runner lends a machine to this house, so agents can work on it.
-				<${Show} when=${() => props.onPeople}>
+				<${Show} when=${() => props.onSharing}>
 					To bring a person in instead, invite them from
 					<a
-						href="#people"
+						href="#sharing"
 						onClick=${(event) => {
 							event.preventDefault()
-							props.onPeople()
+							props.onSharing()
 						}}
-						>People</a
+						>Sharing</a
 					>.
 				<//>
 			</p>

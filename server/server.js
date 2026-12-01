@@ -654,7 +654,8 @@ const Runners = sessionDoc('arbe.runners', () => ({}))
 const Keys = sessionDoc('arbe.keys', () => ({}))
 /** Who made each runner a guest made, by its name, kept after its key is revoked; one made by the owner isn't here */
 const Makers = sessionDoc('arbe.makers', () => ({}))
-/** Each invite, by the name on it: `{key, at}`, `key` the SHA-256 of the key it gave */
+/** Each invite, by the name on it: `{key, seed, at}`, `key` the SHA-256 of the key it gave, `seed` what derives the key
+ * again with the owner key, so its link can be shown again; an invite from before seeds has none */
 const Invites = sessionDoc('arbe.invites', () => ({}))
 /** The name the server's own runner got the first time, kept so a new hostname doesn't make it another runner */
 const Lent = sessionDoc('arbe.lent', () => ({ name: '' }))
@@ -3887,9 +3888,12 @@ const routes = /** @type {[string, Function][]} */ ([
 			return saveSettings(body)
 		},
 		/** The owner's key as a link, to bring another device in */
+		/** The link that brings another device in as whoever asks: the owner's key, or a guest's own invite's */
 		'POST /api/link': async (req) => {
-			ownerOnly(req, 'Only the owner has the owner link')
-			return { link: `${(await reachableAt(req)) ?? origin(req)}/#key=${ownerKey}` }
+			const given = keyIn(req)
+			const key = user(req) === owner ? ownerKey : given && guestOf(given) && given
+			if (!key) throw Object.assign(new Error('Only the owner has the owner link'), { status: 403 })
+			return { link: `${(await reachableAt(req)) ?? origin(req)}/#key=${key}` }
 		},
 		'POST /api/restart': (req) => {
 			ownerOnly(req, 'Only the owner restarts the server')
@@ -3926,10 +3930,20 @@ const routes = /** @type {[string, Function][]} */ ([
 		'GET /api/invites': async (req) => {
 			ownerOnly(req, 'Only the owner sees invites')
 			const all = (await harness.snapshot(Invites, context)) ?? {}
+			const address = await reachableAt(req)
+			const server = address ?? origin(req)
 			return {
-				address: await reachableAt(req),
+				address,
 				servePort,
-				invites: Object.entries(all).map(([name, { at }]) => ({ name, at })),
+				fix: address === null ? await serveFix() : null,
+				invites: Object.entries(all).map(([name, invited]) => {
+					const key = invited.seed && inviteKey(name, invited.seed)
+					return {
+						name,
+						at: invited.at,
+						link: key && sha256(key) === invited.key ? `${server}/#key=${key}` : null,
+					}
+				}),
 			}
 		},
 		'POST /api/invites': async (req) => {
@@ -4791,6 +4805,23 @@ const servedAt = () =>
 			}
 		})
 	})
+/** Why Serve gives no address, as the one step that fixes it: Tailscale isn't running here, MagicDNS or HTTPS is off
+ * for the tailnet, or Serve doesn't point at this house yet */
+const serveFix = () =>
+	new Promise((resolve) => {
+		execFile('tailscale', ['status', '--json'], { timeout: 3000 }, (error, out) => {
+			if (error) return resolve('tailscale')
+			try {
+				const status = JSON.parse(out)
+				if (status.BackendState !== 'Running') return resolve('tailscale')
+				if (!status.CurrentTailnet?.MagicDNSEnabled) return resolve('magicdns')
+				if (!status.CertDomains?.length) return resolve('https')
+				resolve('serve')
+			} catch {
+				resolve('tailscale')
+			}
+		})
+	})
 /** The address someone on another machine opens this house at, for the links that bring them in: Serve's, else the one
  * this request came by unless only this machine reaches it; null when nobody else can */
 const reachableAt = async (req) =>
@@ -4856,6 +4887,8 @@ async function revoke(name, requestKey, by = owner) {
 
 // ── Invites ───────────────────────────────────────────────────────────────
 
+/** An invite's key, from its seed and the owner key, so its link can be shown again while the store holds no key */
+const inviteKey = (name, seed) => newKey('aik_', seed, name)
 /**
  * A key with a name on it, replacing that name's old one, whose sockets close; its link brings a browser in under the
  * name. A retry with the same request key gets the same key.
@@ -4864,11 +4897,12 @@ async function invite(name, server, requestKey) {
 	if (!/^[\w.-]{1,40}$/.test(name))
 		throw new Error('name who you invite: letters, digits, dot, dash or underscore')
 	if (name === owner) throw new Error(`${name} is the owner`)
-	const key = newKey('aik_', requestKey, name)
+	const seed = requestKey ?? randomBytes(18).toString('base64url')
+	const key = inviteKey(name, seed)
 	const replaced = await commit(async (tx) => {
 		const all = await tx.doc(Invites)
 		if (all[name]?.key === sha256(key)) return false
-		all[name] = { key: sha256(key), at: new Date().toISOString() }
+		all[name] = { key: sha256(key), seed, at: new Date().toISOString() }
 		return true
 	})
 	knowInvites((await harness.snapshot(Invites, context)) ?? {})

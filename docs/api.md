@@ -75,8 +75,11 @@ GET    /api/server                     modules, settings, `me`, who the server t
 GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits since that one, newest first; without
                                        `since`, the newest 20; an installed release gives its release notes instead
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie
-POST   /api/link                       the owner's: {link}, the owner key as a link, to bring another device in
-GET    /api/invites                    the owner's: {invites: [{name, at}], address, servePort}
+POST   /api/link                       {link}: the asker's own key as a link, to bring another device in; the owner key
+                                       for the owner, a guest's own invite's for them
+GET    /api/invites                    the owner's: {invites: [{name, at, link}], address, servePort, fix}; link null for an
+                                       invite from before links were kept; fix, while address is null, what Serve lacks:
+                                       tailscale, magicdns, https or serve
 POST   /api/invites {name}             the owner's: {name, key, link}, a key with that name on it; again, a new one
 DELETE /api/invites/:name              the owner's: from the next request the key opens nothing, their sockets close, their runners'
                                        keys go and the scheduled tasks that run as them end

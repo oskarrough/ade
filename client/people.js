@@ -1,42 +1,63 @@
-/** Settings' People and Devices, the owner's alone: an invite's link, who's in and the runners they added; and the
- * owner's link that brings their own other device in */
+/** Settings' Sharing: the house as others reach it, then everyone in it, each with the link that brings a device in as
+ * them. The owner invites, copies anyone's link and removes people; a guest sees the house and their own link. */
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
-import { api, runners, write } from './server.js'
+import { api, me, runners, server, write } from './server.js'
 import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
 import { report } from './notice.js'
 import { tidyName } from './runner.js'
-import { joinHouse } from './desktop.js'
+import { unmarked } from './agent.js'
+import { shortVersion } from './version.js'
 
-export const [invited, setInvited] = createSignal(/** @type {{name: string, at: string}[]} */ ([]))
-/** Where someone on another machine reaches the house, null when nobody can, and the port Serve should point at */
-const [reach, setReach] = createSignal({ address: '', servePort: 0 })
-/** Who holds an invite and where the house is reached, asked again each time Settings opens */
+export const [invited, setInvited] = createSignal(
+	/** @type {{name: string, at: string, link: string | null}[]} */ ([]),
+)
+/** Where someone on another machine reaches the house, null when nobody can, the port Serve should point at, and what
+ * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https' or 'serve' */
+const [reach, setReach] = createSignal({ address: '', servePort: 0, fix: null })
+/** Who holds an invite and where the house is reached, asked again each time Settings opens; the owner's to ask */
 export const loadInvites = () =>
 	api('/api/invites')
-		.then(({ invites, address, servePort }) => {
+		.then(({ invites, address, servePort, fix }) => {
 			setInvited(invites)
-			setReach({ address, servePort })
+			setReach({ address, servePort, fix })
 		})
 		.catch(report)
-/** Said instead of a link only this machine opens */
-function Unreachable() {
-	return html`<p class="mute">
-		Nobody else can reach this house: it’s open only on this machine. Run
-		<code>tailscale serve --bg ${() => reach().servePort}</code> here, then come back for the link.
-	</p>`
-}
-/** The last invite made here, {name, link}: an invite's key is shown once, so it's gone when Settings closes */
+/** The last invite made here, {name, copied}, said once under the form */
 const [shown, setShown] = createSignal(null)
-/** The owner's own link, also gone when Settings closes */
+/** The asker's own link, shown until Settings closes */
 const [deviceLink, setDeviceLink] = createSignal('')
 export const forgetLink = () => {
 	setShown(null)
 	setDeviceLink('')
 }
 
-/** A link shown once with its copy in the corner, under the note that says what it does */
+const owns = () => me() === server().settings?.owner
+/** The address the house is shared at: Serve's for the owner, or the one a guest came by */
+const address = () => (owns() ? reach().address : location.origin)
+const serveCommand = () => `tailscale serve --bg ${reach().servePort}`
+
+/** Why nobody else can reach the house, and the one step that fixes it */
+function Unreachable() {
+	const admin = html`<a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener"
+		>Tailscale’s DNS settings</a
+	>`
+	return html`<p class="mute" data-find="reach">
+		Nobody else can reach this house yet.
+		${() =>
+			({
+				tailscale: html`Tailscale isn’t running here: run <code>tailscale up</code>, then
+					<code>${serveCommand}</code>.`,
+				magicdns: html`MagicDNS is off for your tailnet: turn it on, with HTTPS, in ${admin}, then
+					run <code>${serveCommand}</code>.`,
+				https: html`HTTPS is off for your tailnet: turn it on in ${admin}, then run
+					<code>${serveCommand}</code>.`,
+			})[reach().fix] ?? html`Run <code>${serveCommand}</code> here.`}
+	</p>`
+}
+
+/** A link shown with its copy in the corner */
 function Link(props) {
 	const [copied, setCopied] = createSignal(false)
 	const copy = () =>
@@ -52,16 +73,51 @@ function Link(props) {
 	</div>`
 }
 
-/** People's rows: the invite form, and who's in */
-export function People(props) {
+/** Copies a link, saying so on the button for a moment; `get` makes it when there's none to copy yet */
+function CopyLink(props) {
+	const [copied, setCopied] = createSignal(false)
+	const copy = busy(async () => {
+		await navigator.clipboard.writeText(await props.get())
+		setCopied(true)
+		setTimeout(() => setCopied(false), 2000)
+	})
+	return html`<button
+		type="button"
+		class="small"
+		title=${() => props.title}
+		disabled=${() => copy.state() === 'busy'}
+		onClick=${(_event) => copy()}
+	>
+		<${Busy} state=${copy.state}>${() => (copied() ? 'Copied' : props.label)}<//>
+	</button>`
+}
+
+/** The asker's own link, which brings another device of theirs in as them */
+function OwnLink() {
+	const ownLink = busy(async () => setDeviceLink((await api('/api/link', {})).link))
+	return html`<button
+			type="button"
+			class="small"
+			disabled=${() => ownLink.state() === 'busy' || !address()}
+			onClick=${(_event) => ownLink()}
+		>
+			<${Busy} state=${ownLink.state}>Open on another device<//>
+		</button>
+		<${Show} when=${deviceLink}>
+			<p class="mute">
+				Open this on your own phone or laptop. It brings it in as you, so never send it to anyone.
+			</p>
+			<${Link} link=${deviceLink} />
+		<//>`
+}
+
+export function Sharing() {
 	const [name, setName] = createSignal('')
 	const [error, setError] = createSignal('')
 	const add = busy(
 		async () => {
 			setError('')
-			const { name: who, link } = await write('/api/invites', {
-				name: name().trim(),
-			})
+			const { name: who, link } = await write('/api/invites', { name: name().trim() })
 			const copied = await navigator.clipboard.writeText(link).then(
 				() => true,
 				() => false,
@@ -72,19 +128,55 @@ export function People(props) {
 		},
 		{ onError: (failure) => setError(failure.message) },
 	)
+	const removeOthers = busy(async () => {
+		for (const person of invited())
+			await write(`/api/invites/${encodeURIComponent(person.name)}`, undefined, 'DELETE')
+		setShown(null)
+		await loadInvites()
+	})
 	return html`
-		<div>
+		<header class="house" data-find="house">
+			<span>${() => `${server().settings?.owner}’s house`}</span>
+			<small>
+				${() => (shortVersion() ? `arbe ${shortVersion()}` : 'arbe')}
+				<${Show} when=${address}> · <span class="selectable">${address}</span><//>
+			</small>
+		</header>
+		<${Show} when=${() => owns() && reach().address === null}><${Unreachable} /><//>
+		<ul class="rows">
+			<li class="wide connect-runner" data-find="person-owner">
+				<div>
+					<span>${() => server().settings?.owner}</span>
+					<small>${() => (owns() ? 'You, the owner' : 'The owner')}</small>
+				</div>
+				<${Show} when=${owns}><${OwnLink} /><//>
+			</li>
+			<${Show} when=${() => !owns()}>
+				<li class="wide connect-runner" data-find="person-me">
+					<div>
+						<span>${() => unmarked(me())}</span>
+						<small>You, invited by ${() => server().settings?.owner}</small>
+					</div>
+					<${OwnLink} />
+				</li>
+			<//>
+			<${Show} when=${owns}>
+				<${For} each=${invited}>${(person) => html`<${Person} person=${() => person} />`}<//>
+			<//>
+		</ul>
+		<${Show} when=${owns}>
 			<ul class="rows">
 				<li class="wide connect-runner" data-find="invite">
 					<div>
 						<span>Invite someone</span>
 						<small
-							>Only people with an invite get in. Share this machine with them in
+							>Share this machine with them in
 							<a href="https://tailscale.com/kb/1084/sharing" target="_blank" rel="noopener"
 								>Tailscale</a
 							>
-							so they can reach it, then send the invite link so they can enter, under the name you
-							give. Each can use every runner in the house, yours included.</small
+							so they can reach it, then send an invite link so they can enter, under the name you
+							give. Only people with one get in. Invite only people you’d hand your computer to.
+							Their agents run on your runners as you.</small
 						>
 					</div>
 					<form
@@ -110,72 +202,35 @@ export function People(props) {
 							<${Busy} state=${add.state}>Copy invite link<//>
 						</button>
 					</form>
-					<${Show} when=${() => reach().address === null}><${Unreachable} /><//>
+					<p class="mute">Treat links like passwords: anyone holding one gets in as that person.</p>
 					<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
 					<${Show} when=${shown}>
 						<p class="mute">
 							${() =>
 								shown().copied
-									? `Copied ${shown().name}’s invite link; it brings them in as ${shown().name}. It’s shown once.`
-									: `Send ${shown().name} this invite link; it brings them in as ${shown().name}. It’s shown once.`}
+									? `Copied ${shown().name}’s invite link.`
+									: `Send ${shown().name} this invite link.`}
 						</p>
 						<${Show} when=${() => !shown().copied}><${Link} link=${() => shown().link} /><//>
 					<//>
 				</li>
+				<${Show} when=${() => invited().length}>
+					<li data-find="remove-others">
+						<div>
+							<span>Remove others</span>
+							<small>For a leaked link: everyone but you is out from their next request.</small>
+						</div>
+						<${Sure}
+							class="small revoke"
+							ask="remove all?"
+							disabled=${() => removeOthers.state() === 'busy'}
+							onConfirm=${(_event) => removeOthers()}
+							><${Busy} state=${removeOthers.state}>Remove others<//><//
+						>
+					</li>
+				<//>
 			</ul>
-			<h3>Who’s in</h3>
-			<ul class="rows">
-				<li data-find="person-owner">
-					<div>
-						<span>${() => props.owner}</span>
-						<small>You, the owner</small>
-					</div>
-				</li>
-				<${For} each=${invited}>${(person) => html`<${Person} person=${() => person} />`}<//>
-			</ul>
-		</div>
-	`
-}
-
-/** Devices: the owner's own link, which signs a device in as them, nothing like an invite; and in arbe desktop, joining
- * another house with an invite link */
-export function Devices(props) {
-	const ownerLink = busy(async () => setDeviceLink((await api('/api/link', {})).link))
-	return html`
-		<ul class="rows">
-			<${Show} when=${() => joinHouse}>
-				<li data-find="join">
-					<div>
-						<span>Join another house</span>
-						<small>Paste the invite link a friend sent you, or a house’s address.</small>
-					</div>
-					<button type="button" class="small" onClick=${(_event) => joinHouse()}>Join…</button>
-				</li>
-			<//>
-			<${Show} when=${() => props.owns}>
-				<li class="wide connect-runner" data-find="devices">
-					<div>
-						<span>Your other devices</span>
-						<small>This link brings a device in as you.</small>
-					</div>
-					<button
-						type="button"
-						class="small"
-						disabled=${() => ownerLink.state() === 'busy' || reach().address === null}
-						onClick=${(_event) => ownerLink()}
-					>
-						<${Busy} state=${ownerLink.state}>Get my device link<//>
-					</button>
-					<${Show} when=${() => reach().address === null}><${Unreachable} /><//>
-					<${Show} when=${deviceLink}>
-						<p class="mute">
-							Open this on your own phone or laptop. It signs in as you, so never send it to anyone.
-						</p>
-						<${Link} link=${deviceLink} />
-					<//>
-				</li>
-			<//>
-		</ul>
+		<//>
 	`
 }
 
@@ -187,6 +242,13 @@ function Person(props) {
 		if (shown()?.name === props.person.name) setShown(null)
 		await loadInvites()
 	})
+	/** An invite from before links could be shown again gets a new one, which closes the old */
+	const link = async () => {
+		if (props.person.link) return props.person.link
+		const { link: made } = await write('/api/invites', { name: props.person.name })
+		await loadInvites()
+		return made
+	}
 	return html`
 		<li data-find=${() => `person-${props.person.name}`}>
 			<div>
@@ -198,14 +260,24 @@ function Person(props) {
 							: `Invited ${new Date(props.person.at).toLocaleDateString()}`}</small
 				>
 			</div>
-			<${Sure}
-				class="small revoke"
-				title="Put them out: their link opens nothing from their next request, and their runners go offline"
-				ask="remove?"
-				disabled=${() => remove.state() === 'busy'}
-				onConfirm=${(_event) => remove()}
-				><${Busy} state=${remove.state}>Remove<//><//
-			>
+			<span class="actions">
+				<${CopyLink}
+					label=${() => (props.person.link ? 'Copy link' : 'New link')}
+					title=${() =>
+						props.person.link
+							? `The link that brings ${props.person.name} in`
+							: `A new link for ${props.person.name}; their old one stops working`}
+					get=${(_e) => link()}
+				/>
+				<${Sure}
+					class="small revoke"
+					title="Put them out: their link opens nothing from their next request, and their runners go offline"
+					ask="remove?"
+					disabled=${() => remove.state() === 'busy'}
+					onConfirm=${(_event) => remove()}
+					><${Busy} state=${remove.state}>Remove<//><//
+				>
+			</span>
 		</li>
 	`
 }

@@ -59,7 +59,7 @@ Hooks (`+hooks`, off by default) open a third listener, the only one meant for t
 ## Where secrets live
 
 - `owner.key`, beside the store (`~/.local/share/arbe/`), mode 600.
-- Invite and runner keys, as SHA-256 only, in the store. A retried request gets its key again by deriving it from the owner key.
+- Invite and runner keys, as SHA-256 only, in the store. An invite also keeps the seed that makes its key again with the owner key, so the owner can copy its link later. A retried request gets its key again by deriving it from the owner key.
 - `~/.config/arbe/.env`: server secrets like `TYPESAFE_API_KEY` and `MATRIX_TOKEN`.
 - `~/.config/arbe/key.<name>`: each runner's key, on its machine.
 - Model logins stay where pi keeps them, on each runner's machine, and never pass through the server.

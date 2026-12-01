@@ -65,7 +65,14 @@ check(
 check((await as(ownerKey, 'GET', '/api/server')).json.me === owner, 'the owner key is the owner')
 const { link } = (await as(ownerKey, 'POST', '/api/link')).json
 check(link.endsWith(`#key=${ownerKey}`), 'the owner link brings another device in as the owner')
-check((await as(sam.key, 'POST', '/api/link')).status === 403, 'and only the owner gets it')
+check(
+	(await as(sam.key, 'POST', '/api/link')).json.link?.endsWith(`#key=${sam.key}`),
+	'a guest’s own link is their invite’s, never the owner’s',
+)
+const listedSam = (await as(ownerKey, 'GET', '/api/invites')).json.invites.find(
+	(one) => one.name === 'sam',
+)
+check(listedSam?.link === sam.link, 'the owner sees each invite’s link again, to copy it later')
 
 const kept = await as(sam.key, 'POST', '/api/me')
 const cookie = String(kept.cookie).split(';')[0]

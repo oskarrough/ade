@@ -1,9 +1,9 @@
-/** The server's settings, as sections: People and Devices for the owner, the bots', memory's and the director's
+/** The server's settings, as sections: Sharing, the bots', memory's and the director's
  * options, every module on or off, and About arbe. Saving restarts the server. */
 import html from '@solidjs/html'
 import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
 import { me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
-import { Devices, forgetLink, invited, loadInvites, People } from './people.js'
+import { forgetLink, invited, loadInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
 import { agentTo, formatAgent, writtenTo } from './agent.js'
@@ -190,39 +190,27 @@ export function Settings() {
 	}
 	const sections = [
 		{
-			id: 'people',
-			label: 'People',
-			owner: true,
+			id: 'sharing',
+			label: 'Sharing',
 			find: () => [
-				{ id: 'invite', label: 'Invite someone', text: 'copy link guest' },
-				{ id: 'person-owner', label: 'Who’s in', text: 'owner you' },
-				...invited().map((person) => ({
-					id: `person-${person.name}`,
-					label: person.name,
-					text: 'invited remove',
-				})),
+				{ id: 'house', label: 'This house', text: 'address version tailscale serve share' },
+				{
+					id: 'person-owner',
+					label: 'Open on another device',
+					text: 'owner you device link phone',
+				},
+				...(owns()
+					? [
+							{ id: 'invite', label: 'Invite someone', text: 'copy link guest people' },
+							...invited().map((person) => ({
+								id: `person-${person.name}`,
+								label: person.name,
+								text: 'invited link remove',
+							})),
+						]
+					: [{ id: 'person-me', label: 'You', text: 'device link phone' }]),
 			],
-			page: () => html`<${People} owner=${() => server().settings?.owner} />`,
-		},
-		{
-			id: 'devices',
-			label: 'Devices',
-			// In arbe desktop anyone may join another house from here; only the owner has a device link
-			owner: !joinHouse,
-			find: () =>
-				[
-					owns() && {
-						id: 'devices',
-						label: 'Your other devices',
-						text: 'device link phone laptop key',
-					},
-					joinHouse && {
-						id: 'join',
-						label: 'Join another house',
-						text: 'invite link switch server friend desktop',
-					},
-				].filter(Boolean),
-			page: () => html`<${Devices} owns=${owns} />`,
+			page: () => html`<${Sharing} />`,
 		},
 		{
 			id: 'runners',
@@ -236,7 +224,7 @@ export function Settings() {
 				})),
 			],
 			page: () =>
-				html`<${Runners} onPeople=${() => (owns() ? () => setOpen('people') : undefined)} />`,
+				html`<${Runners} onSharing=${() => (owns() ? () => setOpen('sharing') : undefined)} />`,
 		},
 		{
 			id: 'bots',
@@ -433,10 +421,28 @@ export function Settings() {
 				{ id: 'changes', label: 'What changed', text: 'changelog news' },
 				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
 				{ id: 'story', label: 'Story', text: 'walkthrough' },
+				...(joinHouse
+					? [
+							{
+								id: 'join',
+								label: 'Join another house',
+								text: 'invite link switch server friend desktop',
+							},
+						]
+					: []),
 			],
 			page: () =>
 				html`<ul class="rows">
 					<${VersionRows} onChanges=${(_e) => setOpen('changes')} />
+					<${Show} when=${() => joinHouse}>
+						<li data-find="join">
+							<div>
+								<span>Join another house</span>
+								<small>Paste the invite link a friend sent you, or a house’s address.</small>
+							</div>
+							<button type="button" class="small" onClick=${(_event) => joinHouse()}>Join…</button>
+						</li>
+					<//>
 					<${Show} when=${owns}>
 						<li data-find="restart">
 							<div>
@@ -514,7 +520,7 @@ export function Settings() {
 			<${Sections}
 				title="Settings"
 				sections=${() => shownSections()}
-				start=${() => (owns() ? 'people' : 'about')}
+				start=${() => (owns() ? 'sharing' : 'about')}
 				open=${open}
 				onOpen=${setOpen}
 				onClose=${(_event) => panel.hidePopover()}

@@ -3597,3 +3597,26 @@ body.resizing {
 	justify-content: center;
 	padding: var(--space-4);
 }
+
+/* Sharing's head: the house as others reach it, before who's in. */
+.house {
+	display: grid;
+	gap: var(--space-1);
+	padding: var(--space-2);
+
+	> span {
+		font-size: 1.125em;
+		font-weight: 600;
+	}
+
+	> small {
+		color: var(--mute);
+	}
+}
+
+/* A row with more than one button keeps them together at its end. */
+.rows .actions {
+	display: flex;
+	flex: none;
+	gap: var(--space-1);
+}

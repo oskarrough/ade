@@ -182,8 +182,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            Settings: People, Devices, Runners, Bots, Memory, Director, Modules, About arbe and Send feedback as Sections; the unsaved bar
-  people.js              Settings' People and Devices, the owner's: whether only invited people get in, invite links, who's in; the owner link; Unreachable when no address but localhost; in arbe desktop, Join another house (desktop.js joinHouse) for anyone
+  settings.js            Settings: Sharing, Runners, Bots, Memory, Director, Modules, About arbe (Join another house, in arbe desktop) and Send feedback as Sections; the unsaved bar
+  people.js              Settings' Sharing, for everyone: the house's name, version and address, or Unreachable with the step that fixes Serve (server.js serveFix); the owner and each guest with their link (OwnLink, POST /api/link) and, for the owner, Copy link, Remove, Invite someone and Remove others
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             nativeMenu, right-click menus in arbe desktop; clearOfControls, pane headers clear of the window buttons
   system.js, wires.js    the live system diagram and its wires
