@@ -17,3 +17,5 @@ bun.lock
 
 .firecrawl/
 server.pid
+owner.key
+.review/
