@@ -34,6 +34,7 @@ function show(next) {
 	flush()
 	frame.style.positionAnchor = next.name
 	frame.style.inset = ''
+	frame.style.positionArea = ''
 	if (!open) frame.showPopover()
 	beside(next.element)
 	if (!open) return
@@ -60,6 +61,8 @@ function beside(row) {
 	if (card.bottom > at.top && card.top < at.bottom) return
 	const left = at.right + card.width + 16 <= innerWidth ? at.right : at.left - card.width - 16
 	const top = Math.max(8, Math.min(at.top, innerHeight - 8 - card.height))
+	// Off the anchor's grid entirely, or its area offsets the inset and the card lands twice as far down
+	frame.style.positionArea = 'none'
 	frame.style.inset = `${top}px auto auto ${Math.max(8, left)}px`
 }
 
