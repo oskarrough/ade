@@ -127,7 +127,8 @@ function UpdateButton() {
 		disabled=${going}
 		onClick=${(_e) => update()}
 	>
-		${() => (going() ? 'Restarting…' : 'Update')}
+		<span class="update-label" aria-hidden=${going}>Update</span>
+		<span class="update-label" aria-hidden=${() => !going()}>Restarting…</span>
 	</button>`
 }
 

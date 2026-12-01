@@ -2356,6 +2356,23 @@ button.foot-toggle {
 		width: var(--small-button);
 		padding: 0;
 	}
+
+	/* Update and Restarting… share one grid cell, so the button's width is the longer label's and never changes
+	   when the busy label takes over; the other label stays laid out but invisible. */
+	&.update-toggle {
+		display: grid;
+
+		.update-label {
+			grid-area: 1 / 1;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+
+			&[aria-hidden='true'] {
+				visibility: hidden;
+			}
+		}
+	}
 }
 
 /* Drag handles sit over a divider without adding width to the columns. */
