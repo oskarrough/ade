@@ -3924,6 +3924,8 @@ const routes = /** @type {[string, Function][]} */ ([
 				servePort,
 			}
 		},
+		'POST /api/runners/:name/rename': async (req, name) =>
+			renameRunner(name, (await input(req)).name),
 		'DELETE /api/runners/:name': (req, name, url) =>
 			revoke(name, url.searchParams.get('key') ?? undefined, user(req)),
 		'GET /api/invites': async (req) => {
@@ -4532,6 +4534,7 @@ const tellRunner = (name, online) => {
 		heard.add(hearing)
 	}
 }
+const renamedHooks = modules.flatMap((module) => module.renamedRunner ?? [])
 const uninvitedHooks = modules.flatMap((module) => module.uninvited ?? [])
 harness.observeCommits({
 	advance: (publication) => {
@@ -4925,6 +4928,95 @@ async function revoke(name, requestKey, by = owner) {
 	)
 	runners.kick(name, 4001, `${name} was revoked`)
 	return result
+}
+/**
+ * A runner called something else from now on, as Tailscale renames a machine: in one commit its key and record, the
+ * agents and bots that run on it, the tasks and picks that ask it, and the server's own runner's name move to `to`.
+ * Connected, it keeps working under the new name; offline, it takes it on its next connect. Old messages keep theirs.
+ */
+async function renameRunner(from, to) {
+	to = String(to ?? '').trim()
+	if (!/^[\w.-]+$/.test(to))
+		throw new Error('name the runner: letters, digits, dot, dash or underscore')
+	if (to === from) return { name: to }
+	if (await botAgent?.(to)) throw new Error(`${to} is a bot; pick another name`)
+	/** Pi's agents that run there, from the read model's tables, else from every thread */
+	const agents =
+		(await read.exact((all) =>
+			all('select conversation_id as id from arbe_agents where runner = ?', from).map(
+				(row) => row.id,
+			),
+		)) ??
+		(await Promise.all(threadIds().map(thread))).flatMap((row) =>
+			Object.values(row?.agents ?? {}).map((agent) => agent.conversation),
+		)
+	const drafts = await collect((cursor) =>
+		storage.scanDocuments(
+			{
+				scope: { kind: 'session' },
+				at: 'current',
+				kind: Draft.definition.kind,
+			},
+			200,
+			cursor,
+			context,
+		),
+	)
+	/** A pick as the composer keeps it, with each runner it names moved */
+	const moved = (value) =>
+		Array.isArray(value)
+			? value.map(moved)
+			: value && typeof value === 'object'
+				? Object.fromEntries(
+						Object.entries(value).map(([key, one]) => [
+							key,
+							key === 'runner' && one === from ? to : moved(one),
+						]),
+					)
+				: value
+	await commit(async (tx) => {
+		const [keyed, all, makers, own] = [
+			await tx.doc(Keys),
+			await tx.doc(Runners),
+			await tx.doc(Makers),
+			await tx.doc(Lent),
+		]
+		if (!keyed[from] && !all[from])
+			throw Object.assign(new Error(`No runner named ${from}`), {
+				status: 404,
+			})
+		if (keyed[to] || all[to] || makers[to] || own.name === to)
+			throw Object.assign(new Error(`${to} is already a runner; pick another name`), {
+				status: 409,
+			})
+		// Modules first: a scheduled task takes its edit as a signal, which reads tasks before anything is written
+		for (const hook of renamedHooks) await hook(tx, from, to)
+		for (const doc of [keyed, all, makers])
+			if (from in doc) {
+				doc[to] = JSON.parse(JSON.stringify(doc[from]))
+				delete doc[from]
+			}
+		if (own.name === from) own.name = to
+		for (const id of new Set(agents)) {
+			const { model } = await tx.doc(AgentDoc, id)
+			if (model?.provider === `runner:${from}`)
+				await configure(tx, id, {
+					model: { ...model, provider: `runner:${to}` },
+				})
+		}
+		for (const { key } of drafts) {
+			const draft = await tx.doc(Draft, key, null)
+			const pick = JSON.stringify(draft.pick ?? null)
+			if (pick.includes(`"runner":${JSON.stringify(from)}`)) draft.pick = moved(JSON.parse(pick))
+		}
+	})
+	provide(to, (await known())[to]?.models ?? {})
+	runners.rename(from, to)
+	runners.tell(to, { op: 'renamed', name: to })
+	if (lent?.name === from) lent.name = to
+	feed.touch(['runners', 'bots', 'threads', 'archived', 'thread'])
+	console.log(`runner ${from} is ${to} now`)
+	return { name: to, from }
 }
 
 // ── Invites ───────────────────────────────────────────────────────────────

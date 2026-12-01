@@ -20,6 +20,7 @@ import { report } from './notice.js'
 import { Sure } from './sure.js'
 import { busy, Busy } from './busy.js'
 import { Dot } from './dot.js'
+import { EditInPlace } from './edit-in-place.js'
 import { ModelPicker } from './model-picker.js'
 
 export function Runner(props) {
@@ -194,7 +195,17 @@ function RunnerItem(props) {
 		<li data-find=${() => `runner-${props.runner.name}`}>
 			<${Dot} state=${() => dotOf(props.runner)} />
 			<div>
-				<span>${() => props.runner.name}</span>
+				<${EditInPlace}
+					class="bare"
+					aria-label="Runner name"
+					title="Rename this runner: threads, bots and tasks that use it follow"
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck="false"
+					value=${() => props.runner.name}
+					onSave=${(next) =>
+						api(`/api/runners/${encodeURIComponent(props.runner.name)}/rename`, { name: next })}
+				/>
 				<small>${() => props.runner.dir ?? 'Never connected yet.'}</small>
 				<${Show} when=${() => props.runner.dir && summary()}>
 					<small class=${() => ({ doing: props.runner.online })}>${summary}</small>

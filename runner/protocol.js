@@ -140,14 +140,18 @@ export function createRunners() {
 	const waiting = new Map()
 	const calls = new Map()
 	let next = 0
+	/** A runner's old names, to the name it has now, so work begun under one still reaches it; a runner that takes the old name back ends it */
+	const renamed = new Map()
+	const now = (name) => (connections.has(name) ? name : (renamed.get(name) ?? name))
 	const current = (name) => {
-		const connection = connections.get(name)
+		const connection = connections.get(now(name))
 		return connection?.phase === 'online' ? connection : undefined
 	}
 
 	function online(name, signal) {
 		signal?.throwIfAborted()
 		if (current(name)) return Promise.resolve()
+		name = now(name)
 		return new Promise((resolve, reject) => {
 			const done = (fn) => () => {
 				const pending = waiting.get(name)
@@ -266,6 +270,7 @@ export function createRunners() {
 			}
 			connection.phase = 'registering'
 			connections.set(connection.name, connection)
+			renamed.delete(connection.name)
 			updated.delete(connection.name)
 			return true
 		},
@@ -285,6 +290,28 @@ export function createRunners() {
 			update(connection)
 		},
 		disconnect,
+		/** A runner called `to` from now on: its connection, whoever waits for it, and work asked of `from` go there */
+		rename(from, to) {
+			const connection = connections.get(from)
+			if (connection) {
+				connections.delete(from)
+				connection.name = to
+				connections.set(to, connection)
+			}
+			for (const [old, name] of renamed) if (name === from) renamed.set(old, to)
+			renamed.set(from, to)
+			renamed.delete(to)
+			if (updated.delete(from)) updated.add(to)
+			const waiters = waiting.get(from)
+			if (waiters) {
+				waiting.delete(from)
+				waiting.set(to, new Set([...(waiting.get(to) ?? []), ...waiters]))
+			}
+			if (current(to)) {
+				for (const resolve of waiting.get(to) ?? []) resolve()
+				waiting.delete(to)
+			}
+		},
 		/** Cuts off the name's connection at once, whatever its phase, so it never comes online */
 		kick(name, code, reason) {
 			const connection = connections.get(name)
@@ -455,7 +482,7 @@ export function remoteEnv(runners, name, cwd) {
 
 /** `resolve(pattern)` is pi's `--model pattern`: { model, thinkingLevel? */
 export function serveRunner(config) {
-	const { name, dir, resolve, echo, ops: more = {}, readOnly = false, send, onTell } = config
+	const { dir, resolve, echo, ops: more = {}, readOnly = false, send, onTell } = config
 	const running = new Map()
 	const handles = new Map()
 	const kept = new Map()
@@ -464,7 +491,7 @@ export function serveRunner(config) {
 	let stopped = false
 	const reply = (value) => !stopped && send(encode(value))
 	/** Where a script's saved images and other temp files go: the runner's own corner of the temp folder */
-	const temps = path.join(os.tmpdir(), `arbe-${name}`)
+	const temps = path.join(os.tmpdir(), `arbe-${config.name}`)
 	const ops = {
 		...more,
 		resolve: ({ model }) => resolved(model),
@@ -472,7 +499,7 @@ export function serveRunner(config) {
 		'pi-session-list': async ({ cwd }) => listPiSessions({ cwd: at(cwd) }),
 		'pi-session-read': async ({ cwd, file }) => readPiSession({ cwd: at(cwd), file }),
 		'pi-session': async ({ session, cwd, entries, title }) => {
-			if (readOnly) throw new Error(`${name} is read-only`)
+			if (readOnly) throw new Error(`${config.name} is read-only`)
 			return writePiSession({ session, cwd: at(cwd), entries, title })
 		},
 		stream: (message, context) => stream(message, context.abortSignal),
@@ -511,7 +538,7 @@ export function serveRunner(config) {
 					model.id === 'try'
 						? tryEcho(ctx)
 						: fauxAssistantMessage(
-								`echo@${name} heard: ${messageText(ctx.messages.findLast((message) => message.role === 'user'))}`,
+								`echo@${config.name} heard: ${messageText(ctx.messages.findLast((message) => message.role === 'user'))}`,
 							),
 			])
 			model = echo.getModel(model.id) ?? echo.getModel()
@@ -537,7 +564,7 @@ export function serveRunner(config) {
 	async function env({ id, cwd, method, args }, context) {
 		const root = at(cwd)
 		if (readOnly && CHANGES.includes(method)) {
-			const message = `${name} is read-only: it reads its folder but changes nothing and runs no commands`
+			const message = `${config.name} is read-only: it reads its folder but changes nothing and runs no commands`
 			return {
 				ok: false,
 				error:

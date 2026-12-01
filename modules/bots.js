@@ -423,6 +423,11 @@ export function server(core) {
 		}),
 		/** Its sections change most, so they come last in the prompt */
 		volatility: 2,
+		/** A runner got a new name: the bots that run there run there under it */
+		async renamedRunner(tx, from, to) {
+			for (const bot of Object.values(await tx.doc(Bots)))
+				if (bot.to?.runner === from) bot.to.runner = to
+		},
 		async posted(tx, threadId, entry) {
 			if (!entry.data.answer) return
 			const all = await tx.doc(Bots)

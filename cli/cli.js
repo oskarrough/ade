@@ -38,6 +38,9 @@ const usage = `arbe [--server url] <command>
   key <name>       a new key for the runner of that name, replacing its old one, and the line that
                    connects it; the name is yours to pick, and threads address that machine by it
   revoke <runner>  take its key away: it goes offline and leaves the list
+  runner rename <old> <new>
+                   call a runner something else: threads, bots and tasks that use it follow, and
+                   a connected one keeps working under the new name
   stop <thread>    stop its agents and commands
   link             on the house's machine: a link that brings a browser on another device in as the owner
   invite <name>    a key with their name on it, and the message to send them: join this machine on
@@ -339,6 +342,13 @@ const commands = {
 		console.log(
 			`${had ? `This replaces ${name}'s key: ${name}${had.online ? ' is cut off and' : ''} stays offline until it connects with the line below.` : `A key for the new runner ${name}.`}\n\nOn the runner's machine, in the folder agents should start in:\n  ${arbe}\nwithout arbe installed there:\n  ${connect}\nOn this machine, \`arbe runner --name ${name}\` alone does it.\n\nARBE_KEY=${key}`,
 		)
+	},
+	async runner() {
+		const [verb, from, to] = rest
+		if (verb !== 'rename' || !from || !to)
+			throw new Error('arbe runner rename <old> <new>, like\n  arbe runner rename osk1 hetzner')
+		await api('POST', `/api/runners/${encodeURIComponent(from)}/rename`, { name: to })
+		console.log(`${from} is ${to} now`)
 	},
 	async revoke() {
 		await api('DELETE', `/api/runners/${encodeURIComponent(rest[0] ?? '')}`)

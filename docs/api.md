@@ -96,6 +96,8 @@ GET    /api/runners                    each runner's row, every one open to anyo
 POST   /api/runners {name}             a key, and the commands that connect it: `arbe` with arbe, `connect` without; a name another's
                                        runner holds is refused. A guest's runner lists `by`, them
 DELETE /api/runners/:name              its maker's or the owner's; the name stays its maker's
+POST   /api/runners/:name/rename {name}  a new name, anyone's to give: what asks it follows, a connected one keeps working;
+                                       a name a runner or a bot has is refused
 GET    /api/runners/:name/available    every model pi is logged in for there, as a list of names; the runner row’s `offers` are its scoped ones
 GET    /api/threads                    each thread's row; its `parent`, or `conversation.parent` for a fork, places it in a family
 POST   /api/threads {title, parent?, tools?, key?, body?, to?, images?, steer?, checkout?}  with a body, its first message in the same commit; `checkout: "own"` puts its agent in a checkout of its own (`checkouts`)

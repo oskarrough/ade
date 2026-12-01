@@ -71,7 +71,9 @@ if (args.help) {
   --read-only       refuse writes and commands
   --key key         runner key (else the one saved for its name, then ARBE_KEY)
   --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
-  -h, --help        print these options`)
+  -h, --help        print these options
+
+  arbe runner rename <old> <new> calls a runner something else; a connected one keeps working.`)
 	process.exit(0)
 }
 const roots = [...new Set(args.dir.map((dir) => path.resolve(dir)))]
@@ -79,8 +81,8 @@ const dir = roots[0]
 const server = new URL(args.server).origin
 // What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine
 process.env.ARBE_AGENT_OF = server
-/** Named after its folder, as a runner's name is a word: anything else becomes a dash */
-const name =
+/** Named after its folder, as a runner's name is a word: anything else becomes a dash; a rename in the house wins (below) */
+let name =
 	args.name ||
 	path.basename(dir).replace(/[^\w.-]+/g, '-') ||
 	os.hostname().replace(/[^\w.-]+/g, '-')
@@ -114,7 +116,7 @@ const ownerKeyGiven = process.env.ARBE_OWNER_KEY
 delete process.env.ARBE_KEY
 delete process.env.ARBE_OWNER_KEY
 delete process.env.ARBE_LENT
-/** A saved key, with the folder it was saved for; the connect-runner script saves the key alone */
+/** A saved key, with the folder and name it was saved for; the connect-runner script saves the key alone */
 const saved = (() => {
 	try {
 		const text = readFileSync(keyFile, 'utf8').trim()
@@ -134,6 +136,8 @@ const keys = lent
 		: args['key-file']
 			? [saved?.key]
 			: [saved?.key, inherited]
+// Renamed in the house, it comes back under its new name, whatever started it
+if (saved?.name && saved.key && saved.name !== name) name = saved.name
 const tried = keys.filter(Boolean)
 args.key = tried.shift() ?? ''
 // A name taken from the folder belongs to the folder its key was saved in; another folder by that name is another runner
@@ -209,7 +213,16 @@ async function mint() {
 const save = () => {
 	if (lent || args['key-file']) return
 	mkdirSync(config, { recursive: true })
-	writeFileSync(keyFile, JSON.stringify({ key: args.key, dir }), { mode: 0o600 })
+	writeFileSync(keyFile, JSON.stringify({ key: args.key, dir, name }), { mode: 0o600 })
+}
+/** The house renamed it: it answers to `to` from now on, and its key is kept under both names, so it starts as `to` again */
+function renamed(to) {
+	name = to
+	console.log(`${name} is this runner's name now`)
+	if (lent) return
+	const kept = JSON.stringify({ key: args.key, dir, name })
+	writeFileSync(keyFile, kept, { mode: 0o600 })
+	if (!args['key-file']) writeFileSync(path.join(config, `key.${name}`), kept, { mode: 0o600 })
 }
 
 /** pi's own models and logins, as pi reads them, with the providers its extensions add, such as claude-code */
@@ -402,7 +415,9 @@ async function connect() {
 		handshakeTimeout: 10_000,
 	})
 	const runner = serveRunner({
-		name,
+		get name() {
+			return name
+		},
 		dir,
 		get models() {
 			return models
@@ -434,7 +449,9 @@ async function connect() {
 		onTell: (message) =>
 			message.op === 'update'
 				? update()
-				: modules.find((module) => module.name === message.op)?.told?.(message),
+				: message.op === 'renamed'
+					? renamed(message.name)
+					: modules.find((module) => module.name === message.op)?.told?.(message),
 	})
 	let shown = false
 	const online = () => {

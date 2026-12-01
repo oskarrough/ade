@@ -46,7 +46,7 @@
 import { createHash } from 'node:crypto'
 import { arr, bool, num, obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import { defineExtension, defineSignal, defineTask, defineTool } from '@earendil-works/pi-durable'
-import { AGENT, background, finished, keyOf, storedTo, writtenTo } from '../lib/util.js'
+import { AGENT, background, collect, finished, keyOf, storedTo, writtenTo } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { clockTime, DAYS, instant, lastRun, nextRun, span } from '../client/clock.js'
 import { EVENTS, Hooked, issue } from './hooks.js'
@@ -1332,6 +1332,22 @@ export function server(core) {
 			].filter((record) => record.input.conversation === undefined && record.input.by === name)
 			for (const { id } of theirs)
 				if ((await core.abortTask(id)) === 'marked') await core.waitForTask(id)
+		},
+		/** A runner got a new name: each task that asks an agent there asks it there under that name, as an edit would */
+		async renamedRunner(tx, from, renamed) {
+			const kind = ScheduledTask.definition.name
+			// Every task is read before the first signal, which writes
+			const tasks = []
+			for (const status of /** @type {const} */ (['sleeping', 'waiting', 'pending']))
+				tasks.push(...(await collect((cursor) => tx.scanTasks({ kind, status }, 200, cursor))))
+			for (const { id, input, state, abortRequested } of tasks) {
+				const { checkpoint } = /** @type {any} */ (state)
+				const to = !abortRequested && current(input, checkpoint).to
+				if (to?.runner === from)
+					await tx.signal(id, Control, `control-${checkpoint?.c ?? 0}`, {
+						edit: { to: { ...to, runner: renamed } },
+					})
+			}
 		},
 		/** A runner came online or went offline */
 		runner: (name, online) => waking((when) => when[online ? 'online' : 'offline'] === name),

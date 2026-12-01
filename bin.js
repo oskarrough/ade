@@ -21,7 +21,7 @@ arbe <command> …       talk to a server: post, threads, read, update and the r
 Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe).
 Settings and runner keys live in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe).
 PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
-	} else if (args[0] === 'runner') {
+	} else if (args[0] === 'runner' && args[1] !== 'rename') {
 		process.argv.splice(2, 1)
 		await import('./runner/runner.js')
 	} else {
