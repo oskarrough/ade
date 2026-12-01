@@ -17,7 +17,8 @@
  * start at midnight on `timeZone`'s clock, the server's if left out; `by` is who or what spent it,
  * each bot across its threads, `agent` the threads' own agents, then `titles`, `memory`, `director`, `recap` and
  * `compaction`. `GET /api/threads/:id/usage` answers the thread's `{total, models}`, a model row for each agent there,
- * or `purpose` for the rest; `since` and `until` are epoch milliseconds. Each count
+ * or `purpose` for the rest, and with threads under it `withChildren`, its total and theirs, archived ones too, all the
+ * way down; `since` and `until` are epoch milliseconds. Each count
  * is `{calls, input, output, cacheRead, cacheWrite, cost, billed}`, cost and billed in dollars. The turns are read
  * once, on the first request, then kept as Pi stores each new one.
  */
@@ -309,6 +310,11 @@ export function server(core) {
 		where conversation = :conversation and at >= :since and at < :until
 		group by purpose, runner, provider, model
 	`)
+	const ofConversations = db.prepare(`
+		select runner, provider, model, ${SUMS} from spend
+		where conversation in (select value from json_each(:conversations)) and at >= :since and at < :until
+		group by runner, provider, model
+	`)
 	/** Priced rows of one model on several runners as one row, most expensive first; `also` the other fields that keep rows apart */
 	const merged = (rows, also = []) =>
 		grouped(rows, (row) =>
@@ -385,9 +391,8 @@ export function server(core) {
 				labels[key] ?? key,
 			]),
 		)
-		const owned = (await core.conversations()).filter(
-			(one) => one.id === id || one.owner?.conversationId === id,
-		)
+		const all = await core.conversations()
+		const owned = all.filter((one) => one.id === id || one.owner?.conversationId === id)
 		const models = merged(
 			owned.flatMap((one) =>
 				/** @type {any[]} */ (ofConversation.all({ conversation: one.id, ...between })).map(
@@ -399,7 +404,16 @@ export function server(core) {
 			),
 			['agent'],
 		)
-		return { total: add(models), models }
+		const total = add(models)
+		const under = new Set(core.descendants(id))
+		if (!under.size) return { total, models }
+		const theirs = all
+			.filter((one) => under.has(one.owner?.conversationId ?? one.id))
+			.map((one) => one.id)
+		const spentUnder = /** @type {any[]} */ (
+			ofConversations.all({ conversations: JSON.stringify(theirs), ...between })
+		).map(({ runner, ...row }) => counted(row, metered(row.provider, row.model, runner)))
+		return { total, models, withChildren: add([total, ...spentUnder]) }
 	}
 
 	async function serve(threadId, query, body) {
@@ -422,14 +436,11 @@ export function server(core) {
 		all: async (_viewer, param, query) => [
 			{ key: 'usage', ...(await thread(Number(param), query)) },
 		],
-		match: (change, param) => {
-			const id = Number(param)
+		// A child's spend counts here too, so any thread's
+		match: (change) => {
 			if (change.type === 'entry') return change.value.kind === 'pi.assistant'
 			if (change.type === 'document')
-				return (
-					change.record.kind === 'pi.usage' ||
-					(change.record.kind === 'arbe.usage' && change.conversationId === id)
-				)
+				return change.record.kind === 'pi.usage' || change.record.kind === 'arbe.usage'
 			return false
 		},
 	})

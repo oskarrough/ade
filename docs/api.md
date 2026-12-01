@@ -173,7 +173,7 @@ Modules add routes under their own names. Each of these needs its module on:
 GET    /api/context?runner=name&dir=folder    the skills there; leave out dir for the runner’s folder
 GET    /api/search?q=words                    matching messages across threads, best first
 GET    /api/usage?since=ms&until=ms&timeZone=   tokens and cost across the house; days by timeZone's clock
-GET    /api/threads/:id/usage                 this thread’s totals by model; since and until narrow either read
+GET    /api/threads/:id/usage                 this thread’s totals by model, and `withChildren` with every thread under it; since and until narrow either read
 POST   /api/threads/:id/auto-title            asks for a fresh title: {title}, or an error if none comes back
 GET    /api/pi-sessions?runner=name&dir=folder   pi sessions there
 POST   /api/pi-sessions {runner, dir?, session, title?}   brings one in by id or path: {id}

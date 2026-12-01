@@ -299,6 +299,9 @@ export function ThreadUsage(props) {
 					>
 						<div class="thread-usage" title=${LIST_PRICE}>
 							<p>${() => `${cost(found().total)} at list price`}</p>
+							<${Show} when=${() => found().withChildren}>
+								<p>${() => `${cost(found().withChildren)} with child threads`}</p>
+							<//>
 							<small
 								>${() =>
 									found().models.length === 1

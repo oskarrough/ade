@@ -3562,6 +3562,19 @@ const place = (id, value, record = records.get(id)) => {
 		agentThreads.set(conversation, id)
 	return { before, now }
 }
+/** Every thread under `id`, archived ones too: its children, theirs and so on, each once */
+function descendants(id) {
+	const children = new Map()
+	for (const [child, { parent }] of placed) {
+		if (!parent) continue
+		if (!children.has(parent)) children.set(parent, [])
+		children.get(parent).push(child)
+	}
+	const found = new Set([id])
+	for (const at of found) for (const child of children.get(at) ?? []) found.add(child)
+	found.delete(id)
+	return [...found]
+}
 /** The open threads but `except` with an agent working in `dir` on `runner`, or in a folder inside it */
 async function workingIn(runner, dir, except) {
 	const ids = new Set()
@@ -3665,6 +3678,7 @@ const core = {
 	setUp,
 	setTitleIn,
 	threadIds,
+	descendants,
 	conversations,
 	/** `within` is a caller's own context, such as a hook's, so its cancellation ends the wait */
 	waitForTask: (id, within = context) => harness.waitForTask(id, within),
