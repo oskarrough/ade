@@ -5,7 +5,7 @@
 - **Owner**: whose server it is, with every right: settings, restarts, invites. [SECURITY.md](SECURITY.md) has the rest.
 - **Guest**: anyone else who gets in, always by an invite; a Tailscale login only lets them reach the house. They sign as `~` and the name on it, and can use every runner in the house.
 - **Invite**: a key with a person's name on it, sent as a link. Besides the owner's own machine and key, it's the only way into a house.
-- **Runner**: connects a machine to the server, offering its folders and the model logins pi has there. Everyone in the house uses every runner. File tools reach nothing outside those folders; shell commands aren't confined. The server holds no logins.
+- **Runner**: connects a machine to the server, offering its folders and the model logins pi has there. Everyone in the house uses every runner. The folders are starting points, not limits on what agents can read or run. A [Docker box](docs/sandboxes.md) exposes only the host folders you mount. The server holds no logins.
 - **Agent**: a model, how hard it thinks, and the runner it works on, written `sonnet:high@laptop`. Every part is optional; `laptop` alone is that runner's default model. Each thread has one. Change its model or runner whenever you like and it keeps the conversation. It has no name.
 - **Thread**: what people, one agent and any bots write to each other.
 - **Hands off**: a thread's switch that stops its agents from editing files or running commands. In a bot's home it holds for that bot wherever it answers.

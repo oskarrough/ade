@@ -80,11 +80,15 @@ GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits s
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie
 POST   /api/link                       {link, local, fix, servePort}: the asker's own key as a link, to bring another
                                        device in, the owner key for the owner, a guest's own invite's for them; at the
-                                       address invites carry, `local` at the one asked; `fix` as in GET /api/invites
-GET    /api/invites                    the owner's: {invites: [{name, at, link}], address, servePort, fix}; link null for an
+                                       address invites carry, or for the owner a Tailscale Service's when one serves
+                                       the house, `local` at the one asked; `fix` as in GET /api/invites
+GET    /api/invites                    the owner's: {invites: [{name, at, link, message}], address, servePort, fix, share, machine}; link null for an
                                        invite from before links were kept; fix, while address is null, what Serve lacks:
-                                       tailscale, magicdns, https or serve
-POST   /api/invites {name}             the owner's: {name, key, link}, a key with that name on it; again, a new one
+                                       tailscale, magicdns, https, operator or serve, or `service` when only a Tailscale Service
+                                       serves the house, which friends on other tailnets can't reach
+POST   /api/invites {name, share?}     the owner's: {name, key, link, message, fix, servePort, share, machine}; inviting again replaces the key.
+                                       `message` is null until guests can reach the house. Optional `share` saves the Tailscale share link.
+POST   /api/share {share}              the owner's: save the Tailscale link for future invite messages, or clear it with an empty string
 DELETE /api/invites/:name              the owner's: from the next request the key opens nothing, their sockets close, their runners'
                                        keys go and the scheduled tasks that run as them end
 POST   /api/restart                    the owner’s: {restarts}, whether the server starts again in place or stops
@@ -332,7 +336,7 @@ arbe stop 3
 arbe export ~/backup                    # with export on: every thread as Markdown and JSON
 ```
 
-It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; through a Serve address you're your tailnet login without it, which for the owner only reads. `arbe link`, on the server's machine, prints a link that brings a browser in as the owner.
+It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; a tailnet login alone gives no access. `arbe link`, on the server's machine, prints a link that brings a browser in as the owner, and with `--qr` a QR code of it for a phone to scan.
 
 A new thread prints `thread N` on stdout, followed by any answers; progress and errors go to stderr. To capture just its id without waiting:
 

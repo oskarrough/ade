@@ -40,6 +40,7 @@ Then `arbe` starts the server, and `arbe link`, `arbe invite` and the rest work 
 ## More
 
 - [Running the server](docs/server.md): other machines, friends, settings, where your data lives
+- [Sharing a runner in a Docker box](docs/sandboxes.md)
 - [Modules](docs/modules.md): bots, scheduled tasks, search and the rest
 - [The API and CLI](docs/api.md)
 - [Security](SECURITY.md): who gets in and what they can do

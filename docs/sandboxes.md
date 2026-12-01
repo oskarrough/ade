@@ -1,18 +1,20 @@
 # Lend a runner without lending your machine
 
-An agent on a runner can do anything that runner's OS user can, and everyone in your house can use every runner ([SECURITY.md](../SECURITY.md)). To share a runner but not your files, run it in a Docker box. Add `--docker` to the line Runners gives you:
+An agent on a runner can do anything that runner's OS user can, and everyone in your house can use every runner ([SECURITY.md](../SECURITY.md)). To share a runner but not your files, run it in a Docker box. In Runners, tick In a Docker box under Get command, or add `--docker` to the line it gives you:
 
 ```sh
 curl -fsSL https://<machine>.ts.net/connect-runner | ARBE_KEY=air_… sh -s -- --name box --dir ~/code/project --docker
 ```
 
-or, with arbe installed, `arbe runner --docker --server https://<machine>.ts.net --name box --dir ~/code/project`. After it first connects, `arbe runner --name box` is enough.
+or, with arbe installed, `ARBE_KEY=air_… arbe runner --docker --server https://<machine>.ts.net --name box --dir ~/code/project`. After the installed runner first connects, `arbe runner --name box` is enough. With the `curl` installer, use the restart command it prints.
 
-The box sees only the folders you name, at the same paths, and has a home of its own. Agents in it find no `~/.ssh`, no other projects and no Windows drives. It has git, gh, node, pi, Claude Code, Codex and agy. Your pi extensions come along; your logins don't.
+The box sees only the folders you name, at the same paths, and has a home of its own. Agents in it find no `~/.ssh`, no other projects and no Windows drives. It has git, gh, node, pi, Claude Code, Codex and agy. The box installs missing pi packages from npm and git, and fills in model and thinking defaults you haven't set there. It doesn't copy your logins.
 
 ## Its first start
 
-The first start builds the image, which takes a few minutes. Then the box stops and asks for a model login. Add `--login` to the same line, and you get a shell in the box: sign in to Claude Code with `claude`, to Codex with `codex login --device-auth`, to Antigravity with `agy`, then connect pi to them with `pi` and `/login`. Any of them can be skipped; one login is enough. To push, also run `gh auth login` with a fine-grained token scoped to just that repo, `gh auth setup-git`, and `git config --global user.name` and `user.email`. Type `exit` and start the box again without `--login`. The login stays in a Docker volume, `arbe-runner-box`, so it survives restarts. `docker volume rm arbe-runner-box` throws it away.
+The first start builds the image, which takes a few minutes. If it finds no pi, Claude Code or Codex login, it stops. To open a shell in the box, add `--login` to your `arbe runner` command or, after the `curl` install, to the “Next time, without curl” command. Run it in your terminal. Sign in to the provider you use: `claude` for Claude Code, `codex login --device-auth` for Codex, or `pi` then `/login` for a pi provider. For Antigravity, sign in with `agy` and connect it in pi with `/login`; the box doesn't check agy's login by itself.
+
+To push, also run `gh auth login` with a fine-grained token scoped to just that repo, `gh auth setup-git`, and `git config --global user.name` and `user.email`. Type `exit` and start the box again without `--login`. The login stays in a Docker volume named after the runner, here `arbe-runner-box`, so it survives restarts. `docker volume rm arbe-runner-box` throws it away.
 
 Whoever uses the box spends that login. A subscription works, but it's yours they're spending; an API key with a spending cap puts a ceiling on it. Likewise, whoever uses the box pushes as its GitHub login.
 
@@ -26,7 +28,7 @@ Ctrl+C stops the box and removes its container. The volume, with its logins, sta
 
 ## What it doesn't keep out
 
-The box can reach the internet, your LAN and your tailnet. Its agents can read the runner key inside it. That key opens nothing in the house, but someone holding it could connect as `box` and knock the real one off; `arbe key box` gives it a fresh one.
+The box can reach the internet, your LAN and your tailnet. Its agents can read the runner key inside it. That key opens nothing in the house, but someone holding it could connect as `box` while the real one is offline; `arbe key box` gives it a fresh one, its line still ending in `--docker`.
 
 The folders you name are writable from the box, so code an agent plants there, a git hook, an `.envrc`, a package script, runs as you the next time you use the folder. `--docker` refuses your home folder, and any folder holding arbe's own, where the owner key lives.
 

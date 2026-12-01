@@ -4,7 +4,7 @@ arbe and arbe become one app, with arbe's code. arbe stops where it is: nothing 
 
 ## What we believe
 
-A house is one server and the runners connected to it. Everyone inside is trusted. That one rule is what keeps everything else simple: no locks inside, no per-person permissions, no sandboxes. Anyone in the house can ask any agent to run commands on any runner, same as you.
+A house is one server and the runners connected to it. Everyone inside is trusted. That one rule is what keeps everything else simple: no locks inside, no per-person permissions. A [Docker box](sandboxes.md) limits what a runner sees, not who can use it. Anyone in the house can ask any agent to run commands on any runner, same as you.
 
 [SECURITY.md](../SECURITY.md) says who gets in and what they can do.
 

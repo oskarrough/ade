@@ -4,9 +4,9 @@ Connecting runners, models, who gets in, settings, where things live, the house 
 
 ## Connect a runner
 
-Arbe can let agents work on any device. It works by creating a "runner" on that machine. A runner lends a machine's folders and model logins to your server. To let agents work on your laptop too, open "Runners" and follow the command. You get one private line to run on the laptop.
+Arbe can let agents work on any device. It works by creating a "runner" on that machine. A runner lends a machine's folders and model logins to your server. To let agents work on your laptop too, open Settings → Runners, name it and press Get command. Or run `arbe key laptop` on the server. Both give you two private commands: run the `arbe runner` line if arbe is installed on the laptop, the `curl` line if it isn't. Each carries the key.
 
-Every runner shows up in the model picker, so `sonnet:low@laptop` is Sonnet working on the laptop. When the server has a newer runner than one connected, that runner updates itself once it's idle; Runners and `arbe runners` show each one's machine and version, and whether it's outdated or updating, so one that never updates stands out. A runner that goes quiet, as when its laptop sleeps, counts as offline within half a minute, and whatever it was running then is marked as may have run, never run again by itself. A second runner can't take a name that's online.
+Every runner shows up in the model picker, so `sonnet:low@laptop` is Sonnet working on the laptop. A runner started by the updater takes a newer version from the server once it's idle; Runners and `arbe runners` show each one's machine and version, and whether it's outdated or updating, so one that never updates stands out. A runner that goes quiet, as when its laptop sleeps, counts as offline within half a minute, and whatever it was running then is marked as may have run, never run again by itself. A second runner can't take a name that's online.
 
 ## Claude Code and Antigravity in pi
 
@@ -19,7 +19,7 @@ pi install npm:pi-antigravity
 
 ## Runners
 
-On the server's own machine, `arbe runner` in a folder lends that folder too, as a runner named after it; it makes its own key. A name that already holds a key belongs to another runner, offline or not: `arbe runner` asks for its own name, and takes that one over only when you name it with `--name`. Once a runner connects, its key keeps how it started, so `arbe runner --name <name>` alone starts it again with the same server, folders and `--docker`; a flag you give replaces the one kept. A new key for a runner that has one, from Settings' Get command or `arbe key`, says it replaces it.
+On the server's own machine, `arbe runner` in a folder lends that folder too, as a runner named after it; it makes its own key. A name that already holds a key belongs to another runner, offline or not: `arbe runner` asks for its own name, and takes that one over only when you name it with `--name`. When you connect with the installed `arbe runner`, its key keeps how it started, so `arbe runner --name <name>` alone starts it again with the same server, folders and `--docker`; a flag you give replaces the one kept, and `--no-docker` runs it outside the box again. A runner pointed at a different server doesn't try the previous server's saved key. The `curl` installer prints its own command for next time. A new key for a runner that has one, from Settings' Get command or `arbe key`, says it replaces it.
 
 Nothing moves to another runner on its own. When work waits for a runner that's offline, a thread's agent, a bot asked there, or a scheduled task that starts a new thread on it, it says so: "vps is offline. Run on", with a button for each online runner that has its model. Pressing one moves it there, as picking that runner in the model picker would: same model and thinking, its folder starting over in that runner's, and a turn held up by the runner it leaves starts again there. A turn that had already called a tool doesn't, since that tool may have run: the thread says so, and asking again is yours. For a bot, the bot moves, so asking it anywhere asks it there; for a scheduled task, its runs start there from now on. The model picker lists offline runners greyed out, and says when a pick on another runner starts the folder over.
 
@@ -31,7 +31,7 @@ On a server, install arbe as a command, `npm i -g --allow-git=all 'github:oskarr
 
 ## Who gets in
 
-[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. The server prints the owner link as it starts, marked `open`, and until another machine can reach it, the one command that fixes that, marked `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
+[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. When a Tailscale Service serves the house as well, the owner's links and runner commands use the Service's name, while invites keep the machine's, since a friend on another tailnet can't reach a Service; with only a Service, Sharing says to serve the machine too. The server prints the owner link as it starts, marked `open`, and until another machine can reach it, the one command that fixes that, marked `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
 
 ## Settings
 

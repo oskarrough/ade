@@ -52,7 +52,7 @@ server/
     setTitle, setTitleIn, setTools, toolList, toolsOf   a thread's title and tools
     receipt, once                     a retried request does its work once
     whoSent, keyIn, answersTo, owner  who sent a request: owner key, invite key, Tailscale login, listeners (SERVE_PORT, HOOK_PORT); the rules are SECURITY.md
-    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, else the request's unless only localhost; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share, --qr), `uninvite`, `invites`
+    Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, a Tailscale Service's first for the owner's own, else the request's unless only localhost; `fix` 'service' when only a Service serves it; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share, --qr), `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
     ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
@@ -72,11 +72,12 @@ server/
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
                          global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update)
   modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
+                         localServer: CLI and runner check whether the server URL is local before reading the owner key
                          moveFromAde, moveBack: a machine's ade folders and files moved to arbe's once, and back
                          leftovers: an off module's `off(core)` settles the tasks it left
 runner/
-  runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine
-  box.js                 `--docker`: the box's image, its firewall, logins and pi extensions, and the runner started inside it; boxLogin, `--login`'s shell
+  runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine; kept/remembered, the key file with how it started (server, folders, --docker) so `--name` alone starts it again, a key saved for another server never tried
+  box.js                 `--docker`: the box's image, its firewall, logins and the runner started inside it; piSettings, packageSources and carryDefaults bring over pi packages and defaults; boxLogin, `--login`'s shell
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli/
@@ -166,7 +167,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     PickerBot            bots in the picker
   agent.js               agent labels and live work: doing, agentTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered
-  runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one); Stranded, runnersWith
+  runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
   bot.js                 BotSettings, ForgetBot, new bot, botThreads, botMenu, BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
@@ -190,7 +191,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
   settings.js            Settings: Sharing, Runners, Bots, Memory, Director, Modules, About arbe (Join another house, in arbe desktop) and Send feedback as Sections; the unsaved bar
-  people.js              Settings' Sharing, for everyone: the house's name, version and address, or Unreachable with the step that fixes Serve (server.js serveFix); the owner and each guest with their link (OwnLink, POST /api/link; Link, QR its QR code in a popover, drawn with uqr) and, for the owner, Copy link, Remove, Invite someone (the name, then its steps: Unreachable's fix, the share link with Open Tailscale, and Copy message) and Remove others
+  people.js              Settings' Sharing, for everyone: the house's name, version and address, or Unreachable with the step that fixes Serve (server.js serveFix); OwnLink, the viewer's own device link (POST /api/link); Link and QR show a scannable code beside that link or the new invite's Copy message. The owner can copy a guest's link, remove guests, invite someone and save the Tailscale share link
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, arbe desktop's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
@@ -233,7 +234,7 @@ Where a feature lives:
 - Recaps: modules/recap.js, client recap.js, side.js.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
-- Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js.
+- Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - `$ cmd`: server.js Shell, printed, shells.
