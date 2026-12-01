@@ -142,7 +142,7 @@ export function Search() {
 }
 
 /** One match: its thread, who wrote it and when, then the words around it with the match tinted. The author stays
- * untinted: a bot's colour goes by its name now, which may since be another bot's */
+ * untinted: a colour goes by the bot that wrote it, and a result names only who, which may since be another bot */
 function Result(props) {
 	const open = (event) => {
 		if (event.shiftKey || event.altKey) return

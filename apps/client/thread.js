@@ -24,6 +24,8 @@ import {
 	bots,
 	closeColumn,
 	colorOf,
+	homeOf,
+	tintOf,
 	archivedThreads,
 	columns,
 	current,
@@ -298,6 +300,9 @@ export function Thread(props) {
 							threadOf(otherThread)?.agents?.[0]?.name ??
 							step.args.to ??
 							''
+						const otherHome = answer
+							? homeOf(answer.data)
+							: (homeBot(otherThread)?.home ?? threadOf(otherThread)?.agents?.[0]?.to?.home)
 						return {
 							key: `${row.key}:ask:${step.key}`,
 							ask: step,
@@ -308,6 +313,7 @@ export function Thread(props) {
 							time,
 							voice: 'sent',
 							otherAuthor,
+							otherHome,
 							otherThread,
 							otherLabel: titleOf(otherThread),
 							otherModel: shortLabel(otherAuthor),
@@ -316,6 +322,14 @@ export function Thread(props) {
 					}),
 				)
 			const forkMap = forks()
+			const byEntry = new Map(all.map((entry) => [entry.id, entry]))
+			/** The message that crossed threads: a received one itself, or for an answer sent back, the question it answers */
+			const crossedOf = (entry) =>
+				entry.voice === 'sent'
+					? (entry.data.re ?? [])
+							.map((id) => byEntry.get(id))
+							.find((question) => question?.data.from)
+					: entry
 			const shapeEntry = (entry, threadId) => ({
 				entry,
 				home: props.id,
@@ -327,6 +341,7 @@ export function Thread(props) {
 				name: entry.showName ? entry.speaker : undefined,
 				to: entry.to,
 				otherAuthor: entry.otherAuthor,
+				otherHome: entry.otherAuthor === undefined ? undefined : homeOf(crossedOf(entry)?.data),
 				otherThread: entry.otherThread,
 				otherLabel: entry.otherLabel,
 				clamp: entry.clamp,
@@ -349,6 +364,7 @@ export function Thread(props) {
 					time: timeOf(got.question),
 					voice: 'received',
 					otherAuthor,
+					otherHome: homeOf(got.question.data),
 					otherThread: other.id,
 					otherLabel: shortLabel(otherAuthor),
 				}
@@ -795,7 +811,7 @@ export function Thread(props) {
 						class="ghost thread-name"
 						title="Thread details and tools"
 						aria-pressed=${() => String(sideOf(props.id)?.key === 'details')}
-						style=${() => colorOf(homeBot(props.id)?.name ?? '')}
+						style=${() => tintOf(props.id)}
 						onClick=${titleClick}
 						onContextMenu=${(event) =>
 							props.id &&
@@ -965,10 +981,10 @@ export function Thread(props) {
 	`
 }
 
-/** A message's or run's author, above it, in their colour; with `to`, whom it answers */
+/** A message's or run's author, above it, in the colour of `home`, their bot; with `to`, whom it answers */
 export const Name = (props) => html`
 	<small title=${() => props.author}
-		><span style=${() => colorOf(props.author)}>${() => authorLabel(props.author)}</span
+		><span style=${() => tintOf(props.home)}>${() => authorLabel(props.author)}</span
 		><${Show} when=${() => props.to}
 			>${' to '}<span style=${() => colorOf(props.to)}>${() => shortLabel(props.to)}</span><//
 		></small
@@ -1026,7 +1042,7 @@ function Message(props) {
 			<${Switch}
 				fallback=${html`
 					<${Show} when=${() => row().name}>
-						<${Name} author=${() => row().name} to=${() => row().to} />
+						<${Name} author=${() => row().name} home=${() => homeOf(data())} to=${() => row().to} />
 					<//>
 					<${Show} when=${() => row().clamp} fallback=${html`<${Body} data=${() => data()} />`}>
 						<${Clamp}><${Body} data=${() => data()} /><//>
@@ -1141,8 +1157,7 @@ export function Cross(props) {
 						><${Show} when=${() => props.row.fresh && sent()}
 							><span class="mute">new thread </span><//
 						><${ThreadLink} id=${() => props.row.otherThread}
-							><span
-								style=${() => (props.row.otherModel ? undefined : colorOf(props.row.otherAuthor))}
+							><span style=${() => (props.row.otherModel ? undefined : tintOf(props.row.otherHome))}
 								>${label}</span
 							><//
 						><${Show} when=${() => props.row.otherModel}
@@ -1194,7 +1209,7 @@ const threadLink = (title) => {
 /** A bot a message @mentions, in its colour; mentions match names ignoring case, as `mentioned` does */
 const botColor = (name) => {
 	const bot = bots.find((bot) => bot.name.toLowerCase() === name.toLowerCase())
-	return bot ? colorOf(bot.name) : ''
+	return bot ? tintOf(bot.home) : ''
 }
 
 /** What message markdown links: threads by title, bots by name */

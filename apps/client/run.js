@@ -72,7 +72,9 @@ export function Turn(props) {
 	const single = () => (!props.live && steps().length === 1 ? steps()[0] : null)
 	return html`
 		<li class=${() => ({ turn: true, live: !!props.live, same: !props.name })}>
-			<${Show} when=${() => props.name}><${Name} author=${() => props.name} /><//>
+			<${Show} when=${() => props.name}
+				><${Name} author=${() => props.name} home=${() => props.agent?.to?.home}
+			/><//>
 			<details onToggle=${(event) => setOpen(event.currentTarget.open)}>
 				<summary>
 					<small><span class="now">${line}</span></small>

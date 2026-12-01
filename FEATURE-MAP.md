@@ -211,7 +211,7 @@ Where a feature lives:
 - Recaps: modules/recap.js, client recap.js, side.js.
 - Canvas: modules/canvas.js, client canvas.js, server.js upgrade, side.js.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
-- Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, settings.js.
+- Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js.
 - Runners and keys: remote.js, runner.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - `$ cmd`: server.js Shell, printed, shells.

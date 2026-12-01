@@ -6,10 +6,9 @@ import { createEffect, Errored, Loading, onSettled, Show } from 'solid-js'
 import {
 	backToList,
 	chat,
-	colorOf,
 	current,
 	drawer,
-	homeBot,
+	tintOf,
 	waiting,
 	page,
 	params,
@@ -123,7 +122,7 @@ function Client() {
 							class="ghost thread-name"
 							type="button"
 							aria-pressed=${() => String(sideOf(current())?.key === 'details')}
-							style=${() => colorOf(homeBot(current())?.name ?? '')}
+							style=${() => tintOf(current())}
 							onClick=${() => page().kind === 'threads' && toggleSide(current(), 'details')}
 						>
 							<${Dot}

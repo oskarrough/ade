@@ -296,6 +296,7 @@ export const {
 	inbox,
 	dismiss,
 	threadOf,
+	homeOf,
 	familyOf,
 	family,
 	forksIn,
@@ -648,6 +649,24 @@ export const {
 		return untrack(() => new Map(threads.map((thread) => [thread.id, thread])))
 	})
 	const threadOf = (id) => byId().get(id)
+	/** Each agent's bot, by the agent's conversation, in every thread open or archived: what a message's writer was,
+	 * whatever its name says now. Rebuilt with the lists, but handed on only when an agent came, went or changed bot */
+	const homes = createMemo(
+		() => {
+			const { open, archived } = threadRows()
+			const map = new Map()
+			for (const row of [...open, ...archived])
+				for (const agent of row.agents ?? [])
+					if (agent.to?.home) map.set(agent.conversation, agent.to.home)
+			return map
+		},
+		{
+			equals: (before, after) =>
+				before.size === after.size && [...after].every(([key, home]) => before.get(key) === home),
+		},
+	)
+	/** The bot home of whoever wrote a message, by the conversation it carries (its own, or its answer's); else undefined */
+	const homeOf = (data) => homes().get(data?.conversation ?? data?.answer?.conversation)
 	// Family and fork metadata come from the feed, not one reactive read per field per relative.
 	const threadRecords = createMemo(() => new Map(openSub.rows().map((row) => [row.id, row])))
 	/** A thread's family, from its root's server-computed `family` list */
@@ -738,6 +757,7 @@ export const {
 		inbox,
 		dismiss,
 		threadOf,
+		homeOf,
 		familyOf,
 		family,
 		forksIn,
@@ -815,6 +835,12 @@ export const colorOf = (name, property = 'color') => {
 }
 export function forkedFrom(thread) {
 	return thread?.conversation?.parent?.conversationId
+}
+/** A writer's colour by their bot's home, as a style for `property`: none once that bot is forgotten, or for anyone else.
+ * A name can pass to another bot; a home can't */
+export const tintOf = (home, property = 'color') => {
+	const hue = home === undefined ? undefined : homeBot(home)?.color
+	return hue === undefined ? '' : `${property}: ${paint(hue)}`
 }
 export const titleOf = (id) => threadOf(id)?.title ?? `thread ${id}`
 

@@ -10,7 +10,8 @@
 import html from '@solidjs/html'
 import { createSignal, For, Show, untrack } from 'solid-js'
 import {
-	colorOf,
+	homeOf,
+	tintOf,
 	current,
 	dismiss,
 	feedItem,
@@ -184,7 +185,7 @@ function Meta(props) {
 					onClick=${(event) => followThread(event, thread)}
 					>${() => titleOf(thread)}</a
 				>,</span
-			><span title=${() => props.data.author} style=${() => colorOf(props.data.author)}
+			><span title=${() => props.data.author} style=${() => tintOf(homeOf(props.data))}
 				>${() => authorLabel(props.data.author)}</span
 			>${() => props.says ?? ''}${', '}<${Stamp}
 				time=${() => props.data.createdAt && Date.parse(props.data.createdAt)}
