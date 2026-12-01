@@ -121,7 +121,8 @@
 				background: var(--danger);
 				animation: none;
 			}
-			body.switching h1::before {
+			body.switching h1::before,
+			body.choosing h1::before {
 				display: none;
 			}
 			body:not(.failed):not(.switching) main {
@@ -136,10 +137,14 @@
 			}
 			main > .starting,
 			main > .failed,
-			main > .switching-view {
+			main > .switching-view,
+			main > .choosing-view {
 				display: none;
 			}
-			body:not(.failed):not(.switching) main > .starting {
+			body.choosing:not(.switching) main > .choosing-view {
+				display: block;
+			}
+			body:not(.failed):not(.switching):not(.choosing) main > .starting {
 				display: block;
 			}
 			body.failed:not(.switching) main > .failed {
@@ -195,6 +200,9 @@
 				align-items: center;
 				gap: var(--space-2);
 				flex-wrap: wrap;
+			}
+			.choosing-view .actions {
+				justify-content: center;
 			}
 			input,
 			textarea,
@@ -390,11 +398,19 @@
 					<output></output>
 				</details>
 			</div>
+			<div class="choosing-view">
+				<h1>Welcome to arbe</h1>
+				<p>Run arbe on this computer, or join a house a friend invited you to.</p>
+				<p class="actions">
+					<button type="button" class="primary" id="start-own">Start my own</button>
+					<button type="button" id="join">Join a friend’s</button>
+				</p>
+			</div>
 			<div class="switching-view">
-				<h1>Use another server</h1>
+				<h1>Join a house</h1>
 				<p>
-					Enter an arbe server’s address, like <code>http://localhost:3000</code> or a Tailscale
-					address.
+					Paste an invite link or an arbe server’s address, like
+					<code>http://localhost:3000</code> or a Tailscale address.
 				</p>
 				<form class="server-form">
 					<input name="server" spellcheck="false" aria-label="Server address" />
@@ -423,6 +439,8 @@
 				document.body.classList.add('told')
 				if (boot.failed) document.body.classList.add('instant')
 				document.body.classList.toggle('failed', boot.failed)
+				document.body.classList.toggle('choosing', Boolean(boot.choosing))
+				if (boot.choosing) document.body.classList.add('instant')
 				document.body.classList.toggle('stopped', Boolean(boot.failed && boot.stopped))
 				show($('.step'), boot.step ?? '')
 				show($('.detail'), boot.detail ?? '')
@@ -449,8 +467,22 @@
 				mygo.call('Desktop.TryNow').catch(() => {})
 			})
 
+			$('#start-own').addEventListener('click', () => {
+				document.body.classList.remove('choosing')
+				show($('.step'), 'Starting the server')
+				mygo.call('Desktop.StartOwn').catch(() => {})
+			})
+
+			$('#join').addEventListener('click', () => {
+				document.body.classList.add('switching')
+				$('.switching-view input').value = ''
+				$('.switching-view input').focus()
+			})
+
 			$('#cancel-switch').addEventListener('click', () => {
-				mygo.call('Desktop.CancelSwitch').catch(() => {})
+				// The first launch's form goes back to its question
+				if (latest.choosing && !switchMode) document.body.classList.remove('switching')
+				else mygo.call('Desktop.CancelSwitch').catch(() => {})
 			})
 
 			for (const form of $$('form.server-form')) {

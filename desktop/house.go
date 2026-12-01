@@ -260,6 +260,7 @@ type bootState struct {
 	failed     bool
 	stopped    bool // local startup stopped and won't auto-retry until Try again
 	note       string
+	choosing   bool // a first launch asks whether to start a house here or join one
 }
 
 func (b *bootState) set(step string) {
@@ -312,6 +313,7 @@ type Boot struct {
 	Failed   bool   `json:"failed"`
 	Stopped  bool   `json:"stopped"`
 	Note     string `json:"note"`
+	Choosing bool   `json:"choosing"`
 	App      string `json:"app"`
 	Platform string `json:"platform"`
 }
@@ -323,6 +325,10 @@ func (Desktop) Boot() Boot {
 		Server:   origin,
 		App:      mygo.App.Version(),
 		Platform: runtime.GOOS + "/" + runtime.GOARCH,
+	}
+	if boot.choosing {
+		state.Choosing = true
+		return state
 	}
 	if boot.failed {
 		state.Failed = true

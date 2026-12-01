@@ -26,6 +26,7 @@ import {
 	threadRows,
 } from './server.js'
 import { matches } from './model-picker.js'
+import { joinHouse } from './desktop.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { placePopover } from './popover.js'
@@ -175,6 +176,7 @@ export function Jump() {
 			},
 			{ label: 'What changed', run: openVersion },
 			{ label: 'Send feedback', run: openFeedback },
+			joinHouse && { label: 'Join another house…', run: joinHouse },
 			on('usage') && { label: 'Usage', run: openUsage },
 		]
 			.filter(Boolean)

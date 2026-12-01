@@ -43,6 +43,9 @@ var (
 	// under way: arbe coming up then waits behind the form, and closing
 	// keeps the server just chosen.
 	switching atomic.Bool
+	// firstLaunch is a start with no server chosen yet, flagged or saved:
+	// with nothing answering, it asks before starting a house here.
+	firstLaunch bool
 )
 
 type settings struct {
@@ -97,6 +100,37 @@ func originOf(raw string) (string, bool) {
 		return "", false
 	}
 	return u.Scheme + "://" + u.Host, true
+}
+
+// inviteKey is the key an invite link carries after #key=, the owner's or an
+// invite's, else "".
+func inviteKey(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	values, _ := url.ParseQuery(u.Fragment)
+	key := values.Get("key")
+	if !strings.HasPrefix(key, "aik_") && !strings.HasPrefix(key, "aok_") {
+		return ""
+	}
+	return key
+}
+
+// keyFlag is how SetServer hands an invite's key to the app it relaunches,
+// which opens the page with it as a browser would and drops it at once, so it
+// is never saved, logged or passed to a later relaunch.
+const keyFlag = "-key="
+
+// withoutKey is the app's arguments without the key a switch handed over.
+func withoutKey(args []string) []string {
+	kept := []string{}
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, keyFlag) && !strings.HasPrefix(arg, "-"+keyFlag) {
+			kept = append(kept, arg)
+		}
+	}
+	return kept
 }
 
 func sameOrigin(raw string) bool {
@@ -163,14 +197,17 @@ func (Desktop) Menu(ctx context.Context, labels []string) int {
 	}
 }
 
-// SetServer points the app at another arbe server and starts it again there,
-// so the new server's page is the one trusted. First-time setup of the house
-// here stops first, a start still under way included.
+// SetServer points the app at another arbe server, from its address or an
+// invite link, and starts it again there, so the new server's page is the one
+// trusted; an invite's key comes along to bring the window in. First-time
+// setup of the house here stops first, a start still under way included.
 func (Desktop) SetServer(raw string) error {
 	found, ok := originOf(raw)
 	if !ok {
-		return fmt.Errorf("%q is not an http or https address", raw)
+		shown, _, _ := strings.Cut(strings.TrimSpace(raw), "#")
+		return fmt.Errorf("%q is not an http or https address", shown)
 	}
+	key := inviteKey(raw)
 	fromForm := switching.Swap(true)
 	if !fromForm {
 		setReturnTo("")
@@ -191,7 +228,11 @@ func (Desktop) SetServer(raw string) error {
 	s := loadSettings()
 	s.URL, s.Last = found, ""
 	saveSettings(s)
-	mygo.App.Relaunch()
+	if key == "" {
+		mygo.App.Relaunch()
+	} else {
+		mygo.App.Relaunch(append(withoutKey(os.Args[1:]), keyFlag+key)...)
+	}
 	return nil
 }
 
@@ -252,6 +293,25 @@ func setReturnTo(page string) {
 }
 
 // CancelSwitch leaves the switch-server view and returns to arbe or the starting page.
+// JoinHouse opens the switch-server form from arbe's page, where the House
+// menu is out of sight under the page's own title bar.
+func (Desktop) JoinHouse() { openSwitchServer() }
+
+// chose is the first launch's Start my own.
+var chose = make(chan struct{}, 1)
+
+// StartOwn answers the first launch's question: start a house here. Joining
+// one is the switch-server form, on the same page.
+func (Desktop) StartOwn() {
+	s := loadSettings()
+	s.URL = origin
+	saveSettings(s)
+	select {
+	case chose <- struct{}{}:
+	default:
+	}
+}
+
 func (Desktop) CancelSwitch() {
 	if win == nil {
 		return
@@ -477,6 +537,16 @@ func untilReady(home bool) (waited bool) {
 	case !home:
 		boot.fail("", false)
 	case found == silent:
+		if firstLaunch && loadHouse().starts() {
+			boot.Lock()
+			boot.choosing = true
+			boot.Unlock()
+			boot.tell()
+			<-chose
+			boot.Lock()
+			boot.choosing = false
+			boot.Unlock()
+		}
 		boot.set("Starting the server")
 		startHouse()
 	}
@@ -540,7 +610,11 @@ func main() {
 	flagHouse := flag.String("house", "", `start arbe in this folder when it's down, e.g. ~/sites/arbe2 ("off" never does)`)
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "arbe")`)
 	flagURL := flag.String("url", "", "the arbe server, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
+	flagKey := flag.String(strings.Trim(keyFlag, "-="), "", "")
 	flag.Parse()
+	key := *flagKey
+	firstLaunch = *flagURL == "" && loadSettings().URL == ""
+	os.Args = append(os.Args[:1], withoutKey(os.Args[1:])...)
 
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
@@ -583,6 +657,10 @@ func main() {
 			start, found = "http://localhost:3000", "http://localhost:3000"
 		}
 		origin = found
+		if key != "" {
+			page, _, _ := strings.Cut(start, "#")
+			start = page + "#key=" + url.QueryEscape(key)
+		}
 
 		win = mygo.NewWindow(mygo.WindowOptions{
 			Title:           "arbe desktop",

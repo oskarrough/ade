@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14
+
+- Join a friend's house by pasting the invite link they sent: the window comes in under the name they invited you as. On first launch the app asks whether to start your own house or join one, and Join another house… sits in Cmd-K and Settings → Devices.
+
 ## 0.1.13
 
 - A new app icon: the rooster, in the dock, the taskbar and the installer.
