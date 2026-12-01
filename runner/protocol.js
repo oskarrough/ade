@@ -16,6 +16,7 @@ import { listPiSessions, readPiSession, writePiSession } from '../modules/pi-ses
 /** What a runner is made of, as the server ships it */
 const RUNNER_FILES = [
 	'runner/runner.js',
+	'runner/box.js',
 	'runner/protocol.js',
 	'scripts/echo.js',
 	'server/modules.js',

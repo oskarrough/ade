@@ -76,6 +76,7 @@ server/
                          leftovers: an off module's `off(core)` settles the tasks it left
 runner/
   runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine
+  box.js                 `--docker`: the box's image, its firewall, logins and pi extensions, and the runner started inside it
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli/
@@ -233,7 +234,7 @@ Where a feature lives:
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js.
-- Runners and keys: runner/protocol.js, runner/runner.js, server.js mintKey/revoke/upgrade, client runner.js.
+- Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - `$ cmd`: server.js Shell, printed, shells.
 - Status dots and questions: server.js status/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestion; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer.

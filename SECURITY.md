@@ -6,9 +6,9 @@ That's on purpose. Steering agents together is the point.
 
 Owner-only controls are about who runs the settings. They're not a security line.
 
-There's no keeping a runner to yourself: whoever gets in uses every runner. A machine that holds things you won't share runs its runner as a separate OS user, lives on a VPS, or stays out of the house.
+There's no keeping a runner to yourself: whoever gets in uses every runner. A machine that holds things you won't share runs its runner as a separate OS user, lives on a VPS, or stays out of the house; `arbe runner --docker` puts one in a box ([docs/sandboxes.md](docs/sandboxes.md)).
 
-Arbe has no accounts and no hosted platform. You run it yourself, as the desktop app or as a Node server, and it trusts how a request arrived, never a name the request gives. Arbe has no sandbox.
+Arbe has no accounts and no hosted platform. You run it yourself, as the desktop app or as a Node server, and it trusts how a request arrived, never a name the request gives. Arbe has no sandbox, short of a runner in a Docker box (`--docker`).
 
 ## Who gets in
 
@@ -67,6 +67,7 @@ Hooks (`+hooks`, off by default) open a third listener, the only one meant for t
 ## Known gaps
 
 - The check on the server's machine is skin-deep: `env -u ARBE_AGENT_OF curl -X POST …` from an agent's shell there writes as the owner.
+- On Docker Desktop, any container reaches the server's machine's localhost through `host.docker.internal`, and with a `Host: localhost` header counts as the owner. A box from `arbe runner --docker` blocks that address; other containers you run don't.
 - It only exists on Linux; on macOS an agent's writes from the server's machine count as the owner's.
 - An agent on a friend's machine comes through Serve as that friend.
 - Stripping keys keeps them out of an agent's environment, not off the disk: an agent that reads `owner.key`, a browser's cookies or a shell profile exporting `ARBE_OWNER_KEY` can write as you.

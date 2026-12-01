@@ -22,6 +22,7 @@ import {
 	SettingsManager,
 } from '@earendil-works/pi-coding-agent'
 import { dataDir, load, moveFromAde, ownerKeyHere } from '../server/modules.js'
+import { box } from './box.js'
 import { runnerBundle, serveRunner } from './protocol.js'
 
 // Prefer the installed pi's default; an internal path change must not stop the runner.
@@ -53,6 +54,7 @@ const { values: args } = parseArgs({
 		dir: { type: 'string', multiple: true, default: [process.cwd()] },
 		'discover-dirs': { type: 'boolean', default: false },
 		'read-only': { type: 'boolean', default: false },
+		docker: { type: 'boolean', default: false },
 		key: { type: 'string' },
 		'key-file': { type: 'string' },
 		help: { type: 'boolean', short: 'h' },
@@ -69,6 +71,7 @@ if (args.help) {
   --dir folder      folder threads start in (current folder); repeat to suggest more
   --discover-dirs   offer git and jj checkouts beneath the folders
   --read-only       refuse writes and commands
+  --docker          run in a Docker box that sees only these folders, with its own logins
   --key key         runner key (else the one saved for its name, then ARBE_KEY)
   --key-file file   read the saved key here instead of ~/.config/arbe/key.<name>
   -h, --help        print these options
@@ -79,6 +82,8 @@ if (args.help) {
 const roots = [...new Set(args.dir.map((dir) => path.resolve(dir)))]
 const dir = roots[0]
 const server = new URL(args.server).origin
+/** The house is on this machine, dialled by its localhost name */
+const local = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(server)
 // What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine
 process.env.ARBE_AGENT_OF = server
 /** Named after its folder, as a runner's name is a word: anything else becomes a dash; a rename in the house wins (below) */
@@ -191,9 +196,7 @@ async function mint() {
 			`A runner named ${name} already exists${taken.dir ? `, in ${taken.dir}` : ''}, offline for now. Give this one its own name:\n  ${again('--name', `${name}-2`)}\nor take its name over, which replaces its key:\n  ${again('--name', name)}`,
 		)
 	if (taken) console.log(`This replaces ${name}'s key: the runner that had it can't connect again.`)
-	const ownerKey =
-		ownerKeyGiven ||
-		(/^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/.test(server) ? ownerKeyHere() : '')
+	const ownerKey = ownerKeyGiven || (local ? ownerKeyHere() : '')
 	const res = await fetch(`${server}/api/runners`, {
 		method: 'POST',
 		headers: {
@@ -214,6 +217,27 @@ const save = () => {
 	if (lent || args['key-file']) return
 	mkdirSync(config, { recursive: true })
 	writeFileSync(keyFile, JSON.stringify({ key: args.key, dir, name }), { mode: 0o600 })
+}
+// In a box, the runner inside dials the house itself; this one only builds and starts it
+if (args.docker) {
+	if (local)
+		stop(
+			`A box reaches the house over the network, never this machine's localhost, where it would count as the owner. Name the house's tailnet address, as Runners shows it:\n  ${again('--server', 'https://<machine>.ts.net')}`,
+		)
+	await ready()
+	save()
+	process.exit(
+		await box({
+			server,
+			name,
+			key: args.key,
+			dirs: roots,
+			flags: [
+				...(args['read-only'] ? ['--read-only'] : []),
+				...(args['discover-dirs'] ? ['--discover-dirs'] : []),
+			],
+		}),
+	)
 }
 /** The house renamed it: it answers to `to` from now on, and its key is kept under both names, so it starts as `to` again */
 function renamed(to) {

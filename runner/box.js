@@ -1,0 +1,120 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { getAgentDir } from '@earendil-works/pi-coding-agent'
+
+/**
+ * The box: git, node, pi, Claude Code and agy, and a firewall in front of Docker Desktop's way back to this machine's
+ * localhost, where the house would take a request for its owner's. The runner and its agents run as `node` with every
+ * capability dropped, so they can't take the firewall down.
+ */
+const dockerfile = String.raw`FROM node:24-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates iptables \
+ && rm -rf /var/lib/apt/lists/* \
+ && npm i -g --no-audit --no-fund @earendil-works/pi-coding-agent @anthropic-ai/claude-code \
+ && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
+COPY --chmod=755 <<'SH' /usr/local/bin/box
+#!/bin/sh
+set -e
+for ip in $(getent ahosts host.docker.internal | cut -d' ' -f1 | sort -u); do
+  case $ip in *:*) ip6tables -I OUTPUT -d $ip -j REJECT ;; *) iptables -I OUTPUT -d $ip -j REJECT ;; esac
+done
+exec setpriv --reuid=node --regid=node --init-groups --inh-caps=-all --bounding-set=-all env HOME=/home/node "$@"
+SH
+ENV PATH=/home/node/.local/bin:$PATH
+WORKDIR /home/node
+ENTRYPOINT ["box"]
+`
+const image = 'arbe-runner'
+
+/** `docker run` for this runner's box: its home a volume of its own, so logins and extensions outlast it */
+const run = (name, ...more) => [
+	'run',
+	'--rm',
+	'--cap-add',
+	'NET_ADMIN',
+	'-v',
+	`arbe-runner-${name}:/home/node`,
+	...more,
+]
+const docker = (args, options = {}) => spawnSync('docker', args, { encoding: 'utf8', ...options })
+
+/** pi packages from npm or git that this machine's pi has and the box's doesn't */
+function missingPackages(name) {
+	const listed = (text) => {
+		try {
+			return (JSON.parse(text).packages ?? []).map((item) => item.source ?? item)
+		} catch {
+			return []
+		}
+	}
+	let here = []
+	try {
+		here = listed(readFileSync(path.join(getAgentDir(), 'settings.json'), 'utf8'))
+	} catch {}
+	const there = listed(
+		docker([...run(name, image), 'cat', '/home/node/.pi/agent/settings.json']).stdout,
+	)
+	return here.filter((source) => /^(npm:|git:|https?:)/.test(source) && !there.includes(source))
+}
+
+/**
+ * Runs this runner in a Docker box instead: the folders mounted at their own paths, its own logins, and the house
+ * reached over the network with this runner's key, never through this machine's localhost. Answers its exit code.
+ */
+export async function box({ server, name, key, dirs, flags }) {
+	if (docker(['info'], { stdio: 'ignore' }).status !== 0)
+		return say("Docker isn't running here. Start it, then run this again.")
+	console.log(`building the ${image} image…`)
+	const built = docker(['build', '-q', '-t', image, '-'], { input: dockerfile })
+	if (built.status !== 0) return say(`building ${image} failed:\n${built.stderr}`)
+
+	const packages = missingPackages(name)
+	for (const source of packages) {
+		console.log(`installing ${source} in ${name}'s box…`)
+		docker([...run(name, image), 'pi', 'install', source], { stdio: 'inherit' })
+	}
+
+	const logins = docker([
+		...run(name, image),
+		'sh',
+		'-c',
+		"grep -q '\"' ~/.pi/agent/auth.json 2>/dev/null || test -s ~/.claude/.credentials.json",
+	])
+	if (logins.status !== 0)
+		return say(
+			`${name}'s box has no model login yet. Log it in once, with /login in pi (or \`claude\` for Claude Code):\n  docker ${run(name, '-it', image, 'pi').join(' ')}\nthen run this again. Whoever uses ${name} spends that login.`,
+		)
+
+	console.log(`starting ${name} in its box…`)
+	const container = `arbe-runner-${name}`
+	const child = spawn(
+		'docker',
+		[
+			...run(name, '--init', '--name', container, '--hostname', `${name}-box`),
+			...dirs.flatMap((dir) => ['-v', `${dir}:${dir}`]),
+			'-e',
+			'ARBE_KEY',
+			image,
+			'sh',
+			'-c',
+			'server=$1; shift; curl -fsSL "$server/connect-runner" -o /tmp/connect && exec sh /tmp/connect "$@"',
+			'box',
+			server,
+			'--name',
+			name,
+			...dirs.flatMap((dir) => ['--dir', dir]),
+			...flags,
+		],
+		{ stdio: 'inherit', env: { ...process.env, ARBE_KEY: key } },
+	)
+	// Stopping this stops the box, which goes with it
+	for (const signal of ['SIGINT', 'SIGTERM'])
+		process.on(signal, () => docker(['stop', '-t', '5', container], { stdio: 'ignore' }))
+	return new Promise((resolve) => child.on('exit', (code) => resolve(code ?? 0)))
+}
+
+function say(message) {
+	console.log(message)
+	return 1
+}
