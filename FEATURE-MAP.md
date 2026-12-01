@@ -200,6 +200,7 @@ examples/all.js          the suite runner
 examples/lib.js          shared: start, command, kill, server, runner, scriptedRunner, api, createThread, postEntry,
                          view, until, quiet, settled, online, executing, check
 examples/NN-*.js         one user promise each
+  13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
 examples/*-real-model.js the bench, REAL=1 only (real-model-bench.js, real-model-bench.md)
 ```
 

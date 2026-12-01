@@ -1,7 +1,6 @@
 /** A steer joins the answer being written, and another thread's post steers like a person's Enter; a stop withdraws the follow-ups queued behind it, and the next input carries them; a message waiting behind a run that fails still gets its answer; a waiting message its author takes back never reaches the agent, and once read it can't be */
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import {
-	executing,
 	createThread,
 	postEntry,
 	answered,
@@ -23,19 +22,43 @@ import {
 } from './lib.js'
 
 await server()
-const bot = await scriptedRunner('bot', (request) =>
-	request.messages.some((m) => m.role === 'toolResult')
-		? say('answered both')
-		: call('bash', { command: 'sleep 0.5' }),
-)
+function holdReply() {
+	const held = Promise.withResolvers()
+	let started = false
+	return {
+		wait: () => {
+			started = true
+			return held.promise
+		},
+		started: () => until(async () => started),
+		release: () => held.resolve(undefined),
+	}
+}
+
+// The trail records admission even while Pi is still busy with the previous input.
+const admitted = (thread, entry) =>
+	until(async () =>
+		(await api('GET', `/api/threads/${thread}/trail?entry=${entry}`)).json.some(
+			(step) => step.kind === 'started',
+		),
+	)
+
+const firstReply = holdReply()
+const bot = await scriptedRunner('bot', async (request) => {
+	if (request.messages.some((m) => m.role === 'toolResult')) return say('answered both')
+	await firstReply.wait()
+	return call('bash', { command: 'true' })
+})
 const to = { runner: 'bot', model: 'echo/echo' }
 const id = await createThread('steer')
 const first = (await api('POST', `/api/threads/${id}/entries`, { body: 'first', to, steer: true }))
 	.json.entry
-check(Boolean(await executing()), 'the first input is inside its tool call')
+check(await firstReply.started(), 'the agent is answering the first input')
 const second = (
 	await api('POST', `/api/threads/${id}/entries`, { body: 'second', to, steer: true })
 ).json.entry
+check(await admitted(id, second), 'the steer is admitted while the first answer is held')
+firstReply.release()
 const v = (await answered(id)) ?? (await view(id))
 const inputs = (await conversationOf(v, 'echo/echo@bot')).entries
 	.filter((e) => e.kind === 'ade.delivery')
@@ -61,30 +84,40 @@ check(
 bot.close()
 
 /** Another thread's agent posts mid-run: its message joins the answer being written, as a person's Enter does */
-const dee = await scriptedRunner('dee', (request) => {
+const busyReply = holdReply()
+const dee = await scriptedRunner('dee', async (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	const t = text(last)
 	if (last.role === 'toolResult') return say(t.startsWith('Posted') ? '' : 'dee answered both')
 	if (t.includes('tell thread'))
 		return call('post', { thread: Number(t.match(/thread (\d+)/)[1]), body: 'news' })
-	if (t.includes('work')) return call('bash', { command: 'sleep 0.5' })
+	if (t.includes('work')) {
+		await busyReply.wait()
+		return call('bash', { command: 'true' })
+	}
 	return say('dee heard')
 })
 const toDee = { runner: 'dee', model: 'echo/echo' }
 const busy = await createThread('busy')
 const teller = await createThread('teller')
 const work = (await postEntry(busy, 'work', toDee)).json.entry
-check(Boolean(await executing()), 'the busy agent is inside its tool call')
+check(await busyReply.started(), 'the busy agent is answering')
 await postEntry(teller, `tell thread ${busy}`, toDee)
 const news = await until(
 	async () => (await view(busy)).entries.find((e) => e.data.from === teller),
 	8000,
 	10,
 )
-const told = await answered(busy)
+check(news && (await admitted(busy, news.id)), "the other thread's post is admitted while busy")
+busyReply.release()
+const told = (await answered(busy)) ?? (await view(busy))
 await quiet()
+const deeInputs = (await conversationOf(told, 'echo/echo@dee')).entries.filter(
+	(entry) => entry.kind === 'ade.delivery',
+)
 check(
 	Boolean(news) &&
+		deeInputs.some((entry) => entry.data.held.includes(news.id)) &&
 		answers(told).length === 1 &&
 		JSON.stringify(answers(told)[0].data.re) === JSON.stringify([work]),
 	"another thread's post joined the answer being written",
@@ -97,12 +130,17 @@ check(
 )
 dee.close()
 
-const cy = await scriptedRunner('cy', (request) => {
+const workReply = holdReply()
+const steerReply = holdReply()
+const cy = await scriptedRunner('cy', async (request) => {
 	const t = text(request.messages.findLast((m) => m.role === 'user'))
 	if (t.includes('again')) return say('cy heard it all')
-	if (request.messages.at(-1).role === 'user' && t.includes('work'))
-		return call('bash', { command: 'sleep 0.5' })
-	return say(`cy thinks ${'hmm '.repeat(300)}`)
+	if (request.messages.at(-1).role === 'user' && t === 'work') {
+		await workReply.wait()
+		return call('bash', { command: 'true' })
+	}
+	if (t === 'steer now') await steerReply.wait()
+	return say('cy answered')
 })
 const toCy = { runner: 'cy', model: 'echo/echo' }
 const gap = await createThread('gap')
@@ -111,25 +149,23 @@ const cyInputs = async () =>
 		?.filter((e) => e.kind === 'ade.delivery')
 		.map((e) => text(e.model[0])) ?? []
 await postEntry(gap, 'work', toCy)
-await until(
-	async () =>
-		(await conversationOf(await view(gap), 'echo/echo@cy')).entries?.some(
-			(e) => e.kind === 'pi.assistant',
-		),
-	8000,
-	20,
-)
-await postEntry(gap, 'and a follow-up', toCy)
-await api('POST', `/api/threads/${gap}/entries`, { body: 'steer now', to: toCy, steer: true })
-const steered = await until(
-	async () => (await cyInputs()).some((t) => t.includes('steer now')),
-	8000,
-	20,
-)
-await api('POST', `/api/threads/${gap}/stop`, {})
+check(await workReply.started(), 'cy is answering work')
+const followUp = (await postEntry(gap, 'and a follow-up', toCy)).json.entry
+const steer = (
+	await api('POST', `/api/threads/${gap}/entries`, { body: 'steer now', to: toCy, steer: true })
+).json.entry
+check(await admitted(gap, followUp), 'the follow-up is queued')
+check(await admitted(gap, steer), 'the steer is admitted')
+workReply.release()
+const steered = await steerReply.started()
+const stopped = await api('POST', `/api/threads/${gap}/stop`, {})
+steerReply.release()
 const before = await cyInputs()
 check(
-	Boolean(steered) && !before.some((t) => t.includes('follow-up')),
+	steered &&
+		stopped.json.stopped === gap &&
+		before.includes('steer now') &&
+		!before.some((t) => t.includes('follow-up')),
 	'the steer was placed, the follow-up withdrawn',
 	JSON.stringify(before),
 )
@@ -145,18 +181,20 @@ check(
 cy.close()
 
 /** A message that waits behind a run that fails still gets its answer */
-const eve = await scriptedRunner('eve', (request) =>
-	request.messages.some((m) => m.role === 'user' && JSON.stringify(m.content).includes('second'))
-		? say('answered second')
-		: request.messages.some((m) => m.role === 'toolResult')
-			? fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'the model broke' })
-			: call('bash', { command: 'sleep 0.5' }),
-)
+const failingReply = holdReply()
+const eve = await scriptedRunner('eve', async (request) => {
+	if (request.messages.some((m) => m.role === 'user' && text(m).includes('second')))
+		return say('answered second')
+	await failingReply.wait()
+	return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'the model broke' })
+})
 const toEve = { runner: 'eve', model: 'echo/echo' }
 const failing = await createThread('failed run')
 await postEntry(failing, 'first', toEve)
-check(Boolean(await executing('eve')), 'the first input is inside its tool call')
-await postEntry(failing, 'second', toEve)
+check(await failingReply.started(), 'eve is answering the first input')
+const queued = (await postEntry(failing, 'second', toEve)).json.entry
+check(await admitted(failing, queued), 'the second input is queued before the failure')
+failingReply.release()
 const failed =
 	(await until(async () => {
 		const v = await view(failing)
@@ -177,25 +215,28 @@ check(failed.status !== 'working', 'the agent is not left working', failed.statu
 eve.close()
 
 /** A message waiting behind a run, taken back by its author, never reaches the agent and leaves the thread */
-const fay = await scriptedRunner('fay', (request) =>
-	request.messages.at(-1).role === 'user' && text(request.messages.at(-1)).includes('work')
-		? call('bash', { command: 'sleep 0.5' })
-		: say('fay answered'),
-)
+const waitingReply = holdReply()
+const fay = await scriptedRunner('fay', async (request) => {
+	if (text(request.messages.at(-1)) === 'work') await waitingReply.wait()
+	return say('fay answered')
+})
 const toFay = { runner: 'fay', model: 'echo/echo' }
 const taking = await createThread('take back')
 await postEntry(taking, 'work', toFay)
-check(Boolean(await executing('fay')), 'the agent is inside its tool call')
+check(await waitingReply.started(), 'fay is answering work')
 const regret = (await postEntry(taking, 'regret', toFay)).json.entry
 const kept = (await postEntry(taking, 'kept', toFay)).json.entry
+check(await admitted(taking, regret), 'the message to take back is queued')
+check(await admitted(taking, kept), 'the message to keep is queued behind it')
 const notMine = await api('POST', `/api/threads/${taking}/withdraw`, { entry: regret }, 'bo')
-check(notMine.status >= 400, "someone else can't take it back", JSON.stringify(notMine.json))
+check(notMine.status === 400, "someone else can't take it back", JSON.stringify(notMine.json))
 const back = await api('POST', `/api/threads/${taking}/withdraw`, { entry: regret })
 check(
 	back.json.withdrawn === regret,
 	'its author takes it back while it waits',
 	JSON.stringify(back.json),
 )
+waitingReply.release()
 const after = (await answered(taking, 2)) ?? (await view(taking))
 const fayInputs = (await conversationOf(after, 'echo/echo@fay')).entries
 	.filter((e) => e.kind === 'ade.delivery')
@@ -211,6 +252,6 @@ check(
 	brief(after),
 )
 const late = await api('POST', `/api/threads/${taking}/withdraw`, { entry: kept })
-check(late.status >= 400, 'once read, it stays', JSON.stringify(late.json))
+check(late.status === 400, 'once read, it stays', JSON.stringify(late.json))
 fay.close()
 done()
