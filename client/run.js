@@ -68,6 +68,16 @@ export function Turn(props) {
 			.join(', ')
 	}
 	const said = () => messageText(live()?.message)
+	/** The thinking streaming in now, as a thought step; null while the model has shown none */
+	const thought = createMemo(() => {
+		const text = (live()?.message?.content ?? [])
+			.filter((block) => block.type === 'thinking')
+			.map((block) => block.thinking ?? '')
+			.join('')
+		return text.trim() ? { key: 'live:thought', label: 'thought', text } : null
+	})
+	/** A live turn with no step, thought or words yet has nothing to open, so it offers no chevron */
+	const bare = () => !steps().length && !thought() && !said()
 	/** A closed turn of one step opens straight to what that step holds, with no row naming it again */
 	const single = () => (!props.live && steps().length === 1 ? steps()[0] : null)
 	return html`
@@ -75,8 +85,11 @@ export function Turn(props) {
 			<${Show} when=${() => props.name}
 				><${Name} author=${() => props.name} home=${() => props.agent?.to?.home}
 			/><//>
-			<details onToggle=${(event) => setOpen(event.currentTarget.open)}>
-				<summary>
+			<details
+				class=${() => ({ bare: bare() })}
+				onToggle=${(event) => setOpen(event.currentTarget.open)}
+			>
+				<summary onClick=${(event) => bare() && event.preventDefault()}>
 					<small><span class="now">${line}</span></small>
 				</summary>
 				<${Show} when=${() => open() && single()}>
@@ -85,7 +98,8 @@ export function Turn(props) {
 				<${Show} when=${() => open() && !single()}>
 					<ol
 						class="steps"
-						style=${() => `--label: ${Math.max(...steps().map((step) => (step.name ?? step.label ?? '').length))}ch`}
+						style=${() =>
+							`--label: ${Math.max(0, ...[...steps(), thought() ?? {}].map((step) => (step.name ?? step.label ?? '').length))}ch`}
 					>
 						<${For} each=${steps} keyed=${(step) => step.key}
 							>${(step) => html`
@@ -97,6 +111,7 @@ export function Turn(props) {
 								<//>
 							`}<//
 						>
+						<${Show} when=${thought}><${Call} step=${thought} /><//>
 						<${Show} when=${said}
 							><li class="said"><${MessageMarkdown} text=${said} live=${true} /></li
 						><//>

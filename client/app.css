@@ -686,6 +686,15 @@ button.list-toggle {
 					--blink-low: 0.55;
 					animation: blink 2.4s ease-in-out infinite;
 				}
+
+				/* Waiting for its first step or thought, a turn has nothing to open yet. */
+				> details.bare > summary {
+					cursor: default;
+
+					&::after {
+						display: none;
+					}
+				}
 			}
 
 			/* A run's steps, and the messages that crossed threads, one line each; open, the whole of it. */
