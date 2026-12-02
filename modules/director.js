@@ -119,6 +119,7 @@ export function server(core) {
 			return { choice: name === 'nobody' ? undefined : name, confidence, reason }
 		}
 		if (process.env.TYPESAFE_API_KEY) {
+			// Its errors can echo the key or a raw body, and a failed pick's error shows in the trail: only the status leaves
 			const response = await fetch(TYPESAFE, {
 				method: 'POST',
 				headers: {
@@ -164,9 +165,11 @@ export function server(core) {
 					},
 				}),
 				signal,
+			}).catch((error) => {
+				if (signal.aborted) throw error
+				throw new Error('TypeSafe could not be reached')
 			})
-			if (!response.ok)
-				throw new Error(`TypeSafe ${response.status}: ${(await response.text()).slice(0, 200)}`)
+			if (!response.ok) throw new Error(`TypeSafe answered ${response.status}`)
 			const body = await response.json()
 			const { choice, confidence } = body.answers?.speaker ?? {}
 			return typed(choice, confidence, `Jev, ${Math.round(confidence * 100)}% sure`)
