@@ -7,6 +7,7 @@ import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { messageText } from '../runner/protocol.js'
 import { AGENT, exactTo, writtenTo, said, mentioned } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
+import { TITLE_RULES } from './auto-title.js'
 
 export const on = true
 
@@ -48,7 +49,7 @@ export function server(core) {
 	/**
 	 * A thread answers the thread that started it on its own; anywhere else, an agent answers with `post`.
 	 * A new thread's omitted or blank title is the first 60 characters of the trimmed body, or "An image" for an empty one, as in the client and CLI;
-	 * it stays with auto-title off, and is polished after the first answer with it on.
+	 * it stays with auto-title off. With it on, that one and any title breaking its rules are redone as the thread starts.
 	 */
 	const post = defineTool({
 		name: 'post',
@@ -67,8 +68,9 @@ export function server(core) {
 			),
 			title: opt(
 				str({
-					description:
-						"The new thread's title; optional, defaults to the first 60 characters of the body",
+					description: core.modulesOn?.includes('auto-title')
+						? `The new thread's title, to find it in a list weeks later: ${TITLE_RULES}. Optional; one that breaks these is redone for you`
+						: "The new thread's title; optional, defaults to the first 60 characters of the body",
 				}),
 			),
 			body: str(),
@@ -186,6 +188,14 @@ export function server(core) {
 				const id = thread ?? (await core.startThread(tx, title, from))
 				const before = new Set(Object.keys((await core.threadIn(tx, id)).agents))
 				if (placing) to[placing.at] = await placing.place(tx, id, title)
+				if (fresh)
+					await core.agentTitled?.(
+						tx,
+						id,
+						title,
+						args.title?.trim() || undefined,
+						api.conversationId,
+					)
 				await core.post(
 					tx,
 					id,

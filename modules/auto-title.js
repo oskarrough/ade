@@ -1,4 +1,5 @@
-/** Polishes a default thread title once after its first answer, leaving chosen titles alone.
+/** Polishes a default thread title once after its first answer, leaving chosen titles alone;
+ * a thread an agent starts is titled at once, its own title kept when it keeps the rules.
  */
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'
 import { messageText } from '../runner/protocol.js'
@@ -7,6 +8,17 @@ import { defaultTitle } from '../client/title.js'
 import { messagesAt } from './memory.js'
 
 export const on = true
+
+/** The rules, as the post tool tells agents where they pick a title; SYSTEM_PROMPT holds them in full */
+export const TITLE_RULES =
+	'2–5 words, at most 36 characters; start with a verb for work (Fix, Add, Find), else a noun phrase; no the, a, an, this or my; no question, quotes or trailing punctuation'
+
+/** Whether a title already keeps the rules a machine can check */
+const fits = (title) =>
+	title.length <= 36 &&
+	title.split(' ').length <= 5 &&
+	sanitizeThreadTitle(title) === title &&
+	!/\b(?:the|a|an|this|my)\b/i.test(title)
 
 const SYSTEM_PROMPT = `You are a title generator. You output ONLY a thread title. Nothing else.
 
@@ -101,7 +113,8 @@ export function server(core) {
 					const expected = input.replaces ?? defaultTitle(opening)
 					if (row.title !== expected)
 						return rt.commit(() => finished('completed', { title: row.title }), ctx)
-					const own = await core.agentOf(row.agents[AGENT]?.conversation ?? input.conversation)
+					// Whoever asked for it, so a new thread whose own agent is offline is still titled
+					const own = await core.agentOf(input.conversation)
 					// Sonnet low on Claude Code's subscription, else Luna on ChatGPT's; a failed login moves on to the next
 					const choices = modelName
 						? [agentTo(modelName.includes('@') ? modelName : `${modelName}@${own.runner}`)]
@@ -121,7 +134,7 @@ export function server(core) {
 									{ role: 'system', content: SYSTEM_PROMPT, timestamp: Date.now() },
 									{
 										role: 'user',
-										content: `Title this conversation:\n\n${recent(first, newest)}`,
+										content: `${input.proposed ? `Its starter proposed "${input.proposed}"; keep that meaning within the rules.\n\n` : ''}Title this conversation:\n\n${recent(first, newest)}`,
 										timestamp: Date.now(),
 									},
 								],
@@ -165,6 +178,15 @@ export function server(core) {
 	return {
 		serve,
 		extension: defineExtension({ name: 'arbe.auto-title', tasks: [AutoTitle] }),
+		/** A thread an agent just started: its title, given or its opening line, is redone now unless it keeps the rules */
+		async agentTitled(tx, threadId, title, proposed, conversation) {
+			if (proposed && fits(proposed)) return
+			await tx.createTask(
+				AutoTitle,
+				{ conversation, replaces: title, ...(proposed ? { proposed } : {}) },
+				background(threadId),
+			)
+		},
 		async posted(tx, threadId, entry) {
 			if (!entry.data.answer) return
 			const state = await tx.doc(Title, threadId)

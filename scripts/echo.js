@@ -69,6 +69,8 @@ const reply = (request) => {
 	if (text(request.messages[0] ?? { content: '' }).startsWith('You choose who answers'))
 		return director(request)
 	if (text(request.messages[0] ?? { content: '' }).startsWith('# Recap')) return recap(request)
+	if (text(request.messages[0] ?? { content: '' }).startsWith('You are a title generator'))
+		return say('Echo title')
 	const latest = request.messages.at(-1)
 	if (latest.role === 'user' && text(latest).startsWith('bot append '))
 		return call('bot', { append: text(latest).slice(11) })
@@ -204,7 +206,10 @@ const reply = (request) => {
 			// "post to 12" follows up in thread 12 instead of starting one
 			...(asked.match(/post to (\d+)/)
 				? { thread: Number(asked.match(/post to (\d+)/)[1]) }
-				: { title: 'side question' }),
+				: // "post titled <title>" gives the new thread that title, "post untitled" none
+					/\bpost untitled\b/.test(asked)
+					? {}
+					: { title: asked.match(/\bpost titled (.+)/)?.[1].trim() ?? 'side question' }),
 			body: `${asked.includes('slow') ? 'slow: ' : ''}what did you find?${show ? ` show ${show}` : ''}`,
 			// "post bot1" asks the bot bot1 instead
 			to: Object.keys(personas).find((name) => asked.includes(name)) ?? 'echo/try@bot',

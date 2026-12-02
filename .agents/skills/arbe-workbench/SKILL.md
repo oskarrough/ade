@@ -33,7 +33,7 @@ To take a runner offline mid-work, kill its node process (`pgrep -f "^node [^ ]*
 
 What a message to `echo/try@bot` makes it do:
 
-- `slow` runs a 5-second tool; `post` asks another thread (`post to 12` follows up in thread 12), `slow post` carries `slow` over, and `post show <path>` has the asked thread answer with that image, `post own` starts it in a checkout of its own (`+checkouts`); `think <text>` is a turn that only thinks; `fail` fails the run, `fail <error>` with that provider error; a first line of `sleep 30` holds the answer back that long, a live turn that has shown nothing yet, and the lines after it run as usual (`sleep 5` then `think hmm` on the next line thinks after the wait).
+- `slow` runs a 5-second tool; `post` asks another thread (`post to 12` follows up in thread 12, `post titled <title>` and `post untitled` choose the new one's title), `slow post` carries `slow` over, and `post show <path>` has the asked thread answer with that image, `post own` starts it in a checkout of its own (`+checkouts`); `think <text>` is a turn that only thinks; `fail` fails the run, `fail <error>` with that provider error; a first line of `sleep 30` holds the answer back that long, a live turn that has shown nothing yet, and the lines after it run as usual (`sleep 5` then `think hmm` on the next line thinks after the wait).
 - `shell <command>` runs it in bash and answers with what it printed.
 - `ask <question>` calls `ask_person` (one-person threads only); `search <words>` calls `search` (`+search`).
 - `schedule 5m …`, `schedule every 1h …`, `schedule daily 09:00 …` and `schedule mon,fri 09:00,17:30 …` set tasks; `schedule on hook …` answers with its `/hooks/<id>` path (`+hooks`); `GET /api/threads/N/hooks?task=<id>` gives its secret.

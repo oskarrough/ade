@@ -3921,6 +3921,8 @@ const remembers = hook('remembers')
 /** The checkouts module's: a thread's own checkout, planned before it starts and made before its agent runs */
 const ownCheckout = hook('ownCheckout')
 core.ownCheckout = ownCheckout
+/** The auto-title module's: a title an agent gave a thread it started, or its opening line when it gave none */
+core.agentTitled = hook('agentTitled')
 const prepare = hook('prepare')
 
 // ── HTTP: input, routes, static files, runner script ──────────────────────
