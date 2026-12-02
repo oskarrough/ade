@@ -74,7 +74,8 @@ const fail = (why) => {
   console.error(why)
   process.exit(1)
 }
-/** Each folder on the way to rel, made if missing; a link on the way stops it */
+/** Each folder on the way to rel, made if missing. A link on the way, as one left from a home at another path, becomes
+ * a folder, since a mount takes its place; a file stops it. */
 function folder(rel) {
   let at = ''
   for (const part of rel.split('/').filter(Boolean)) {
@@ -86,7 +87,10 @@ function folder(rel) {
       fs.mkdirSync(at)
       continue
     }
-    if (!stat.isDirectory()) fail(path.join(home, at) + ' is a link or a file, not a folder')
+    if (stat.isSymbolicLink()) {
+      fs.unlinkSync(at)
+      fs.mkdirSync(at)
+    } else if (!stat.isDirectory()) fail(path.join(home, at) + ' is a file, not a folder')
   }
 }
 const isFolder = (rel) => {

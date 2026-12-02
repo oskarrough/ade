@@ -14,7 +14,7 @@ The box sees only the folders you name, at the same paths, and has a home of its
 
 The first start builds the image, which takes a few minutes. If it finds no pi, Claude Code or Codex login, it stops. To open a shell in the box, add `--login` to your `arbe runner` command or, after the `curl` install, to the “Next time, without curl” command. Run it in your terminal. Sign in to the provider you use: `claude` for Claude Code, `codex login --device-auth` for Codex, or `pi` then `/login` for a pi provider. For Antigravity, sign in with `agy` and connect it in pi with `/login`; the box doesn't check agy's login by itself.
 
-To push, also run `gh auth login` with a fine-grained token scoped to just that repo, `gh auth setup-git`, and `git config --global user.name` and `user.email`. Type `exit` and start the box again without `--login`. The login stays in a Docker volume named after the runner, here `arbe-runner-box`, so it survives restarts. `docker volume rm arbe-runner-box` throws it away.
+To push, also run `gh auth login` with a fine-grained token scoped to just that repo, `gh auth setup-git`, and `git config --global user.name` and `user.email`. Type `exit` and start the box again without `--login`. The login stays in a Docker volume named after the runner, here `arbe-runner-box`, so it survives restarts. It survives a new username too: on a machine set up again, the box moves its home to your new home's path. `docker volume rm arbe-runner-box` throws it away.
 
 Whoever uses the box spends that login. A subscription works, but it's yours they're spending; an API key with a spending cap puts a ceiling on it. Likewise, whoever uses the box pushes as its GitHub login.
 
