@@ -38,9 +38,9 @@ const searchQuery = () => (page().kind === 'search' ? page().query : null)
 /** The sidebar's field: results follow each letter you type, Enter shows them on a phone, Escape or emptying it closes them */
 export function SearchField() {
 	const [draft, setDraft] = createSignal(untrack(searchQuery) ?? '')
-	// Closed from anywhere else, it empties
+	// Closed from anywhere else it empties; brought back by Back or Forward it shows its words again
 	createEffect(searchQuery, (text) => {
-		if (text === null) setDraft('')
+		if (text !== untrack(draft)) setDraft(text ?? '')
 	})
 	const close = () => {
 		setDraft('')
@@ -48,7 +48,7 @@ export function SearchField() {
 	}
 	const typed = (text) => {
 		setDraft(text)
-		if (text.trim()) openSearch(text)
+		if (text.trim()) openSearch(text, { typing: true })
 		else close()
 	}
 	return html`
