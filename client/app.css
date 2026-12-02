@@ -355,8 +355,39 @@ button.list-toggle {
 		}
 	}
 
+	/* A piece's question under its title, in full ink, where the title starts; two lines at most. */
+	> .row:has(> .ask) {
+		flex-wrap: wrap;
+		row-gap: 0;
+
+		> .ask {
+			flex-basis: 100%;
+			padding-inline-start: calc(var(--dot) + var(--space-2));
+			color: var(--ink);
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			overflow: hidden;
+		}
+	}
+
+	/* A piece's fold stays in sight at the row's end, its chevron turned down while open. */
+	> button.fold {
+		flex: none;
+
+		&[aria-expanded='true'] > svg {
+			rotate: 90deg;
+		}
+	}
+
+	&:has(> button.fold) > a ~ button:not(.fold) {
+		right: calc(var(--space-2) + var(--small-button) + var(--space-1));
+	}
+
 	/* Archive, over the title's end, not beside it: hidden, it takes no room from the title. */
-	> a ~ button {
+	> a ~ button:not(.fold) {
 		position: absolute;
 		top: 50%;
 		right: var(--space-2);

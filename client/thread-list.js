@@ -331,7 +331,7 @@ export function ThreadItem(props) {
 					}),
 				)}
 			>
-				<${Dot} state=${() => props.thread.status} />
+				<${Dot} state=${() => props.state ?? props.thread.status} />
 				<${Show} when=${editing} fallback=${html`<span>${() => props.thread.title}</span>`}>
 					<${EditInPlace}
 						class="bare"
@@ -343,7 +343,20 @@ export function ThreadItem(props) {
 						onDone=${(_e) => setEditing(false)}
 					/>
 				<//>
+				<${Show} when=${() => props.count}><small>${() => props.count}</small><//>
+				<${Show} when=${() => props.note}><small class="ask">${() => props.note}</small><//>
 			</a>
+			<${Show} when=${() => props.onFold}>
+				<button
+					type="button"
+					class="ghost small fold"
+					aria-expanded=${() => String(!!props.open)}
+					aria-label=${() => (props.open ? 'Fold its threads' : 'Show its threads')}
+					onClick=${(event) => props.onFold(event)}
+				>
+					<${Icon} name="next" />
+				</button>
+			<//>
 			<${Show} when=${() => !editing()}>
 				<${HoverCard} content=${() => html`<${ThreadCard} thread=${() => props.thread} />`} />
 			<//>
