@@ -72,6 +72,8 @@ server/
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
                          global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update);
                          installed: a checkout's pnpm install when its lockfile moved, from bin.js and restart
+                         copyAt, versionOf: the arbe a terminal runs (install, release, packed copy or checkout), its version and update
+                         line, for bin.js `--version`, cli.js's unknown-command line and `update`'s notice
   modules.js             builtIn, dataDir, arbe.json, MODULES; loads each module's server and runner half;
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          moveFromAde, moveBack: a machine's ade folders and files moved to arbe's once, and back

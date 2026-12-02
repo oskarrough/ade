@@ -110,4 +110,40 @@ check(
 	npmSaid,
 )
 await kill(srv)
+
+// A terminal's arbe can be another copy than the house's: here a bun install behind a house run from a checkout
+writeFileSync(path.join(viaBun, '.commit'), `${before}\n`)
+srv = await server()
+const terminal = (...args) =>
+	promisify(execFile)(process.execPath, [path.join(viaBun, 'bin.js'), ...args], {
+		timeout: 30000,
+	}).catch((error) => error)
+const version = await terminal('--version')
+check(
+	version.stdout === `arbe ${before.slice(0, 7)}, a bun install from example/arbe#stable\n`,
+	'--version says which arbe this is, and never starts a house',
+	JSON.stringify(version),
+)
+const unknown = await terminal('--server', base, 'frobnicate', 'this')
+check(
+	unknown.code === 1 &&
+		unknown.stderr.includes(before.slice(0, 7)) &&
+		unknown.stderr.includes('frobnicate') &&
+		unknown.stderr.includes('update -g arbe'),
+	'a command this arbe lacks names it, the commit it runs, and how to update it',
+	JSON.stringify(unknown),
+)
+const behind = await terminal('--server', base, 'update')
+check(
+	behind.stdout?.includes(
+		`this terminal's arbe is a bun install from example/arbe#stable, on ${before.slice(0, 7)}`,
+	) &&
+		behind.stdout.includes(
+			`BUN_INSTALL=${bunHome} ${path.join(bunHome, 'bin', 'bun')} update -g arbe`,
+		) &&
+		readFileSync(path.join(viaBun, '.commit'), 'utf8').trim() === before,
+	"arbe update says when the terminal's arbe is another copy than the house's, and the line that updates it, without running it",
+	JSON.stringify(behind),
+)
+await kill(srv)
 done()

@@ -3,8 +3,9 @@
  * `stable`, or the newest release (`#semver:*`). GitHub writes the commit into `.commit` as it packs the archive every
  * package manager downloads; a checkout's `.commit` holds the placeholder, so a checkout is never an install.
  */
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 const REPO = 'oskarrough/arbe2'
@@ -85,6 +86,58 @@ export function findInstall(root) {
 		env: {},
 	}
 }
+
+/**
+ * The arbe in `root`, as a terminal runs it: `install` when a package manager put it there, `release` arbe desktop's
+ * tag, else a checkout; `commit` what it runs, `what` it is in a few words, and `update` the one line that brings it up
+ * @param {string} root
+ */
+export function copyAt(root) {
+	const install = findInstall(root)
+	if (install) {
+		const bun = install.by === 'bun' && install.env.BUN_INSTALL
+		const usual = !bun || bun === path.join(os.homedir(), '.bun')
+		const line = [
+			usual ? path.basename(String(install.run[0])) : String(install.run[0]),
+			...install.run[1],
+		]
+		return {
+			install,
+			commit: install.commit,
+			what: `a ${install.by} install from ${install.from}`,
+			update: `${usual ? '' : `BUN_INSTALL=${quoted(bun)} `}${line.map(quoted).join(' ')}`,
+		}
+	}
+	const release = readJson(path.join(root, '.release'))
+	if (release?.tag)
+		return {
+			release: String(release.tag),
+			commit: release.commit ? String(release.commit) : commitIn(root),
+			what: "arbe desktop's release",
+			update: 'Update, in arbe desktop',
+		}
+	const packed = commitIn(root)
+	if (packed)
+		return {
+			commit: packed,
+			what: `an installed copy at ${root}`,
+			update: 'run the line that installed it again',
+		}
+	let commit = null
+	try {
+		commit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'ignore'],
+		}).trim()
+	} catch {}
+	return { commit, what: `the checkout at ${root}`, update: `pull the checkout at ${root}` }
+}
+/** A word as a shell takes it back */
+const quoted = (word) =>
+	/^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`
+/** A copy in a line: its release and commit, as far as known */
+export const versionOf = (copy) =>
+	[copy.release, copy.commit?.slice(0, 7)].filter(Boolean).join(' ') || 'an unknown commit'
 
 /**
  * The commit `ref` names among a repo's refs: HEAD without one, the newest `v*` tag for any `semver:` range, else the

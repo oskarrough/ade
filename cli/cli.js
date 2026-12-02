@@ -9,6 +9,7 @@ import path from 'node:path'
 import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
 import { localServer, moveFromAde, ownerKeyHere } from '../server/modules.js'
+import { copyAt, versionOf } from '../server/install.js'
 
 moveFromAde()
 
@@ -351,16 +352,28 @@ const commands = {
 	 */
 	async update() {
 		const { release, commit, install } = await api('GET', '/api/server')
+		// This terminal's arbe can be another copy than the house's, with commands the house's has and it lacks. Two
+		// copies on one commit can't be told apart, so this only says what it sees, and never writes either
+		const mine = copy()
+		const house = { release, commit }
+		const differs =
+			mine.release || release
+				? mine.release !== release
+				: Boolean(mine.commit && commit && mine.commit !== commit)
+		if (differs)
+			console.log(
+				`this terminal's arbe is ${mine.what}, on ${versionOf(mine)}, and the house's on ${versionOf(house)}; to bring this one up: ${mine.update}`,
+			)
 		if (!release && !install)
 			return console.log(
-				'no release to update here: pull a checkout, or run the line that installed it again',
+				`the house runs a checkout${commit ? `, on ${commit.slice(0, 7)}` : ''}: pull it to update`,
 			)
-		const short = (version) => (release ? version : version.slice(0, 7))
+		const brief = (version) => (release ? version : version.slice(0, 7))
 		const running = release ?? commit
 		console.log(
 			release
 				? `on ${release}; looking for a newer release…`
-				: `on ${install.tag ? `${install.tag} (${short(commit)})` : short(commit)}, from ${install.from}; fetching the newest with ${install.by}…`,
+				: `on ${install.tag ? `${install.tag} (${brief(commit)})` : brief(commit)}, from ${install.from}; fetching the newest with ${install.by}…`,
 		)
 		const socket = socketTo()
 		await once(socket, 'open')
@@ -371,17 +384,17 @@ const commands = {
 		})
 		if (!staged) {
 			socket.close()
-			return console.log(`${short(running)} is the newest there is`)
+			return console.log(`${brief(running)} is the newest there is`)
 		}
 		if (!restarts)
-			return console.log(`${short(staged)} is ready; the server stopped, start it again to run it`)
-		console.log(`restarting into ${short(staged)}…`)
+			return console.log(`${brief(staged)} is ready; the server stopped, start it again to run it`)
+		console.log(`restarting into ${brief(staged)}…`)
 		await closed
 		for (let tries = 0; ; tries++) {
 			const now = await api('GET', '/api/server').catch(() => null)
 			const up = now && (release ? now.release : now.commit)
-			if (up === staged) return console.log(`now on ${short(staged)}`)
-			if (now) throw new Error(`${short(staged)} didn't come up; back on ${short(up)}`)
+			if (up === staged) return console.log(`now on ${brief(staged)}`)
+			if (now) throw new Error(`${brief(staged)} didn't come up; back on ${brief(up)}`)
 			if (tries === 240) throw new Error(`the server isn't back after two minutes`)
 			await new Promise((resolve) => setTimeout(resolve, 500))
 		}
@@ -485,9 +498,19 @@ const commands = {
 	},
 }
 
-if (flags.help || !commands[command]) {
+/** The arbe running this command, which needn't be the house's */
+const copy = () => copyAt(path.dirname(import.meta.dirname))
+
+if (flags.help) {
 	console.log(usage)
-	process.exit(flags.help ? 0 : 1)
+	process.exit(0)
+}
+if (!Object.hasOwn(commands, command)) {
+	const mine = copy()
+	console.error(
+		`This arbe, ${versionOf(mine)}, ${mine.what}, has no command \`${command}\`. A newer one may: ${mine.update}. See arbe --help.`,
+	)
+	process.exit(1)
 }
 await commands[command]().catch((error) => {
 	console.error(
