@@ -24,11 +24,18 @@ import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 await server({ MODULES: '+inbox,+bots' })
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
-	if (last.role === 'toolResult') return say('asked')
+	if (last.role === 'toolResult') return say(last.isError ? text(last) : 'asked')
 	if (/fail please\s*$/.test(text(last)))
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'boom' })
-	const told = text(last).match(/^tell (\d+): (.*)$/m)
-	if (told) return call('post', { thread: Number(told[1]), body: told[2] })
+	const told = text(last).match(/^tell (\d+)(?: to (\S+))?: (.*)$/m)
+	if (told)
+		return call('post', {
+			thread: Number(told[1]),
+			body: told[3],
+			...(told[2] ? { to: told[2] } : {}),
+		})
+	const why = [...text(last).matchAll(/withdraw: ([^\n<]*)/g)].at(-1)?.[1]
+	if (why) return call('ask_person', { withdraw: why.trim() })
 	const asked = text(last).match(/ask: ([^\n]*)\s*$/)?.[1]
 	return asked ? call('ask_person', { body: asked }) : say(`got: ${text(last)}`)
 })
@@ -114,6 +121,50 @@ check(
 				.author,
 	"the person's own reply closes it, and the trail says it was them",
 	JSON.stringify(closedBy),
+)
+
+// Once the answer reached it another way, the agent that asked can take its question back, and no other agent can:
+// the thread stops waiting and the inbox lets it go, and the trail says who withdrew it and why, never that it was
+// answered. The lead relays both attempts, so no person writes in the thread meanwhile
+await api('POST', '/api/bots', { name: 'wick', to: 'echo/echo@laptop' })
+const elsewhere = await createThread('elsewhere')
+await postEntry(elsewhere, 'ask: tray menu or window?', 'wick')
+const wicks = await until(async () => (await inbox()).find((item) => item.thread === elsewhere))
+const stepsOf = async (kind) =>
+	(await api('GET', `/api/threads/${elsewhere}/trail`)).json.filter((step) => step.kind === kind)
+await postEntry(leadHome, `tell ${elsewhere} to echo/echo@laptop: withdraw: not mine`, 'lead')
+const refused = await until(async () =>
+	(await view(elsewhere)).entries.find(
+		(entry) => entry.data.answer && entry.data.body.includes('Only the agent that asked'),
+	),
+)
+const rowOf = async () =>
+	(await api('GET', '/api/threads')).json.find((one) => one.id === elsewhere)
+check(
+	Boolean(refused) &&
+		(await inbox()).some((item) => item.question.id === wicks.question.id) &&
+		(await rowOf()).status === 'blocked' &&
+		(await stepsOf('question-withdrawn')).length === 0,
+	'another agent cannot withdraw a question it did not ask',
+	JSON.stringify([refused?.data.body, await inbox(), (await rowOf()).status]),
+)
+await postEntry(
+	leadHome,
+	`tell ${elsewhere} to wick: withdraw: answered in the lead's thread`,
+	'lead',
+)
+const withdrawn = await until(async () => (await stepsOf('question-withdrawn'))[0])
+const unasked = (await view(elsewhere)).entries.find((entry) => entry.data.withdraws)
+check(
+	withdrawn.entry === wicks.question.id &&
+		withdrawn.by === wicks.question.data.author &&
+		withdrawn.why === "answered in the lead's thread" &&
+		unasked?.data.withdraws === wicks.question.id &&
+		!(await inbox()).some((item) => item.thread === elsewhere) &&
+		(await rowOf()).status !== 'blocked' &&
+		(await stepsOf('question-answered')).length === 0,
+	'the agent that asked withdraws it: out of the inbox, the thread no longer waits, and the trail says withdrawn by it, not answered',
+	JSON.stringify([withdrawn, unasked?.data, await inbox(), (await rowOf()).status]),
 )
 
 const dismissed = await api('POST', `/api/threads/${ship}/inbox`, {

@@ -90,7 +90,7 @@ create table arbe_messages (
 	thread_id      integer not null references arbe_threads (id),
 	at             text,                       -- null where Pi holds no time, as for messages before 2026-11-19
 	author         text    not null,
-	kind           text    not null check (kind in ('said', 'answer', 'error', 'question', 'posted', 'scheduled', 'stopped')),
+	kind           text    not null check (kind in ('said', 'answer', 'error', 'question', 'withdrew', 'posted', 'scheduled', 'stopped')),
 	body           text    not null,           -- empty once withdrawn, unless a fork still shows it
 	images         integer not null,           -- how many; the bytes stay in Pi
 	from_thread_id integer references arbe_threads (id),   -- the thread that posted it here
@@ -299,13 +299,15 @@ const kindOf = (data) =>
 			? 'answer'
 			: data.waitingOnPerson
 				? 'question'
-				: data.scheduledTask || data.wake
-					? 'scheduled'
-					: data.from || data.posted || data.conversation
-						? 'posted'
-						: data.stopped
-							? 'stopped'
-							: 'said'
+				: data.withdraws !== undefined
+					? 'withdrew'
+					: data.scheduledTask || data.wake
+						? 'scheduled'
+						: data.from || data.posted || data.conversation
+							? 'posted'
+							: data.stopped
+								? 'stopped'
+								: 'said'
 
 /** Our own connection to the database: it waits its turn behind Pi's commits, and never checks a foreign key on a
  * write; the check holds the rows to them */

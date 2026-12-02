@@ -263,7 +263,10 @@ export function Thread(props) {
 			const answers = new Set(
 				turns.flatMap((row) => (row.turn ? row.turn.steps.map((step) => answerOf(step)?.id) : [])),
 			)
-			const shown = all.filter((entry) => !answers.has(entry.id) && !entry.data.withdrawn)
+			const shown = all.filter(
+				(entry) =>
+					!answers.has(entry.id) && !entry.data.withdrawn && entry.data.withdraws === undefined,
+			)
 			// Your message sent while an agent works waits for it to pick it up, and until then you can take it back
 			const working = agents.some((agent) => doing[props.id]?.[agent.conversation]?.run)
 			const handedUpTo = Math.max(
@@ -378,12 +381,21 @@ export function Thread(props) {
 				return [question]
 			})
 			// An agent's question for a person: open while it's the newest and no person has replied since, as the inbox has
-			// it; else answered by whoever replied first after it
+			// it; else answered by whoever replied first after it, or withdrawn by its asker, whose message says why
 			const asks = new Map()
 			for (const [index, entry] of all.entries()) {
 				if (entry.data.waitingOnPerson !== true) continue
-				const by = all.slice(index + 1).find((later) => isReply(later.data))?.data.author
-				asks.set(entry.id, by ? { asks: 'answered', answeredBy: by } : { asks: 'asked' })
+				const closed = all
+					.slice(index + 1)
+					.find((later) => isReply(later.data) || later.data.withdraws === entry.id)?.data
+				asks.set(
+					entry.id,
+					closed?.withdraws === entry.id
+						? { asks: 'withdrawn', withdrawnFor: closed.body }
+						: closed
+							? { asks: 'answered', answeredBy: closed.author }
+							: { asks: 'asked' },
+				)
 			}
 			const lastAsked = all.findLast((entry) => asks.has(entry.id))
 			if (lastAsked && asks.get(lastAsked.id).asks === 'asked')
@@ -1100,6 +1112,8 @@ function Message(props) {
 									style=${() => (isPerson(row().answeredBy) ? colorOf(row().answeredBy) : '')}
 									>${() => authorLabel(row().answeredBy)}</span
 								><//
+							><${Show} when=${() => row().asks === 'withdrawn'}
+								>${() => `, withdrawn: ${row().withdrawnFor}`}<//
 							></small
 						>
 					<//>

@@ -126,6 +126,7 @@ const root = path.dirname(import.meta.dirname)
  * @property {number[]} [re]  What it answers: messages here, or with `from`, posts there.
  * @property {{ conversation: import("@earendil-works/pi-durable").ConversationId, entry: number }} [answer]  The agent's entry it copies.
  * @property {true} [waitingOnPerson]  An agent's explicit question, open until a person next writes.
+ * @property {number} [withdraws]  The question its author asked and takes back, with why in `body`: it closes it.
  * @property {true} [posted]  A bot's own post in a thread it's in, or opens, with its post tool: an agent's, as its answers are.
  * @property {number} [scheduledTask]  The scheduled task that posted it, when its time came: an agent's own instructions
  *   back to it, or a person's, as they set them.
@@ -1805,7 +1806,9 @@ async function lastAsked(id) {
 const ownAnswer = ({ data: message }, recipient) =>
 	writtenBy(message) === recipient.conversation &&
 	!message.from &&
-	Boolean(message.answer || message.error || message.re || message.waitingOnPerson)
+	Boolean(
+		message.answer || message.error || message.re || message.waitingOnPerson || message.withdraws,
+	)
 
 /**
  * Writes a message, inside the caller's commit, and gives each agent it asks a Deliver task with all it hasn't seen.

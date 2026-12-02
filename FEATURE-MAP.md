@@ -108,7 +108,7 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
     agent/               canvas_act's action schema from tldraw's agent starter kit
     tldraw.js            the one place tldraw's version is named
-  inbox.js               `ask_person`, openQuestion, openQuestions (from the `arbe_` tables), itemOf, list, the `inbox` feed a thread at a time; serve (GET /api/inbox, dismissals)
+  inbox.js               `ask_person` (and its `withdraw`: unask), openQuestion, openQuestions (from the `arbe_` tables), itemOf, list, the `inbox` feed a thread at a time; serve (GET /api/inbox, dismissals)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,
                          entryStored, pending, taskForChange, cancel, control, checker, checkOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `checked` phase; serve

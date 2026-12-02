@@ -62,7 +62,8 @@ const ago = (createdAt) => {
 }
 
 export function server(core) {
-	/** Matches, best first; a message withdrawn where a fork still shows it is found in that fork */
+	/** Matches, best first; a message withdrawn where a fork still shows it is found in that fork. A question's withdrawal
+	 * has no row of its own to land on; its why shows on the question */
 	const find = (literals) => `
 		select found.rowid as message, arbe_threads.id as thread, arbe_threads.title, arbe_threads.archived,
 			arbe_messages.author, arbe_messages.at, found.snippet
@@ -73,6 +74,7 @@ export function server(core) {
 		) as found
 		join arbe_messages on arbe_messages.id = found.rowid
 		join arbe_threads on arbe_threads.id = coalesce(arbe_messages.shown_in_id, arbe_messages.thread_id)
+		where arbe_messages.kind != 'withdrew'
 		order by found.rank`
 
 	/** The best matches for what someone typed, from the read model's index as of the last commit */

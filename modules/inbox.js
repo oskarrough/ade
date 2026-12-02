@@ -6,14 +6,15 @@
  * `GET /api/inbox` answers what needs you, most pressing first. Open questions, newest first:
  * `{thread, kind: 'question', question, asker}`, `question` being the thread's `ask_person` message as the thread holds
  * it and `asker` the conversation of the agent that asked, whom an answer goes to. A question stays until a person
- * replies in its thread (isReply) or dismisses it: no agent's message closes it, the asker's or another's, nor a
- * scheduled task's run posted in a person's name. Everyone sees it; the trail says who answered it. Then, for you alone and only in threads you
+ * replies in its thread (isReply) or dismisses it, or the agent that asked withdraws it (`ask_person {withdraw}`, once the
+ * answer reached it another way): no other agent's message closes it, the asker's or another's, nor a scheduled
+ * task's run posted in a person's name. Everyone sees it; the trail says who answered or withdrew it. Then, for you alone and only in threads you
  * wrote in, the ones the sidebar dots as failed or unread, newest first: `{thread, kind: 'failed' | 'answered', message}`,
  * the message behind it. Those leave once you read the thread (`POST /api/threads/:id/read`), which is also how to
  * dismiss one. `POST /api/threads/:id/inbox {dismiss: <message id>}` hides that question without
  * answering, if it's still the open one (else it answers `{dismissed: null}`); the thread's next question shows again. The dismissal is kept on the thread, so every device agrees.
  */
-import { obj, str } from '@earendil-works/pi-schema'
+import { obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { writtenTo } from '../lib/util.js'
 import { isReply } from '../client/reply.js'
@@ -24,16 +25,28 @@ export function server(core) {
 	const askPerson = defineTool({
 		name: 'ask_person',
 		description:
-			"Leave the person a decision only they can make. Returns at once; their reply arrives later as a message. The question waits in their inbox and in this thread until they answer or dismiss it; a newer ask_person in this thread, yours or another agent's, replaces it. If they dismissed it and it still matters, ask again instead of saying it's in their inbox.",
+			"Leave the person a decision only they can make. Returns at once; their reply arrives later as a message. The question waits in their inbox and in this thread until they answer or dismiss it; a newer ask_person in this thread, yours or another agent's, replaces it. If they dismissed it and it still matters, ask again instead of saying it's in their inbox. " +
+			'If their answer reached you another way, say in another thread, take your open question back with `withdraw` instead of `body`, so the thread stops waiting on them.',
 		parameters: obj({
-			body: str({
-				description:
-					'The question first, then one to three plain sentences on what it affects and what you know, then the options if there are any, with the one you recommend',
-			}),
+			body: opt(
+				str({
+					description:
+						'The question first, then one to three plain sentences on what it affects and what you know, then the options if there are any, with the one you recommend',
+				}),
+			),
+			withdraw: opt(
+				str({
+					description:
+						'Instead of a body: takes back your question still open in this thread, saying in a few words why, like "answered in thread 12". Only the agent that asked can.',
+				}),
+			),
 		}),
 		replay: 'safe',
-		execute: async ({ body }, api) => {
-			if (!body.trim()) throw new Error('body is required')
+		execute: async ({ body, withdraw }, api) => {
+			if (withdraw !== undefined && body !== undefined)
+				throw new Error('Give a body to ask, or withdraw to take a question back, not both')
+			if (withdraw !== undefined) return unask(withdraw, api)
+			if (!body?.trim()) throw new Error('body is required')
 			const { thread, key } = await core.home(api.conversationId)
 			const author = writtenTo(await core.agentOf(api.conversationId, key))
 			return core.once(`ask_person ${api.taskId}`, 'ask_person', async (tx) => {
@@ -54,6 +67,41 @@ export function server(core) {
 			})
 		},
 	})
+
+	/**
+	 * Takes back the thread's open question, if the agent calling asked it: a message that `withdraws` it, which closes
+	 * it as a person's reply would, and a trail step that says who withdrew it and why, never that it was answered.
+	 */
+	async function unask(why, api) {
+		if (!why.trim()) throw new Error('withdraw says why, in a few words')
+		const { thread, key } = await core.home(api.conversationId)
+		const author = writtenTo(await core.agentOf(api.conversationId, key))
+		return core.once(`ask_person ${api.taskId}`, 'ask_person', async (tx) => {
+			const row = await core.threadIn(tx, thread)
+			const question = await openQuestion(thread, row, tx)
+			if (!question) throw new Error('No question is open in this thread')
+			if ((await core.writerKey(row, question.data)) !== key)
+				throw new Error('Only the agent that asked the open question can withdraw it')
+			await core.post(
+				tx,
+				thread,
+				{ author, body: why.trim(), withdraws: question.id, conversation: api.conversationId },
+				{ member: true },
+			)
+			await core.trailed(tx, thread, question.id, 'question-withdrawn', {
+				by: author,
+				why: why.trim(),
+			})
+			return {
+				output: [
+					{
+						type: 'text',
+						text: 'Withdrawn. The thread no longer waits on them, and the question left their inbox.',
+					},
+				],
+			}
+		})
+	}
 
 	/**
 	 * What a thread holds for `reader`, if anything; an archived one holds nothing. Its open question, unless it was
@@ -137,27 +185,30 @@ export function server(core) {
 	}
 
 	/**
-	 * The thread's open question: its newest `ask_person` message, unless a person has replied since (isReply). With
+	 * The thread's open question: its newest `ask_person` message, unless a person has replied since (isReply) or its
+	 * asker withdrew it (`withdraws`). With
 	 * `tx`, read in that commit; with `before`, as it stood before that message.
 	 */
 	async function openQuestion(id, _row, tx, before = Infinity) {
 		const found = await core.latestMessage(
 			id,
-			({ id, data }) => id < before && (data.waitingOnPerson === true || isReply(data)),
+			({ id, data }) =>
+				id < before &&
+				(data.waitingOnPerson === true || isReply(data) || data.withdraws !== undefined),
 			undefined,
 			tx,
 		)
 		return found?.data.waitingOnPerson === true ? found : undefined
 	}
 	/** Each thread whose newest question is open, as `openQuestion` finds it, from the read model's tables: no person
-	 * replied after it, which there is a message said, not a `$ cmd` */
+	 * replied after it, which there is a message said, not a `$ cmd`, and its asker didn't withdraw it */
 	const openQuestions = (all) =>
 		all(
 			`select asked.thread_id as id from arbe_messages asked
 			where asked.kind = 'question'
 				and asked.id = (select max(id) from arbe_messages where thread_id = asked.thread_id and kind = 'question')
 				and not exists (select 1 from arbe_messages later where later.thread_id = asked.thread_id and later.id > asked.id
-					and later.kind = 'said' and later.command is null)`,
+					and (later.kind = 'said' and later.command is null or later.kind = 'withdrew'))`,
 		).map((row) => row.id)
 
 	/**
