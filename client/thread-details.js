@@ -138,7 +138,10 @@ export function DetailsPage(props) {
 			...(children.get(thread.id) ?? []).flatMap((child) => under(child, level + 1)),
 		]
 		const questions = new Map(
-			inbox.filter((item) => item.kind === 'question').map((item) => [item.thread, item.question]),
+			inbox
+				.filter((item) => item.kind === 'question')
+				.toReversed()
+				.map((item) => [item.thread, item.question]),
 		)
 		return list
 			.filter((thread) => !ids.has(parentOf(thread.id)))

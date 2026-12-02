@@ -1,15 +1,17 @@
 /**
  * The inbox: what needs you, in the threads' place. It opens with one sentence: how much waits on you, how much
- * finished, how much still works. Then what waits, in full: every open question agents asked with `ask_person`, shared
- * by everyone on the server, and runs that failed in threads you wrote in. A question shows its thread, who asked, when,
- * the thread's recap line, and the question as the thread shows it; you answer under it with the thread's own composer,
- * or dismiss it until that thread asks again. Under those, what finished: an answer you haven't read is one line, its
- * thread and how the answer starts, which a tap opens to the whole answer. A thread's title opens it, which clears its
- * failure or answer; dismissing one marks the thread read, for you alone.
+ * finished, how much still works. Then what waits: every open question agents asked with `ask_person`, shared by
+ * everyone on the server, one line each, its name (the question's first line), its thread and when; a tap opens it
+ * whole, one at a time: who asked, the thread's recap line, the rest of the question as the thread shows it, and the
+ * thread's own composer under it, which answers that question, or Dismiss, which closes it unanswered. Then runs that
+ * failed in threads you wrote in. Under those, what finished: an answer you haven't read is one line, its thread and
+ * how the answer starts, which a tap opens to the whole answer. A thread's title opens it, which clears its failure or
+ * answer; dismissing one marks the thread read, for you alone.
  */
 import html from '@solidjs/html'
 import { createSignal, For, Show, untrack } from 'solid-js'
 import {
+	askerOf,
 	colorOf,
 	homeOf,
 	isPerson,
@@ -22,7 +24,6 @@ import {
 	inbox,
 	openThread,
 	server,
-	threadOf,
 	threadRows,
 	titleOf,
 	waiting,
@@ -31,13 +32,16 @@ import { Body, Clamp, links } from './thread.js'
 import { authorLabel } from './agent.js'
 import { Composer } from './composer.js'
 import { topicsOf } from './recap.js'
-import { inline } from './markdown.js'
+import { inline, nameAt, questionName } from './markdown.js'
 import { Notice, report } from './notice.js'
 import { Stamp } from './time.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
 
 const finished = () => inbox.filter((item) => item.kind === 'answered')
+
+/** The question open in the inbox, by its thread and message id: one at a time */
+const [opened, setOpened] = createSignal(null)
 
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 const count = (number) => WORDS[number] ?? String(number)
@@ -149,7 +153,13 @@ export function Inbox() {
 			<ul>
 				<li class="room"><${Notice} /></li>
 				<li class="brief">${() => brief(idle)}</li>
-				<${For} each=${waiting} keyed=${(item) => `${item.kind} ${item.thread}`}>
+				<${For}
+					each=${waiting}
+					keyed=${(item) =>
+						item.kind === 'question'
+							? `question ${item.thread} ${item.question.id}`
+							: `${item.kind} ${item.thread}`}
+				>
 					${(item) => html`
 						<${Show}
 							when=${() => item().kind === 'question'}
@@ -202,26 +212,57 @@ function Meta(props) {
 	`
 }
 
-/** One question: its thread, who asked and when, the recap's line, the question, then your answer */
+/** One question as a line, its name, thread and when; a tap opens it whole: who asked, the recap's line, the rest of
+ * the question, then your answer */
 function Question(props) {
 	const thread = untrack(() => props.item.thread)
+	const id = untrack(() => props.item.question.id)
 	const data = () => props.item.question.data
-	/** The agent that asked, by its conversation, as the thread list has it now */
-	const asks = () =>
-		props.item.askerTo ??
-		threadOf(thread)?.agents.find((agent) => agent.conversation === props.item.asker)?.to
+	const name = () => questionName(data().body) || 'A question'
+	const key = `${thread} ${id}`
+	const open = () => opened() === key
 	return html`
-		<li class="question" data-thread=${thread}>
-			<${Meta}
-				item=${() => props.item}
-				data=${data}
-				dismiss="Hide this question until the thread asks again"
-			/>
-			<${Show} when=${() => server().modules.includes('recap')}>
-				<${RecapLine} thread=${thread} />
+		<li class=${() => ({ question: true, open: open() })} data-thread=${thread} data-question=${id}>
+			<div class="line">
+				<${Dot} state="blocked" />
+				<button
+					type="button"
+					class="ghost in"
+					title=${() => (open() ? 'Fold the question' : 'Open the question')}
+					aria-expanded=${() => String(open())}
+					onClick=${() => setOpened((was) => (was === key ? null : key))}
+				>
+					${name}
+				</button>
+				<a
+					class="thread-link"
+					href=${hrefOf(thread)}
+					onClick=${(event) => followThread(event, thread)}
+					>${() => titleOf(thread)}</a
+				>
+				<small><${Stamp} time=${() => data().createdAt && Date.parse(data().createdAt)} /></small>
+			</div>
+			<${Show} when=${open}>
+				<${Meta}
+					item=${() => props.item}
+					data=${data}
+					says=" asks"
+					dismiss="Close this question without answering it"
+				/>
+				<${Show} when=${() => server().modules.includes('recap')}>
+					<${RecapLine} thread=${thread} />
+				<//>
+				<${Show} when=${() => nameAt(data().body).rest}>
+					<${Body} data=${() => ({ ...data(), body: nameAt(data().body).rest })} />
+				<//>
+				<${Composer}
+					thread=${() => thread}
+					inbox
+					re=${() => id}
+					question=${name}
+					asks=${() => askerOf(props.item)}
+				/>
 			<//>
-			<${Body} data=${() => data()} />
-			<${Composer} thread=${() => thread} inbox asks=${asks} />
 		</li>
 	`
 }

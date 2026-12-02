@@ -537,8 +537,11 @@ export const {
 			)
 		},
 	)
-	/** An inbox row is what it is in its thread: a thread's answer that becomes a question is a new row, not the same one changed */
-	const inboxKey = (item) => `${item.kind} ${item.thread}`
+	/** An inbox row is what it is in its thread: a question its own, a thread's failure or answer the thread's */
+	const inboxKey = (item) =>
+		item.kind === 'question'
+			? `question ${item.thread} ${item.question.id}`
+			: `${item.kind} ${item.thread}`
 	const inboxRank = { question: 0, failed: 1, answered: 2 }
 	const inboxTime = (item) => (item.question ?? item.message).data.createdAt ?? ''
 	const inboxSort = (left, right) =>
@@ -578,12 +581,12 @@ export const {
 		for (const name of untrack(sidebarViews))
 			if (!views.get(name)?.arrived()) sendSocket({ sub: name })
 	}, 2000)
-	/** What needs you, one entry per thread: open questions, then failures, then unread answers */
+	/** What needs you: each open question, then threads' failures, then their unread answers */
 	const [inbox, setOptimisticInbox] = viewStore(
 		subscribeView('inbox', { sort: inboxSort }),
 		inboxKey,
 	)
-	/** A question is hidden for everyone until its thread asks again; a failure or an answer is marked read, for you */
+	/** A question is closed for everyone without an answer; a failure or an answer is marked read, for you */
 	const dismiss = action(function* (item) {
 		const key = inboxKey(item)
 		setOptimisticInbox((rows) => rows.filter((row) => inboxKey(row) !== key))
@@ -855,6 +858,11 @@ export const {
 		write,
 	}
 })
+
+/** The agent that asked an inbox question, by its conversation, as the item or the thread list has it now */
+export const askerOf = (item) =>
+	item.askerTo ??
+	threadOf(item.thread)?.agents.find((agent) => agent.conversation === item.asker)?.to
 
 /** What stops until you act: open questions and failed runs. The inbox's count is these, never unread answers. */
 export const waiting = () => inbox.filter((item) => item.kind !== 'answered')

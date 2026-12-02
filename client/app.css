@@ -2718,11 +2718,15 @@ body.resizing {
 	}
 }
 
-/* A thread's open question, one line above its composer; a tap scrolls to it. */
+/* A thread's open questions, a line each above its composer; a tap scrolls to one, Answer makes the next message its answer. */
 .notice.asks {
 	padding: 0;
 
-	> button {
+	> button:last-child {
+		margin: 0 var(--space-2);
+	}
+
+	> button:first-child {
 		flex: 1;
 		min-width: 0;
 		margin: 0;
@@ -3309,7 +3313,7 @@ body.resizing {
 	margin-inline: calc((var(--dot) - var(--icon)) / 2);
 }
 
-/* The inbox: a column in the threads' place. One sentence says how things stand; what waits on you comes in full, a question with the thread's own composer under it; what finished is a line each, at the foot of the pane while something waits, so the top is what needs you. */
+/* The inbox: a column in the threads' place. One sentence says how things stand; each question waiting on you is a line, its name, which opens to the whole question with the thread's own composer under it; a failure comes in full; what finished is a line each, at the foot of the pane while something waits, so the top is what needs you. */
 .thread.inbox {
 	--compose-height: 0px;
 
@@ -3323,8 +3327,24 @@ body.resizing {
 		padding-top: var(--space-5);
 	}
 
-	> ul > li:is(.brief, .question) {
+	> ul > li:is(.brief, .question.open, .question:not([data-question])) {
 		padding-bottom: var(--space-5);
+	}
+
+	> ul > li.question[data-question] {
+		padding-top: var(--space-1);
+
+		> .line > button.in {
+			color: var(--ink);
+		}
+
+		> .line > a {
+			color: var(--mute);
+		}
+
+		&.open > .line {
+			padding-bottom: var(--space-2);
+		}
 	}
 
 	> ul > li.question {
@@ -3379,7 +3399,9 @@ body.resizing {
 	> ul > li.finished {
 		margin-top: 0;
 		padding-block: var(--space-1);
+	}
 
+	> ul > li:is(.finished, .question) {
 		> .line {
 			display: flex;
 			align-items: baseline;

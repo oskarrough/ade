@@ -101,3 +101,27 @@ export const aboutModule = (text = 'Your own module.') => {
 	if (!aboutCache.has(text)) aboutCache.set(text, inline(text))
 	return aboutCache.get(text)
 }
+
+/** Where a question's name ends: its first line of words */
+export const nameAt = (body) => {
+	const lines = (body ?? '').split('\n')
+	const at = lines.findIndex((line) => line.trim())
+	return {
+		name: at < 0 ? '' : lines[at],
+		rest: lines
+			.slice(at + 1)
+			.join('\n')
+			.trim(),
+	}
+}
+/** A question's name, its first line of words, as plain words without the markdown around them */
+export function questionName(body) {
+	const line = nameAt(body)
+		.name.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
+		.replace(/\s+#+\s*$/, '')
+	if (!line.trim()) return ''
+	const words = document.createElement('template')
+	words.innerHTML = inline(line)
+	for (const image of words.content.querySelectorAll('img')) image.replaceWith(image.alt)
+	return words.content.textContent.trim()
+}

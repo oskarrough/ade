@@ -8,6 +8,7 @@
  * picked model then becomes its agent without being asked.
  * In a group thread, a message whose sender chose no one goes without `to`, and a choice holds for one message.
  * The inbox mounts the same composer under each question (`inbox`): it sends as the thread's own would, without opening it.
+ * Answering a question (`re`, its id), in the inbox or its thread, it goes to the agent that asked (`asks`) and names it.
  */
 import { defaultTitle } from './title.js'
 import { threadMention } from './markdown.js'
@@ -130,7 +131,7 @@ export function Composer(props) {
 		},
 	)
 	/** The bots the text @mentions, which it asks as the server will; the inbox's answer goes as the thread's own would */
-	const named = () => (props.inbox ? [] : mentionedBots(props.thread))
+	const named = () => (props.inbox || props.re ? [] : mentionedBots(props.thread))
 	const asking = () =>
 		members().group && !pick(props.thread) && !named().length
 			? ''
@@ -158,8 +159,9 @@ export function Composer(props) {
 	/** An inbox answer's refusal shows above its own box, which may be far below the inbox's top */
 	const from = props.inbox ? Symbol('inbox answer') : undefined
 	const say = (error) => report(error, from)
-	/** Whom it asks: in the inbox, the agent that asked, and no one until the thread's list knows it; never a guess from history */
-	const whom = () => (props.inbox ? [props.asks].filter(Boolean) : recipients(props.thread))
+	/** Whom it asks: answering, the agent that asked, and no one until the thread's list knows it; never a guess from history */
+	const whom = () =>
+		props.inbox || props.re ? [props.asks].filter(Boolean) : recipients(props.thread)
 	/**
 	 * Who's in the thread, as the placeholder names them: its agents and bots, or whom it asks before any is here, then the
 	 * other people who wrote or read. A group is more than one agent, or anyone besides you.
@@ -249,6 +251,7 @@ export function Composer(props) {
 		const toDirector = Boolean(
 			props.thread &&
 			!props.inbox &&
+			!props.re &&
 			!homeBot(props.thread) &&
 			!named().length &&
 			(!pick(props.thread) || pick(props.thread).held) &&
@@ -265,7 +268,12 @@ export function Composer(props) {
 		// It posts under its draft's key, so it lands once and empties that draft wherever it's open
 		const sent = draft().key || crypto.randomUUID()
 		const message = { body, key: sent, ...(images.length && { images }) }
-		const post = { ...message, steer: true, ...(toDirector ? {} : { to }) }
+		const post = {
+			...message,
+			steer: true,
+			...(toDirector ? {} : { to }),
+			...(props.re ? { re: [props.re] } : {}),
+		}
 		let id = props.thread
 		const key = id ?? 'new'
 		// The draft stays in the box as it is, pick and all, until the server has it; what was waiting to save goes with it
@@ -433,11 +441,13 @@ export function Composer(props) {
 					}}
 					aria-label="Message"
 					placeholder=${() =>
-						homeBot(props.thread)
-							? `Write to ${homeBot(props.thread).name}`
-							: members().names.length
-								? `Write to ${listed(members().names)}${inTitle()}`
-								: 'Pick a model below, then write'}
+						props.re
+							? `Answer ${props.question ?? 'the question'}`
+							: homeBot(props.thread)
+								? `Write to ${homeBot(props.thread).name}`
+								: members().names.length
+									? `Write to ${listed(members().names)}${inTitle()}`
+									: 'Pick a model below, then write'}
 					value=${() => draft().text}
 					onFocus=${() => {
 						if (!active()) enter()

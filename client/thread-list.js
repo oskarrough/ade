@@ -40,7 +40,7 @@ import { BotItem, NewBot } from './bot.js'
 import { SearchField } from '../modules/search/client.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { FootUpdate } from './version.js'
-import { inline } from './markdown.js'
+import { questionName } from './markdown.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 export const [creatingBot, setCreatingBot] = createSignal(false)
@@ -50,20 +50,10 @@ const [archivedPage, setArchivedPage] = createSignal(false)
 export { setArchivedPage }
 
 export function ThreadList() {
-	/** The newest open question's first line, as the inbox shows it but as plain words, for under the Inbox row */
-	const newestAsk = createMemo(() => {
-		const body = waiting().find((item) => item.kind === 'question')?.question.data.body ?? ''
-		const line = body
-			.split(/\n/)
-			.find((text) => text.trim())
-			?.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
-			.replace(/\s+#+\s*$/, '')
-		if (!line) return ''
-		const words = document.createElement('template')
-		words.innerHTML = inline(line)
-		for (const image of words.content.querySelectorAll('img')) image.replaceWith(image.alt)
-		return words.content.textContent
-	})
+	/** The newest open question's name, as the inbox shows it, for under the Inbox row */
+	const newestAsk = createMemo(() =>
+		questionName(waiting().find((item) => item.kind === 'question')?.question.data.body),
+	)
 	/** Most recently answered first, anywhere, not only at home; a bot that's never answered sits last, oldest-made first */
 	const sortedBots = () =>
 		bots.toSorted((a, b) =>

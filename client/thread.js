@@ -51,6 +51,8 @@ import {
 	caughtUp,
 	subscribeView,
 	threadOf,
+	inbox,
+	askerOf,
 } from './server.js'
 import { authorLabel, doing, setDoing, shortLabel, unmarked } from './agent.js'
 import {
@@ -79,7 +81,7 @@ import { ImportPiSession } from './pi-sessions.js'
 import { report } from './notice.js'
 import { Busy, busy } from './busy.js'
 import { imageKey, imageUrl } from './images.js'
-import { markdown } from './markdown.js'
+import { markdown, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, sideOf, toggleSide } from './side.js'
 import { CanvasRow } from '../modules/canvas/client.js'
@@ -380,31 +382,41 @@ export function Thread(props) {
 				}
 				return [question]
 			})
-			// An agent's question for a person: open while it's the newest and no person has replied since, as the inbox has
-			// it; else answered by whoever replied first after it, or withdrawn by its asker, whose message says why
+			// An agent's question for a person: open until a person answers it by name or it's dismissed, as the inbox has
+			// it; else answered by whoever answered it first, or withdrawn by its asker, whose message says why
+			const answeredBy = new Map()
+			const withdrawnFor = new Map()
+			for (const entry of all)
+				if (entry.data.withdraws !== undefined)
+					withdrawnFor.set(entry.data.withdraws, entry.data.body)
+				else if (isReply(entry.data))
+					for (const asked of entry.data.re ?? [])
+						if (!answeredBy.has(asked)) answeredBy.set(asked, entry.data.author)
+			const dismissed = new Set(thread()?.dismissed ?? [])
 			const asks = new Map()
-			for (const [index, entry] of all.entries()) {
+			const named = new Map()
+			for (const entry of all) {
 				if (entry.data.waitingOnPerson !== true) continue
-				const closed = all
-					.slice(index + 1)
-					.find((later) => isReply(later.data) || later.data.withdraws === entry.id)?.data
+				named.set(entry.id, questionName(entry.data.body))
+				const by = answeredBy.get(entry.id)
 				asks.set(
 					entry.id,
-					closed?.withdraws === entry.id
-						? { asks: 'withdrawn', withdrawnFor: closed.body }
-						: closed
-							? { asks: 'answered', answeredBy: closed.author }
-							: { asks: 'asked' },
+					withdrawnFor.has(entry.id)
+						? { asks: 'withdrawn', withdrawnFor: withdrawnFor.get(entry.id) }
+						: by
+							? { asks: 'answered', answeredBy: by }
+							: { asks: dismissed.has(entry.id) ? 'asked' : 'open' },
 				)
 			}
-			const lastAsked = all.findLast((entry) => asks.has(entry.id))
-			if (lastAsked && asks.get(lastAsked.id).asks === 'asked')
-				asks.set(lastAsked.id, { asks: 'open' })
 			const said = shown.map((entry) => ({
 				key: entry.sentAt != null ? `local:${entry.sentAt}` : entry.id,
 				...shapeEntry(entry, props.id),
 				...asks.get(entry.id),
 				waiting: waiting(entry),
+				// A person's answer names the questions it answers
+				answering: isReply(entry.data)
+					? (entry.data.re ?? []).map((id) => named.get(id)).filter(Boolean)
+					: undefined,
 			}))
 			// One cut line, the newest compaction's; what the agent reads as lines folds into them, unless opened from it
 			const newest = cut()
@@ -513,8 +525,14 @@ export function Thread(props) {
 	const [viewing, setViewing] = createSignal(null)
 	/** A message's own row, if it has one here rather than inside an ask line or folded into memory */
 	const rowOf = (entry) => rows.find((row) => row.entry?.id === entry && !row.thread)
-	/** The thread's open question, for the strip above the composer */
-	const openQuestion = createMemo(() => rows.findLast((row) => row.asks === 'open'))
+	/** The thread's open questions, as the inbox has them, for the strip above the composer */
+	const asking = createMemo(
+		() => inbox.filter((item) => item.kind === 'question' && item.thread === props.id),
+		{ equals: sameItems },
+	)
+	/** The question the composer answers, picked from the strip, while it's still open */
+	const [answering, setAnswering] = createSignal(null)
+	const answer = () => asking().find((item) => item.question.id === answering())
 	/** Scrolls to a message's row, bringing it on screen first if it's above the rows shown */
 	const showRow = (entry) => {
 		const row = rowOf(entry)
@@ -997,19 +1015,34 @@ export function Thread(props) {
 					<li class="room" aria-hidden="true" ref=${(el) => (room = el)}></li>
 				</ul>
 			<//>
-			<${Composer} thread=${() => props.id}>
-				<${Show} when=${openQuestion}>
-					${(row) => html`
+			<${Composer}
+				thread=${() => props.id}
+				re=${() => answer()?.question.id}
+				question=${() => answer() && questionName(answer().question.data.body)}
+				asks=${() => answer() && askerOf(answer())}
+			>
+				<${For} each=${asking} keyed=${(item) => item.question.id}>
+					${(item) => html`
 						<p class="notice asks" role="status">
 							<button
 								type="button"
 								class="ghost"
 								title="Show the question"
-								onClick=${(_e) => showRow(row().entry.id)}
+								onClick=${(_e) => showRow(item().question.id)}
 							>
-								<span style=${() => tintOf(homeOf(row().entry.data))}
-									>${() => authorLabel(row().entry.data.author)}</span
-								>${() => ` asks: ${(row().entry.data.body ?? '').trim().split('\n')[0]}`}
+								<span style=${() => tintOf(homeOf(item().question.data))}
+									>${() => authorLabel(item().question.data.author)}</span
+								>${() => ` asks: ${questionName(item().question.data.body)}`}
+							</button>
+							<button
+								type="button"
+								class="ghost small"
+								title="Your next message answers this question"
+								aria-pressed=${() => String(answering() === item().question.id)}
+								onClick=${(_e) =>
+									setAnswering((was) => (was === item().question.id ? null : item().question.id))}
+							>
+								${() => (answering() === item().question.id ? 'Answering' : 'Answer')}
 							</button>
 						</p>
 					`}
@@ -1121,6 +1154,14 @@ function Message(props) {
 						<${Clamp}><${Body} data=${() => data()} /><//>
 					<//>
 					<${Images} images=${() => data().images} />
+					<${Show} when=${() => row().answering?.length}>
+						<div class="links mute">
+							${() =>
+								`answering ${row()
+									.answering.map((name) => `“${name}”`)
+									.join(', ')}`}
+						</div>
+					<//>
 				`}
 			>
 				<${Match} when=${crossed}>
