@@ -192,6 +192,10 @@ function RunnerItem(props) {
 		await revokeRunner(name)
 		if (minted()?.name === name) setMinted(null)
 	})
+	// An offline runner's machine may be gone, its key with it: a new command brings it back under its name
+	const renew = busy(async () =>
+		setMinted(await write('/api/runners', { name: props.runner.name })),
+	)
 	return html`
 		<li data-find=${() => `runner-${props.runner.name}`}>
 			<${Dot} state=${() => dotOf(props.runner)} />
@@ -229,6 +233,16 @@ function RunnerItem(props) {
 				<${Show} when=${() => minted()?.name === props.runner.name}><${Commands} /><//>
 			</div>
 			<${Show} when=${() => me() === server().settings.owner || props.runner.by === me()}>
+				<${Show} when=${() => !props.runner.online && !props.runner.own}>
+					<${Sure}
+						class="small"
+						title="A new key and the command that connects it, for a machine that lost its key or was set up again. The old key stops working."
+						ask="replace its key?"
+						disabled=${() => renew.state() === 'busy'}
+						onConfirm=${(_event) => renew()}
+						><${Busy} state=${renew.state}>New command<//><//
+					>
+				<//>
 				<${Sure}
 					class="small revoke"
 					title=${() =>
@@ -403,7 +417,9 @@ export function ConnectRunner(props) {
 			<${Show} when=${cutting}>
 				<p class="mute">
 					${() =>
-						`${name().trim()} is online. A new key cuts it off until you run the new command there.`}
+						existing()?.online
+							? `${name().trim()} is online. A new key cuts it off until you run the new command there.`
+							: `${name().trim()}'s old key stops working; run the new command where it should run.`}
 				</p>
 			<//>
 			<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
