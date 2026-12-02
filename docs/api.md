@@ -136,6 +136,13 @@ GET    /api/threads/:id/trail          what happened, step by step, oldest first
 POST   /api/threads/:id/stop
 POST   /api/threads/:id/compact
 GET    /api/conversations/:id          an agent's own conversation, tool calls and all
+GET    /api/conversations/:id/prompt   the instructions and tools that agent's last request ran on, as Pi handed them to its provider:
+                                       {at, sections: [{key, from, text, updated?}], tools: [{name, description}]}, its
+                                       prompt's sections in order; `from` is who adds it (`arbe`, `pi` or a module's name, null
+                                       for a module that's off now), `updated` when one changed mid-thread. How the provider
+                                       places such a change, as a named update there or the new text up top, is its own.
+                                       `at` is that answer's time, null and both lists empty before its first answer, a fork's
+                                       included
 ```
 
 ### The trail

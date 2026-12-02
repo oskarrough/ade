@@ -27,6 +27,7 @@ import {
 	createModels,
 	getSupportedThinkingLevels,
 } from '@earendil-works/pi-ai/models'
+import { getCurrentSystemMessage } from '@earendil-works/pi-ai/utils/transcript'
 import {
 	AgentDoc,
 	configure,
@@ -4112,6 +4113,72 @@ async function conversationView(id) {
 	return { ...view, entries: await entries(id) }
 }
 
+/**
+ * The instructions and tools an agent's last request ran on, as Pi handed them to its provider: its system prompt's
+ * sections in order, each with who adds it and, for one changed mid-thread, when; read from the context as it stood at
+ * the newest answer in this conversation, so a later turn, compaction or fork's inheritance doesn't change it. How the
+ * provider places a mid-thread change (a named update where it happened, or the new text up top) is its own.
+ */
+async function promptOf(id) {
+	const handle = await harness.conversation(id, context)
+	if (!handle) throw Object.assign(new Error('Conversation not found'), { status: 404 })
+	let answer
+	// Newest first; a fork's source's entries come after its own, and only its own answers are its turns
+	scan: for (let cursor; ;) {
+		const page = await handle.entries({ order: 'descending' }, 200, cursor, context)
+		for (const entry of page.items) {
+			if (entry.conversationId !== id) break scan
+			// A failed or stopped request is no answer
+			if (
+				entry.kind === 'pi.assistant' &&
+				!['error', 'aborted'].includes(
+					/** @type {import('@earendil-works/pi-ai').AssistantMessage} */ (entry.model[0])
+						.stopReason,
+				)
+			) {
+				answer = entry
+				break scan
+			}
+		}
+		cursor = page.next
+		if (!cursor) break
+	}
+	if (!answer) return { at: null, sections: [], tools: [] }
+	const { messages } = await handle.context(context, { at: answer.id })
+	const asked = messages.slice(
+		0,
+		messages.findLastIndex((message) => message.role === 'assistant'),
+	)
+	const system = getCurrentSystemMessage(asked)
+	const updates = asked.filter((message) => message.role === 'system')
+	/** When each section last changed after the first prompt, by its key */
+	const since = new Map()
+	for (const message of updates.slice(1))
+		for (const key of Object.keys(message.sections ?? {})) since.set(key, message.timestamp)
+	const from = new Map([
+		['instructions', 'arbe'],
+		['codemode', 'arbe'],
+		...modules.flatMap((module) =>
+			(module.extension?.sections ?? []).map((section) => [section.key, module.name]),
+		),
+	])
+	return {
+		at: answer.model[0].timestamp,
+		sections: [
+			...(system?.content ? [{ key: null, from: 'pi', text: system.content }] : []),
+			...Object.entries(system?.sections ?? {}).map(([key, text]) => ({
+				key,
+				// null: a module that's off now added it
+				from: from.get(key) ?? null,
+				text,
+				...(since.has(key) && { updated: since.get(key) }),
+			})),
+			// An empty section keeps its place for later, but the model reads nothing of it
+		].filter((section) => section.text),
+		tools: (system?.toolsAdded ?? []).map(({ name, description }) => ({ name, description })),
+	}
+}
+
 async function serverInfo(viewer) {
 	return {
 		port,
@@ -4368,6 +4435,7 @@ const routes = /** @type {[string, Function][]} */ ([
 		},
 		'POST /api/threads/:id/compact': async (req, id) => ({ compacted: await compact(id) }),
 		'GET /api/conversations/:id': (req, id) => conversationView(id),
+		'GET /api/conversations/:id/prompt': (req, id) => promptOf(id),
 		'GET /api/read': (req, _, url) => read.serve(undefined, url.searchParams),
 		'POST /api/read': async (req) => {
 			ownerOnly(req, 'Only the owner remakes the SQL tables')
