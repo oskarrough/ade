@@ -15,6 +15,15 @@ import {
 
 export const params = new URLSearchParams(location.search)
 /** Just the chat, or the live system around it */
+/** The threads side by side on screen, in their order, as an address lists them: `columns=7,12,34` */
+const columnsIn = (search) => [
+	...new Set(
+		(search.get('columns') ?? '')
+			.split(',')
+			.map(Number)
+			.filter((id) => id > 0),
+	),
+]
 export const [chat, setChat] = createSignal(!params.has('story'))
 
 /** What a fresh page shows before the server has answered once */
@@ -220,6 +229,13 @@ export { page }
  * rewrites the step you're on. `fromList` marks a thread picked from the phone's list, a step of its own even to the
  * thread the list lies over, so its bar's back and the browser's return to the list.
  */
+/** Where an address takes you, whatever columns it lists beside */
+const placeOf = (url) => {
+	const search = new URLSearchParams(url.search)
+	search.delete('columns')
+	return url.pathname + search
+}
+
 function go(address, { fromList = false, replace = false } = {}) {
 	const here = new URL(location.href)
 	const next = new URL(address, location.href)
@@ -227,7 +243,7 @@ function go(address, { fromList = false, replace = false } = {}) {
 		history.replaceState({ list: true }, '', here)
 		return history.pushState({ fromList }, '', next)
 	}
-	if (next.pathname + next.search === here.pathname + here.search) return
+	if (placeOf(next) === placeOf(here)) return
 	if (replace) history.replaceState(history.state, '', next)
 	else history.pushState(null, '', next)
 }
@@ -277,6 +293,7 @@ addEventListener('popstate', (event) => {
 	const search = new URLSearchParams(location.search)
 	const id = Number(search.get('thread')) || null
 	if (id !== untrack(current)) showThread(id)
+	showColumns(id, columnsIn(search))
 	setPage(pageIn(search))
 	if (event.state?.list) document.body.classList.add('list')
 	else drawer(null)
@@ -297,7 +314,7 @@ export function followThread(event, id) {
 /** A thread's address: what a real link needs, so it can also be opened in a new tab or copied */
 export function hrefOf(id) {
 	const next = new URL(location.href)
-	for (const key of PAGE_PARAMS) next.searchParams.delete(key)
+	for (const key of [...PAGE_PARAMS, 'columns']) next.searchParams.delete(key)
 	if (id) next.searchParams.set('thread', id)
 	else next.searchParams.delete('thread')
 	return next.pathname + next.search
@@ -331,6 +348,7 @@ export const {
 	closeColumn,
 	openBeside,
 	setBeside,
+	showColumns,
 	archiveThread,
 	renameThread,
 	pauseThread,
@@ -725,10 +743,13 @@ export const {
 		// `familyOf` reads the thread row the feed replaces wholesale on every update; same members, fresh array.
 		{ equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
 	)
+	// A reload or a pasted link starts on the columns its address lists, when the thread it opens is one of them; held
+	// beside, family included, they keep the address's order whatever the family's
+	const listed = columnsIn(params).includes(untrack(current)) ? columnsIn(params) : []
 	/** Family members you opened in this page; closing forgets one */
 	const [open, setOpen] = createSignal(new Set())
 	/** Other threads opened beside them with Ctrl or Cmd, in the order you opened them */
-	const [beside, setBeside] = createSignal([])
+	const [beside, setBeside] = createSignal(listed)
 	/** One more column, beside the ones on screen; the thread you're in stays */
 	const openBeside = (id) => {
 		if (!untrack(current)) return openThread(id)
@@ -757,6 +778,35 @@ export const {
 		// Rebuilt from scratch on every read of `family`, `open` or `beside`, even when none of them actually moved a
 		// column; its ids are plain values, so comparing them is cheap and keeps every reader of the layout still.
 		{ equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
+	)
+	/** Puts back the columns an address lists, in their order, on Back or Forward */
+	const showColumns = (here, ids) => {
+		setOpen(new Set())
+		setBeside(here && ids.includes(here) ? ids : [])
+	}
+	// A listed thread this reader can't open drops out once the lists have come
+	createEffect(
+		() => sidebarReady() && archivedSub.arrived() && [beside(), threadRows()],
+		(ready) => {
+			if (!ready) return
+			const [, rows] = ready
+			const opens = (id) =>
+				id === untrack(current) || [...rows.open, ...rows.archived].some((row) => row.id === id)
+			if (!untrack(beside).every(opens)) setBeside((ids) => ids.filter(opens))
+		},
+	)
+	// Opening or closing a column rewrites the address you're on, so a reload brings the same split back and Back
+	// still means the thread you were in before
+	createEffect(
+		() => [columns(), current(), page()],
+		([shown]) => {
+			const address = new URL(location.href)
+			if (shown.length > 1) address.searchParams.set('columns', shown.join(','))
+			else address.searchParams.delete('columns')
+			const next = address.pathname + address.search.replaceAll('%2C', ',')
+			if (next !== location.pathname + location.search)
+				history.replaceState(history.state, '', next)
+		},
 	)
 	/** Closing the thread you're in moves you to its nearest open neighbour, or to a new thread when it was alone */
 	const closeColumn = (id) => {
@@ -793,6 +843,7 @@ export const {
 		closeColumn,
 		openBeside,
 		setBeside,
+		showColumns,
 		archiveThread,
 		renameThread,
 		pauseThread,
