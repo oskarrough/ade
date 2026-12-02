@@ -75,7 +75,7 @@ export function server(core) {
 	async function writerOf(threadId, signal) {
 		if (chosen) {
 			await core.runners.online(chosen.runner, signal)
-			return core.address(chosen, false, signal)
+			return core.address(chosen, signal)
 		}
 		const { agents } = await core.thread(threadId)
 		const agent = agents[AGENT] ?? Object.values(agents)[0]
@@ -87,7 +87,7 @@ export function server(core) {
 			? to
 			: smallModel(to, await core.known(), 'off', core.runners.isOnline)
 		await core.runners.online(writer.runner, signal)
-		return writer === to ? to : core.address(writer, false, signal)
+		return writer === to ? to : core.address(writer, signal)
 	}
 
 	/** The thread's messages from position `from`, forward or `back`, read a batch at a time */

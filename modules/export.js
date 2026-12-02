@@ -14,20 +14,11 @@ function fileName(id, title) {
 	return slug ? `${id}-${slug}` : String(id)
 }
 
-const foldLine = (text) => text.replace(/\s+/g, ' ').trim()
-
-function foldShell(shell) {
-	const code = shell.code === null ? shell.error || 'stopped' : `exit ${shell.code}`
-	const said = foldLine([shell.stdout, shell.stderr].filter(Boolean).join(' '))
-	return said ? `${code} — ${said}` : code
-}
-
 /** A thread's Markdown file, a message at a time */
 function* markdown(title, people, entries) {
 	yield `# ${title}\n\nPeople: ${people.join(', ') || 'none'}`
 	for (const { data: message } of entries) {
 		yield `\n\n**${message.author}** · ${message.createdAt ?? ''}\n\n${message.body}`
-		if (message.shell) yield `\n\n${foldShell(message.shell)}`
 	}
 	yield '\n'
 }

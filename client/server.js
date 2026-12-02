@@ -890,7 +890,7 @@ export function feedItem(nameOf) {
 /** `first`, its first message, `{body, to, images, steer, key}`, comes in the same step; under the new-thread draft's key, it empties that draft */
 export async function createThread(title, first = {}) {
 	const tools = newThreadTools()
-	const own = newThreadCheckout() && !/^\$\s/.test(first.body ?? '')
+	const own = newThreadCheckout()
 	const { id } = await api('/api/threads', {
 		title,
 		tools,

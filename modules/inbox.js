@@ -145,15 +145,11 @@ export function server(core) {
 			return Promise.all(questions.map((question) => questionItem(thread, row, question)))
 		const jobs = work.filter((job) => job.thread === thread)
 		if (!reader || !['done', 'error'].includes(await core.statusOf(thread, jobs, reader))) return []
-		// As the status reads it: a `$ cmd` someone stopped is neither an answer nor a failure
-		const message = await core.latestMessage(
-			thread,
-			({ data }) =>
-				Boolean(data.answer || data.error || data.shell) && data.shell?.error !== 'stopped',
+		const message = await core.latestMessage(thread, ({ data }) =>
+			Boolean(data.answer || data.error),
 		)
-		const failed = Boolean(message?.data.error || message?.data.shell?.error)
-		// Your own `$ cmd` that ran fine is nothing to read
-		if (!failed && !message?.data.answer) return []
+		if (!message) return []
+		const failed = Boolean(message.data.error)
 		return [{ thread, kind: failed ? 'failed' : 'answered', message }]
 	}
 	const KINDS = ['question', 'failed', 'answered']

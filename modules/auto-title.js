@@ -129,7 +129,7 @@ export function server(core) {
 							await core.runners.online(choice.runner, rt.signal)
 							reply = await complete(
 								core,
-								await core.address(choice, false, rt.signal),
+								await core.address(choice, rt.signal),
 								[
 									{ role: 'system', content: SYSTEM_PROMPT, timestamp: Date.now() },
 									{

@@ -279,7 +279,7 @@ export function Thread(props) {
 				]),
 			)
 			const waiting = ({ id, sending, voice, data }) =>
-				working && !sending && id > handedUpTo && voice === 'mine' && !data.shell
+				working && !sending && id > handedUpTo && voice === 'mine'
 			// What a turn changed beyond itself, each on its own row after it: an ask, with its answer, or a bot rewriting itself
 			const lasting = turns
 				.filter((row) => row.turn)
@@ -1337,10 +1337,10 @@ export function reveal(row, behavior = /** @type {ScrollBehavior} */ ('smooth'))
 	setTimeout(() => row.classList.remove('handed'), 1500)
 }
 
-/** What a message says: markdown, except a `$ cmd` and an error, which stay as written. A thread it mentions opens here. */
+/** What a message says: markdown, except an error, which stays as written. A thread it mentions opens here. */
 export const Body = (props) => html`
 	<${Show}
-		when=${() => !props.data.shell && !props.data.error}
+		when=${() => !props.data.error}
 		fallback=${html`<span class="body">${() => props.data.body}</span>`}
 	>
 		<${MessageMarkdown} text=${() => props.data.body}

@@ -252,11 +252,7 @@ export function server(core) {
 				}
 			}),
 		)
-		const read = await core.messages(threadId, {
-			before: first,
-			last: context,
-			matches: (one) => !one.data.shell,
-		})
+		const read = await core.messages(threadId, { before: first, last: context })
 		const said = read.map(({ data }) => ({
 			author: data.author,
 			body: (data.body ?? '').slice(0, SAID),
@@ -293,7 +289,7 @@ export function server(core) {
 			if (!jev) await core.runners.online(chooser.runner, signal)
 			decided = await decide(
 				{ thread: threadId, said, fresh, candidates },
-				jev ? undefined : await core.address(chooser, false, signal),
+				jev ? undefined : await core.address(chooser, signal),
 				signal,
 			)
 		} catch (error) {
@@ -493,10 +489,7 @@ export function server(core) {
 		)
 
 	async function botTurns(threadId) {
-		const said = await core.messages(threadId, {
-			last: REST,
-			matches: (entry) => !entry.data.shell,
-		})
+		const said = await core.messages(threadId, { last: REST })
 		const last = said.findLastIndex((entry) => !entry.data.answer && !entry.data.error)
 		return said.length - 1 - last
 	}

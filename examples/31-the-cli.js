@@ -179,13 +179,6 @@ check(/one agent/.test(both), 'two models in one message are refused: a thread h
 const again = await cli('post', '--thread', id, 'and again')
 check(/#\d+ echo:off@laptop\n/.test(again), 'no --to asks whom the thread last asked', again)
 
-const shell = await cli('post', '--thread', id, '--to', 'echo/echo@desk', '$ echo from-desk')
-check(
-	shell.includes('from-desk'),
-	'a $ command runs on the runner named and prints its output',
-	shell,
-)
-
 const threads = await cli('threads')
 check(
 	threads.includes(`#${id} hello`) && threads.includes('echo:off@laptop'),
@@ -204,7 +197,7 @@ check(
 )
 const read = await cli('read', id, '--last', '1')
 check(
-	read.includes('from-desk') && !read.includes('hello'),
+	read.includes('and again') && !read.includes('hello'),
 	'read --last 1 prints only the last message',
 	read,
 )
@@ -213,7 +206,9 @@ await cli('post', '--thread', id, '--to', 'echo/echo@laptop', '--no-wait', 'late
 const waited = await cli('wait', id, '--after', String(before))
 const after = await cli('read', id, '--after', String(before))
 check(
-	waited.includes('later please') && /heard:[\s\S]*\nlater please/.test(waited) && waited === after,
+	waited.includes('later please') &&
+		/later please[\s\S]*heard: later please/.test(waited) &&
+		waited === after,
 	'post --no-wait returns at once; wait prints what landed once the agents are idle, read --after the same',
 	JSON.stringify([waited, after]),
 )

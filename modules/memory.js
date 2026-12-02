@@ -160,7 +160,7 @@ export function server(core) {
 		if (!to) return to
 		const small = smallModel(to, await core.known(), 'low', core.runners.isOnline)
 		await core.runners.online(small.runner, signal)
-		return core.address(small, false, signal)
+		return core.address(small, signal)
 	}
 
 	/**

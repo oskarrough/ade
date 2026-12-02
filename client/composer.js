@@ -296,7 +296,7 @@ export function Composer(props) {
 		sendingNow.add(going)
 		try {
 			if (id) {
-				if (!/^\$\s/.test(body)) sentRow = sending(id, message)
+				sentRow = sending(id, message)
 				const posted = await api(`/api/threads/${id}/entries`, post)
 				sentRow?.settle(posted.seq, posted.boot)
 			} else

@@ -216,7 +216,7 @@ check(
 )
 
 // Stop: whoever ends the thread's work, everyone sees it was them
-await postEntry(id, '$ sleep 30', 'laptop')
+await postEntry(id, 'shell sleep 30', 'echo/one@laptop')
 await until(async () => (await view(id)).busy)
 await api('POST', `/api/threads/${id}/stop`, {}, 'ana')
 const stopped = await until(async () =>

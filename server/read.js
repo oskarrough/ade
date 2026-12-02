@@ -98,12 +98,10 @@ create table arbe_messages (
 	schedule_id    integer references arbe_schedules (id), -- the scheduled task that posted it
 	picked         text,                       -- the director's reason, once it picked
 	withdrawn      integer not null default 0 check (withdrawn in (0, 1)),
-	shown_in_id    integer references arbe_threads (id),   -- once withdrawn, the fork that still shows it, where search finds it
-	command        text    check (command in ('ran', 'failed', 'stopped'))   -- a $ command someone ran, and how it ended
+	shown_in_id    integer references arbe_threads (id)    -- once withdrawn, the fork that still shows it, where search finds it
 ) strict;
 create index arbe_messages_by_thread on arbe_messages (thread_id, id);
 create index arbe_messages_by_kind on arbe_messages (thread_id, kind, id, author);
-create index arbe_messages_by_command on arbe_messages (thread_id, id) where command in ('ran', 'failed');
 create index arbe_messages_by_author on arbe_messages (author, id);
 create index arbe_messages_by_run on arbe_messages (run_id) where run_id is not null;
 
@@ -464,8 +462,8 @@ function projector(db) {
 		const kind = kindOf(data)
 		const runId = (kind === 'answer' || kind === 'error') && byTaskId ? byTaskId : null
 		const { changes } = run(
-			`insert into arbe_messages (id, thread_id, at, author, kind, body, images, from_thread_id, run_id, schedule_id, picked, command)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing`,
+			`insert into arbe_messages (id, thread_id, at, author, kind, body, images, from_thread_id, run_id, schedule_id, picked)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing`,
 			id,
 			conversationId,
 			data.createdAt ?? null,
@@ -477,13 +475,6 @@ function projector(db) {
 			runId,
 			data.scheduledTask ?? data.wake ?? null,
 			data.picked ?? null,
-			!data.shell
-				? null
-				: data.shell.error === 'stopped'
-					? 'stopped'
-					: data.shell.error
-						? 'failed'
-						: 'ran',
 		)
 		// A message seen again changes nothing: its asks may since be the director's
 		if (!changes) return

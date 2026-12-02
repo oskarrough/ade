@@ -28,7 +28,6 @@ const usage = `arbe [--server url] <command>
                    --title t     the new thread's title (the message's start by default)
                    --steer       join the answer being written
                    --no-wait     post and return
-                   A message starting with "$ " runs a command on the runner.
   thread <message> start a thread whose agent works in this shell's folder, and print its link.
                    It runs on a runner on this machine, outside a box, on that runner's default model;
                    opening @s ask those bots instead, as in the page
@@ -47,7 +46,7 @@ const usage = `arbe [--server url] <command>
   runner rename <old> <new>
                    call a runner something else: threads, bots and tasks that use it follow, and
                    a connected one keeps working under the new name
-  stop <thread>    stop its agents and commands
+  stop <thread>    stop its agents
   link             on the house's machine: a link that brings a browser on another device in as the owner;
                    --qr prints it as a QR code to scan with a phone
   invite <name>    a key with their name on it, and the message to send them: join this machine on
@@ -134,18 +133,8 @@ function agent(name) {
 }
 
 function show({ id, data: message }) {
-	const shell =
-		message.shell &&
-		[
-			message.shell.stdout,
-			message.shell.stderr,
-			message.shell.error,
-			message.shell.code ? `exit ${message.shell.code}` : '',
-		]
-			.filter(Boolean)
-			.join('\n')
 	console.log(
-		`#${id} ${message.author}${message.to ? ` → ${message.to.join(', ')}` : ''}${message.from ? ` (from thread ${message.from})` : ''}\n${message.body}${shell ? `\n${shell}` : ''}\n`,
+		`#${id} ${message.author}${message.to ? ` → ${message.to.join(', ')}` : ''}${message.from ? ` (from thread ${message.from})` : ''}\n${message.body}\n`,
 	)
 }
 
@@ -204,7 +193,7 @@ async function post() {
 		})
 		if (fresh) console.log(`thread ${id}`)
 		// The director's pick comes after the post; waiting shows whomever it asks, or ends once it asks no one
-		const asked = posted.command || posted.to?.length || posted.direct
+		const asked = posted.to?.length || posted.direct
 		if (!asked && !flags.to)
 			console.error('Asked nobody: name a model@runner, a runner or a bot with --to')
 		if (flags['no-wait'] || !asked) return

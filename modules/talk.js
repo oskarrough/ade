@@ -124,7 +124,7 @@ export function server(core) {
 			// A model id several providers offer is asked of this agent's own provider, so the bill stays where it is
 			const prefer = (await agentOf(api.conversationId, key))?.model?.split('/')[0]
 			const ask = (bots) =>
-				Promise.all([...new Set(bots)].map((bot) => core.whom(undefined, bot, false, signal)))
+				Promise.all([...new Set(bots)].map((bot) => core.whom(undefined, bot, signal)))
 			/** A bot that's in the thread speaks there as itself, like a person in the room: no question from home, no answer back */
 			const member = key !== AGENT && Boolean(row?.agents[key]) && !row.agents[key].visiting
 			/**
@@ -174,7 +174,7 @@ export function server(core) {
 									: async () =>
 											args.to === 'nobody'
 												? []
-												: [await core.whom(thread, args.to, false, signal, prefer)],
+												: [await core.whom(thread, args.to, signal, prefer)],
 							fallback: async () =>
 								asker
 									? [asker]

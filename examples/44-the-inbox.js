@@ -1,6 +1,4 @@
 /** MODULES=+inbox: what needs you waits in one inbox: each question agents ask, until you answer that one or dismiss it, then failed runs and unread answers where you wrote */
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import WebSocket from 'ws'
 import {
 	createThread,
@@ -16,7 +14,6 @@ import {
 	server,
 	text,
 	until,
-	repo,
 	view,
 } from './lib.js'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
@@ -34,6 +31,8 @@ await scriptedRunner('laptop', (request) => {
 			body: told[3],
 			...(told[2] ? { to: told[2] } : {}),
 		})
+	const slept = text(last).match(/^sleep (\d+)\s*$/m)?.[1]
+	if (slept) return call('bash', { command: `sleep ${slept}` })
 	const why = [...text(last).matchAll(/withdraw: ([^\n<]*)/g)].at(-1)?.[1]
 	if (why) return call('ask_person', { withdraw: why.trim() })
 	const asked = text(last).match(/ask: ([^\n]*)\s*$/)?.[1]
@@ -336,23 +335,6 @@ check(
 )
 socket.close()
 
-// A question open doesn't hide a command still running: `wait` waits for it
-const slow = await createThread('slow')
-await post(slow, '$ sleep 3; echo slept')
-await post(slow, 'ask: meanwhile?')
-await until(async () => (await api('GET', `/api/threads/${slow}`)).json.status === 'blocked')
-const waited = await promisify(execFile)(
-	process.execPath,
-	['cli/cli.js', '--server', base, 'wait', String(slow)],
-	{ cwd: repo },
-)
-const slowView = (await api('GET', `/api/threads/${slow}`)).json
-check(
-	!slowView.busy && slowView.entries.some((entry) => entry.data.shell?.stdout?.includes('slept')),
-	'with a question open, wait returns once the command ends',
-	`${waited.stdout} ${JSON.stringify(slowView.entries.at(-1)?.data)}`,
-)
-
 // After the questions, what else needs you: a failed run, then an answer you haven't read, only where you wrote
 const everything = async () => (await api('GET', '/api/inbox')).json
 const kinds = (items, ids) =>
@@ -411,21 +393,6 @@ check(
 )
 readSocket.close()
 
-// A `$ cmd` you stopped is no failure: the answer under it still waits, as the sidebar's dot says
-const stopped = await createThread('stopped')
-await post(stopped, 'hello')
-await answered(stopped)
-await post(stopped, '$ sleep 20')
-await until(async () => (await view(stopped)).busy)
-await api('POST', `/api/threads/${stopped}/stop`, {})
-await until(async () => !(await view(stopped)).busy)
-const stoppedRow = (await everything()).find((item) => item.thread === stopped)
-check(
-	stoppedRow?.kind === 'answered' && (await view(stopped)).status === 'done',
-	'a stopped command leaves the unread answer in the inbox, not a failure',
-	JSON.stringify([stoppedRow, (await view(stopped)).status]),
-)
-
 // Work starting on a failed thread takes it out at once on the inbox feed
 const retried = await createThread('retried')
 await post(retried, 'fail please')
@@ -436,7 +403,7 @@ startSocket.onmessage = ({ data }) => heardStart.push(JSON.parse(String(data)))
 await new Promise((resolve) => (startSocket.onopen = resolve))
 startSocket.send(JSON.stringify({ sub: 'inbox' }))
 await until(async () => heardStart.some((message) => message.view === 'inbox' && message.reset))
-await api('POST', `/api/threads/${retried}/entries`, { body: '$ sleep 3', to: 'echo/echo@laptop' })
+await api('POST', `/api/threads/${retried}/entries`, { body: 'sleep 3', to: 'echo/echo@laptop' })
 await until(async () => (await view(retried)).busy)
 const toldStart = await until(async () =>
 	heardStart.some(

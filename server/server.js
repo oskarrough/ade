@@ -135,7 +135,6 @@ const root = path.dirname(import.meta.dirname)
  * @property {string} [checked]  What that task's check found before the run, which the agent reads beside the instructions.
  * @property {true} [error]  The agent gave no answer.
  * @property {true} [stopped]  Its author pressed Stop while the thread was working; the body says `stopped`.
- * @property {{ runner: string, code: number | null, stdout: string, stderr: string, error?: string }} [shell]  What `$ cmd` printed.
  * @typedef {{ name: string, conversation: import("@earendil-works/pi-durable").ConversationId, to: To | null, status: string, contextWindow?: number, visiting?: true }} Agent  An agent or bot, as a thread view shows it; `visiting`, a bot an @mention asked that isn't a member.
  * @typedef {{ conversation: import("@earendil-works/pi-durable").ConversationId, after: number, earlier?: number[], skip?: number[], admission?: { admit: number, deliver: number }, note?: string, visiting?: true }} Recipient
  *   A thread doc's row for its agent, under `agent`, or a bot, under its home's id: its conversation; what it hasn't
@@ -746,8 +745,6 @@ const WITHDRAWN = 'withdrawn'
 const TRAIL = 'arbe.trail'
 /** An agent's input in its conversation; `held` names the thread messages it gave */
 const DELIVERY = 'arbe.delivery'
-/** How much of a `$ cmd`'s stdout and of its stderr is kept, from the end */
-const TAIL = 20000
 /** Our docs are small, so every change stores the whole doc and a read replays nothing */
 const base = () => true
 /**
@@ -1039,91 +1036,11 @@ const Deliver = defineTask({
 		}, ctx),
 })
 
-/** `$ cmd` as an effect sandwich: commit, run, post. It waits for its runner first, so until then a restart keeps it queued. */
-const Shell = defineTask({
-	name: 'arbe.shell',
-	version: 1,
-	initial: () => ({ phase: 'run' }),
-	phases: {
-		async run(task, rt, ctx) {
-			const { id, conversationId: threadId, input } = task
-			await runners.online(input.to.runner, rt.signal)
-			await rt.commit(() => ({ status: 'running', checkpoint: { phase: 'interrupted' } }), ctx)
-			const run = {
-				threadId,
-				author: input.author,
-				to: input.to,
-				command: input.command,
-				stdout: '',
-				stderr: '',
-			}
-			shells.set(id, run)
-			touchThread(threadId)
-			let lastShellTouch = 0
-			const env = remoteEnv(
-				runners,
-				input.to.runner,
-				folder((await known())[input.to.runner], input.to),
-			)
-			const result = await env.exec(
-				input.command,
-				{
-					onOutput: (text, _context, info) => {
-						run[info.stream] = (run[info.stream] + text).slice(-TAIL)
-						const now = Date.now()
-						if (now - lastShellTouch >= 100) {
-							lastShellTouch = now
-							touchThread(threadId)
-						}
-					},
-				},
-				ctx,
-			)
-			const output =
-				result.ok === true
-					? { code: result.value.exitCode }
-					: { error: errorLine(result.error, `shell ${id}`) }
-			await finishShell(task, rt, ctx, { ...run, ...output })
-			shells.delete(id)
-		},
-		interrupted: (task, rt, ctx) =>
-			finishShell(task, rt, ctx, { error: 'interrupted by a restart; it may have run' }),
-	},
-	async abort(task, rt, ctx) {
-		await finishShell(task, rt, ctx, { ...shells.get(task.id), error: 'stopped' }, true)
-		shells.delete(task.id)
-	},
-})
-
-const finishShell = ({ conversationId, input }, rt, ctx, output, aborted = false) =>
-	rt.commit(async (tx) => {
-		await printed(tx, conversationId, input, output)
-		return finished(aborted ? 'aborted' : 'completed')
-	}, ctx)
-
-function printed(
-	tx,
-	threadId,
-	{ author, command, to },
-	{ code = null, stdout = '', stderr = '', error = undefined },
-) {
-	const shell = {
-		runner: to.runner,
-		code,
-		stdout: stdout.slice(-TAIL),
-		stderr: stderr.slice(-TAIL),
-		...(error ? { error } : {}),
-	}
-	return post(tx, threadId, { author, body: `$ ${command}`, shell })
-}
-
 // ── State, Pi harness and snapshots ───────────────────────────────────────
 
 const runners = createRunners()
 /** How often the house pings each runner; one that misses a ping is offline, so silence ends within two of these */
 const RUNNER_PING = 15_000
-/** What each running `$ cmd` has printed so far */
-const shells = new Map()
 const bundle = await runnerBundle(root)
 const updater = await readFile(new URL('../runner/runner-updater.js', import.meta.url))
 
@@ -1246,7 +1163,7 @@ function scriptTools({ agent }) {
 		.filter(Boolean)
 		.join('\n\n')
 }
-registry.install(defineExtension({ name: 'arbe', tasks: [Anchor, Admit, Deliver, Shell] }))
+registry.install(defineExtension({ name: 'arbe', tasks: [Anchor, Admit, Deliver] }))
 /** `bash` with an optional `runner`: the command runs there, in its folder; the conversation stays where it is */
 function anyRunner(bash) {
 	const { command, timeout } = bash.parameters.properties
@@ -1535,7 +1452,7 @@ const loopback = (address) =>
 // ── Addressing: whom a message asks ───────────────────────────────────────
 
 /** `prefer`, a provider in use, takes a model id that several providers on the runner offer */
-async function address(to, command = false, signal, useDefaultThinking = true, prefer = undefined) {
+async function address(to, signal, useDefaultThinking = true, prefer = undefined) {
 	// A bot by its home, as a pick made before a rename holds it, else by name; what `to` leaves out, it runs as now
 	const bot =
 		to?.home !== undefined
@@ -1553,16 +1470,14 @@ async function address(to, command = false, signal, useDefaultThinking = true, p
 	/** @type {Partial<To>} */
 	const clean = {
 		runner: name,
-		...(command
-			? {}
-			: await modelOn(
-					name,
-					runner,
-					typeof to.model === 'string' ? to.model.trim() : '',
-					signal,
-					useDefaultThinking,
-					prefer,
-				)),
+		...(await modelOn(
+			name,
+			runner,
+			typeof to.model === 'string' ? to.model.trim() : '',
+			signal,
+			useDefaultThinking,
+			prefer,
+		)),
 	}
 	for (const key of ['thinkingLevel', 'dir'])
 		if (typeof to[key] === 'string' && to[key].trim()) clean[key] = to[key].trim()
@@ -1587,20 +1502,20 @@ const clamped = async (to, level) => {
 	const model = to.model && (await known())[to.runner]?.models?.[to.model]
 	return model && level ? clampThinkingLevel(model, level) : level
 }
-const addresses = (to, command, threadId) =>
-	Promise.all((to === null ? [] : [to].flat()).map((to) => whom(threadId, to, command)))
+const addresses = (to, threadId) =>
+	Promise.all((to === null ? [] : [to].flat()).map((to) => whom(threadId, to)))
 /**
  * `12` is thread 12's agent and `12/ada` a bot there; a runner named only digits is `@12`. A model id several
  * providers offer is `prefer`'s, the asking agent's provider, else the provider of the agent it switches.
  */
-async function whom(threadId, to, command = false, signal, prefer = undefined) {
+async function whom(threadId, to, signal, prefer = undefined) {
 	const [, at, rest] = (typeof to === 'string' && to.match(/^(\d+)(?:\/(.+))?$/)) || []
 	if (at && Number(at) !== threadId) throw new Error(`${to} is in thread ${at}, not ${threadId}`)
 	const text = at ? (rest ?? AGENT) : to
 	const agents = threadId !== undefined ? (await thread(threadId))?.agents : undefined
 	// A bot asked by name runs as the bot is now, so changing its runner or model reaches the threads it's already in
 	const bot = typeof text === 'string' && !/[@=]/.test(text) && (await botAgent?.(text))
-	if (bot) return address(bot, command, signal)
+	if (bot) return address(bot, signal)
 	if (typeof text === 'string' && agents?.[text]) return agentOf(agents[text].conversation, text)
 	// A forgotten bot's agent stays where it was, under the name it had
 	const labels = typeof text === 'string' && agents ? ((await botLabels?.()) ?? {}) : {}
@@ -1608,11 +1523,10 @@ async function whom(threadId, to, command = false, signal, prefer = undefined) {
 	if (kept) return agentOf(agents[kept].conversation, kept)
 	if (text === AGENT) throw new Error(`Thread ${threadId} has no agent yet`)
 	const asked = typeof text === 'string' ? agentTo(text) : text
-	const key = !command && (asked?.name === undefined ? AGENT : (await botAgent?.(asked.name))?.home)
+	const key = asked?.name === undefined ? AGENT : (await botAgent?.(asked.name))?.home
 	const agent = key && agents?.[key] ? await agentOf(agents[key].conversation, key) : null
 	const resolved = await address(
 		asked,
-		command,
 		signal,
 		!agent?.thinkingLevel,
 		prefer ?? agent?.model?.split('/')[0],
@@ -1737,7 +1651,7 @@ const STATUSES = ['idle', 'blocked', 'working']
 const busiest = (statuses) =>
 	STATUSES[Math.max(0, ...statuses.map((status) => STATUSES.indexOf(status)))]
 /**
- * Whatever works right now, from Pi's live tasks: each agent answering and each `$ cmd` running, once for every list
+ * Whatever works right now, from Pi's live tasks: each agent answering, once for every list
  * @returns {Promise<{ thread: number, conversation?: number, runner?: string, row?: string, status: string }[]>}
  */
 async function work() {
@@ -1749,27 +1663,24 @@ async function work() {
 				const task = /** @type {any} */ (record)
 				// A module's own work in a thread, like the director's pick, keeps it working and its Stop in reach
 				if (!runsOnRunner(task.kind)) return { thread: task.conversationId, status: 'working' }
-				const shell = task.kind === Shell.definition.name
-				const to = shell ? task.input.to : await agentOf(task.input.agent)
+				const to = await agentOf(task.input.agent)
 				const on = to?.runner
 				return {
 					thread: task.conversationId,
-					...(!shell && {
-						conversation: task.input.agent,
-						row: to && (to.name ?? `${to.model}@${to.runner}`),
-					}),
+					conversation: task.input.agent,
+					row: to && (to.name ?? `${to.model}@${to.runner}`),
 					runner: on,
 					status: on && runners.isOnline(on) ? 'working' : 'blocked',
 				}
 			}),
 	)
 }
-/** An agent answering or a `$ cmd`: work on a runner */
-const runsOnRunner = (kind) => kind === Deliver.definition.name || kind === Shell.definition.name
+/** An agent answering: work on a runner */
+const runsOnRunner = (kind) => kind === Deliver.definition.name
 /** What counts as a thread working: work on a runner, or a module's own */
 const isWork = (kind) => runsOnRunner(kind) || moduleWork.includes(kind)
 
-/** Whether a thread has work: an agent answering or waiting for its runner, a `$ cmd`, a module's own, like a pick */
+/** Whether a thread has work: an agent answering or waiting for its runner, a module's own, like a pick */
 const busy = async (threadId) => (await work()).some((job) => job.thread === threadId)
 
 /** @returns {Promise<Agent[]>} */
@@ -2083,12 +1994,11 @@ async function route(
 	return { to: to.map(writtenTo), ...(picked ? { picked } : {}) }
 }
 
-/** A message someone wrote to the thread, not an agent's answer back, a scheduled task's run or a command's output: one that takes over a pick */
+/** A message someone wrote to the thread, not an agent's answer back or a scheduled task's run: one that takes over a pick */
 const fresh = ({ kind, data }) =>
 	kind === KIND &&
 	!data.answer &&
 	!data.error &&
-	!data.shell &&
 	!(data.re && data.conversation) &&
 	!data.scheduledTask &&
 	!data.stopped
@@ -2532,11 +2442,6 @@ async function nameIn(tx, row, conversation) {
 async function faulted({ task, reason }) {
 	const record = /** @type {any} */ (await harness.getTask(task.id, context))
 	const threadId = task.conversationId
-	if (task.kind === Shell.definition.name) {
-		const run = shells.get(task.id)
-		shells.delete(task.id)
-		return commit((tx) => printed(tx, threadId, record.input, { ...run, error: reason }))
-	}
 	// Reporter faults remain best-effort; admission faults have the durable wait above.
 	if (task.kind !== Deliver.definition.name) return
 	const { admit, agent, upTo } = record.input
@@ -2563,9 +2468,7 @@ async function status(id, row, busy, reader, facts = undefined, asked = undefine
 	/** An answer or error unread, or a read since: the newest entries say, unless none of them does */
 	const said = (entry) => {
 		if (seen.has(entry.id)) return 'idle'
-		if (entry.data?.shell?.error === 'stopped') return undefined
-		if (entry.data?.answer || entry.data?.error || entry.data?.shell)
-			return entry.data.error || entry.data.shell?.error ? 'error' : 'done'
+		if (entry.data?.answer || entry.data?.error) return entry.data.error ? 'error' : 'done'
 	}
 	const found = facts
 		? !facts.said || [...seen].some((read) => read >= facts.said)
@@ -2651,8 +2554,7 @@ async function threadRow(
 		memory: remembers?.(row),
 		readers: Object.keys(reads),
 		agents,
-		shells: [...shells.values()].filter((run) => run.threadId === id),
-		/** Whether it has work, whatever its status shows: an open question doesn't hide a running command */
+		/** Whether it has work, whatever its status shows: an open question doesn't hide a running agent */
 		busy: busy.length > 0,
 		status: rowStatus,
 		/** What a blocked thread waits for, in the Program Status Protocol's words: `question` while a person must answer; none while only its runner is offline */
@@ -2696,7 +2598,7 @@ const threadList = async (reader, archived = false) =>
 /**
  * What a list's rows read of each thread's messages and agents, from the read model's tables in a few queries, for
  * every thread but a fork, whose messages before it forked are its parent's: `latest`, the newest message; `said` and
- * `failed`, the newest answer, error or command and whether it failed; `writers`, who wrote there not as an agent;
+ * `failed`, the newest answer or error and whether it was an error; `writers`, who wrote there not as an agent;
  * `question`, whether a question no person answered waits, dismissed or not; and its `agents`' settings by conversation
  */
 function listFacts(all, archived) {
@@ -2709,14 +2611,11 @@ function listFacts(all, archived) {
 	const rows = all(
 		`with facts as (select threads.id,
 			(select max(id) from arbe_messages where thread_id = threads.id) as latest,
-			max(
-				coalesce((select max(id) from arbe_messages where thread_id = threads.id and kind in ('answer', 'error')), 0),
-				coalesce((select max(id) from arbe_messages where thread_id = threads.id and command in ('ran', 'failed')), 0)
-			) as said,
+			(select max(id) from arbe_messages where thread_id = threads.id and kind in ('answer', 'error')) as said,
 			(select json_group_array(distinct author) from arbe_messages
 				where thread_id = threads.id and kind in ('said', 'scheduled', 'stopped')) as writers
 		from arbe_threads threads where forked_from_id is null and archived = ?)
-		select facts.*, (select kind = 'error' or command = 'failed' from arbe_messages where id = facts.said) as failed from facts`,
+		select facts.*, (select kind = 'error' from arbe_messages where id = facts.said) as failed from facts`,
 		archived ? 1 : 0,
 	)
 	return new Map(
@@ -3034,7 +2933,7 @@ const once = (requestId, command, work) =>
 	})
 
 /**
- * The director first, then an explicit recipient. Only solo chats and commands reuse the last recipient. `direct`
+ * The director first, then an explicit recipient. Only solo chats reuse the last recipient. `direct`
  * means the director picks once the message is saved: post it with `{direct}`.
  */
 async function recipients(id, message, options = {}) {
@@ -3107,52 +3006,45 @@ function scopedKey(scope, key) {
 	return `${scope}/${key}`
 }
 
-/** No `to` asks the director in a group, or the last recipient in a solo chat or command. */
+/** No `to` asks the director in a group, or the last recipient in a solo chat. */
 async function postEntry(id, author, input) {
 	const requestId = scopedKey(`post ${id}`, input.key)
 	const saved = await receipt(requestId, `post ${id}`)
 	if (saved) return answerOf(saved.result)
 	await conversation(id)
-	const { images, body, command } = written(input)
+	const { images, body } = written(input)
 	const { to, picked, direct, solo, visitors } = await recipients(
 		id,
 		{ author, body },
-		{
-			director: !command,
-			explicit: 'to' in input ? () => addresses(input.to, Boolean(command), id) : undefined,
-		},
+		{ explicit: 'to' in input ? () => addresses(input.to, id) : undefined },
 	)
-	mayAsk(to, command)
-	const re = await answering(id, input.re, command)
+	mayAsk(to)
+	const re = await answering(id, input.re)
 	const result = await once(requestId, `post ${id}`, async (tx) => {
 		// The draft this message was written in goes with its send, so a reload or another device never brings it back
 		const draft = requestId && (await tx.doc(Draft, draftOf(id, author), null))
 		const before = new Set(Object.keys((await tx.doc(Thread, id)).agents))
-		const result = command
-			? (await tx.createTask(Shell, { author, command, to: to[0] }, { ...own, conversationId: id }),
-				{ command, to: to[0] })
-			: await post(
-					tx,
-					id,
-					{
-						author,
-						body,
-						...(input.key ? { key: input.key } : {}),
-						...(images ? { images } : {}),
-						...(to.length ? { to } : {}),
-						...(picked ? { picked } : {}),
-						...(re ? { re } : {}),
-					},
-					{ steer: input.steer === true, direct, unlessPaused: solo },
-				)
-		if (!command)
-			await seat(
-				tx,
-				id,
-				before,
-				visitors,
-				'to' in input ? to.filter((one) => one.name).map(keyed) : [],
-			)
+		const result = await post(
+			tx,
+			id,
+			{
+				author,
+				body,
+				...(input.key ? { key: input.key } : {}),
+				...(images ? { images } : {}),
+				...(to.length ? { to } : {}),
+				...(picked ? { picked } : {}),
+				...(re ? { re } : {}),
+			},
+			{ steer: input.steer === true, direct, unlessPaused: solo },
+		)
+		await seat(
+			tx,
+			id,
+			before,
+			visitors,
+			'to' in input ? to.filter((one) => one.name).map(keyed) : [],
+		)
 		if (draft && draft.key === input.key) {
 			Object.assign(draft, { key: '', text: '', images: [], pick: null, sent: input.key })
 			delete draft.page
@@ -3163,9 +3055,8 @@ async function postEntry(id, author, input) {
 }
 
 /** The questions a person's message answers, as its `re` names them: each one still open in this thread */
-async function answering(id, re, command) {
+async function answering(id, re) {
 	if (re === undefined) return undefined
-	if (command) throw new Error('A command answers no question')
 	if (!Array.isArray(re) || !re.length || !re.every(Number.isSafeInteger))
 		throw new Error('re is the ids of the questions it answers')
 	const open = new Set((await openQuestions?.(id, await thread(id)))?.map((entry) => entry.id))
@@ -3185,16 +3076,15 @@ async function questionsAnswered(id, messages) {
 	return asked
 }
 
-/** A message as it was sent: its images, its body, and the command a body starting `$ ` runs */
+/** A message as it was sent: its images and its body */
 function written(input) {
 	const images = imageList(input.images)
 	const body = images ? (input.body ?? '').trim() : field(input.body, 'body')
-	return { images, body, command: !images && body.match(/^\$\s+([\s\S]+)/)?.[1] }
+	return { images, body }
 }
-/** Whether a message may ask whom it asks: a command one runner; a thread one agent */
-function mayAsk(to, command) {
-	if (command && !to.length) throw new Error('Pick a runner to run the command on')
-	if (!command && to.filter((to) => !to.name).length > 1)
+/** Whether a message may ask whom it asks: a thread has one agent */
+function mayAsk(to) {
+	if (to.filter((to) => !to.name).length > 1)
 		throw new Error('A thread has one agent: ask one model here, plus any bots')
 }
 
@@ -3263,9 +3153,7 @@ async function moveAgent(threadId, input) {
 			status: 404,
 		})
 	const { dir: _, ...was } = await agentOf(agents[key].conversation, key)
-	const to = /** @type {To} */ (
-		await address({ ...was, runner }, false, undefined, !was.thinkingLevel)
-	)
+	const to = /** @type {To} */ (await address({ ...was, runner }, undefined, !was.thinkingLevel))
 	await commit(async (tx) =>
 		reconfigure(tx, (await tx.doc(Thread, threadId)).agents[key], to, threadId),
 	)
@@ -3400,7 +3288,7 @@ async function startThread(tx, title, parent, tools = null) {
 /**
  * A thread, and with a `body` its first message, in one commit: never a thread without the message it was made for.
  * The message asks whom `to` names, or only the bots its opening @s name, a model in `to` then becoming the thread's agent
- * unasked; a body starting `$ ` runs that command. Made under the
+ * unasked. Made under the
  * key of its author's new-thread draft, the same commit empties that draft but for its pick, kept for the next one.
  */
 async function createThread(
@@ -3416,21 +3304,17 @@ async function createThread(
 		if (saved) return saved.result
 	}
 	const message = ('body' in first || 'images' in first) && person && written(first)
-	const visitors =
-		message && !message.command
-			? await Promise.all(
-					summoned(message.body, (await botNames?.()) ?? []).map((name) => whom(undefined, name)),
-				)
-			: []
+	const visitors = message
+		? await Promise.all(
+				summoned(message.body, (await botNames?.()) ?? []).map((name) => whom(undefined, name)),
+			)
+		: []
 	const named = message
-		? [
-				...(await addresses(first.to ?? null, Boolean(message.command), undefined)),
-				...visitors,
-			].filter(
+		? [...(await addresses(first.to ?? null, undefined)), ...visitors].filter(
 				(one, at, all) => !one.name || all.findIndex((other) => other.name === one.name) === at,
 			)
 		: []
-	if (message) mayAsk(named, message.command)
+	if (message) mayAsk(named)
 	const placing = await checkoutOf(first.checkout, named, message)
 	return once(requestId, 'create thread', async (tx) => {
 		const draft = message && key !== undefined && (await tx.doc(Draft, draftOf(NEW, person), null))
@@ -3447,27 +3331,20 @@ async function createThread(
 				agents[keyed(one)] = await newAgent(tx, id, { after: 0 })
 				await setUp(tx, agents[keyed(one)].conversation, id, one)
 			}
-		const { images, body, command } = message
-		const result = command
-			? (await tx.createTask(
-					Shell,
-					{ author: person, command, to: to[0] },
-					{ ...own, conversationId: id },
-				),
-				{ command, to: to[0] })
-			: await post(
-					tx,
-					id,
-					{
-						author: person,
-						body,
-						...(key ? { key } : {}),
-						...(images ? { images } : {}),
-						...(to.length ? { to } : {}),
-					},
-					{ steer: first.steer === true },
-				)
-		if (!command) await seat(tx, id, new Set(), visitors.map(keyed))
+		const { images, body } = message
+		const result = await post(
+			tx,
+			id,
+			{
+				author: person,
+				body,
+				...(key ? { key } : {}),
+				...(images ? { images } : {}),
+				...(to.length ? { to } : {}),
+			},
+			{ steer: first.steer === true },
+		)
+		await seat(tx, id, new Set(), visitors.map(keyed))
 		if (draft && draft.key === key) {
 			Object.assign(draft, { key: '', text: '', images: [], sent: key })
 			delete draft.page
@@ -3482,7 +3359,7 @@ async function checkoutOf(checkout, to, message) {
 	if (checkout !== 'own') throw new Error("checkout is 'main' or 'own'")
 	if (!ownCheckout) throw new Error('A checkout of its own needs the checkouts module on')
 	const at = to.findIndex((one) => !one.name)
-	if (!message || message.command || at < 0)
+	if (!message || at < 0)
 		throw new Error("A checkout of its own is for the thread's agent: ask a model@runner")
 	return { at, place: await ownCheckout(to[at]) }
 }

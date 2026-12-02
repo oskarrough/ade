@@ -10,7 +10,6 @@ import {
 	quiet,
 	runner,
 	server,
-	until,
 	view,
 } from './lib.js'
 
@@ -62,21 +61,13 @@ check(
 	JSON.stringify([later.json, remade.json]),
 )
 
-const ran = await api('POST', `/api/threads/${id}/entries`, {
-	body: '$ echo hi',
-	key: 'run-1',
-})
-await api('POST', `/api/threads/${id}/entries`, { body: '$ echo hi', key: 'run-1' })
-await until(async () => (await view(id)).entries.some((e) => e.data.shell))
 await quiet()
 const v = await view(id)
 check(
-	ran.status === 201 &&
-		v.entries.filter((e) => e.data.author === owner && e.data.body === 'hello').length === 1,
+	v.entries.filter((e) => e.data.author === owner && e.data.body === 'hello').length === 1,
 	'one message',
 )
 check(answers(v).length === 1, 'one answer', JSON.stringify(answers(v).length))
-check(v.entries.filter((e) => e.data.shell).length === 1, 'one command run')
 check((await threads()).length === 1, 'one thread')
 
 const other = await api('POST', '/api/threads', { title: 'other', key: 'other-1' })

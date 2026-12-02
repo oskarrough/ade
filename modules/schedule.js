@@ -506,10 +506,10 @@ export function server(core) {
 	 */
 	async function recipients(threadId, input, signal) {
 		if (input.conversation !== undefined) return {}
-		if (input.to !== undefined) return { to: [await core.address(input.to, false, signal)] }
+		if (input.to !== undefined) return { to: [await core.address(input.to, signal)] }
 		if (input.bot !== undefined) {
 			const name = (await core.homes())[threadId]
-			return name ? { to: [await core.whom(threadId, name, false, signal)] } : null
+			return name ? { to: [await core.whom(threadId, name, signal)] } : null
 		}
 		const row = await core.thread(threadId)
 		const keys = input.recipients ?? Object.keys(row.agents ?? {})
@@ -518,7 +518,7 @@ export function server(core) {
 				keys.map((key) =>
 					row.agents?.[key]
 						? core.askable(key, row.agents[key].conversation)
-						: core.whom(threadId, key, false, signal).catch(() => null),
+						: core.whom(threadId, key, signal).catch(() => null),
 				),
 			)
 		).filter(Boolean)

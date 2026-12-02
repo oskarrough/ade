@@ -7,7 +7,7 @@ bin.js                   the `arbe` executable: server, CLI commands or runner, 
 server/
   server.js              the server: Pi Durable store, tasks, HTTP API, /ws, runners, settings
     Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
-    Anchor, Admit, Deliver, Shell     tasks: own an agent, take a message in, hand it over, run `$ cmd`
+    Anchor, Admit, Deliver            tasks: own an agent, take a message in, hand it over
     person                            whether a person wrote a message
     ownAnswer, writerKey, whoIs, toNames   which agent wrote a message, by its conversation; a bot's key (its home) and name
     botsByName, convertBots           a store whose bots are keyed by name, converted at startup after a backup
@@ -38,7 +38,6 @@ server/
     shown                             images an answer shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
-    finishShell                       a shell's output and outcome, committed together
     work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
     threadIds, threadList, threadRows, threadRow, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares
     listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables while they're current
@@ -120,7 +119,7 @@ modules/                 one file each, or a folder with its server.js and clien
   web-search.js          `web_search`
   status.js              Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
   matrix.js              Matrix rooms as threads (MatrixSend, relay, sync)
-  export.js              GET /api/export, sent a message at a time: fileName, markdown, json, file, foldShell; cli.js `export <dir>`
+  export.js              GET /api/export, sent a message at a time: fileName, markdown, json, file; cli.js `export <dir>`
   search/                search over the read model's FTS5 index of messages (read.js)
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked, showMessage
@@ -242,7 +241,6 @@ Where a feature lives:
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
-- `$ cmd`: server.js Shell, printed, shells.
 - Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js postEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
