@@ -544,6 +544,23 @@ input[type='checkbox'] {
 	color: var(--mute);
 }
 
+/* A pill: a count that waits on you, ink-filled and round, as tall as a row's line; no hue, so it never reads as a bot's. */
+.pill,
+.row > .pill {
+	flex: none;
+	min-width: var(--text-ui-line);
+	height: var(--text-ui-line);
+	padding-inline: var(--space-1);
+	border-radius: calc(var(--text-ui-line) / 2);
+	background: var(--ink);
+	color: Canvas;
+	font-size: var(--text-small);
+	font-weight: 600;
+	line-height: var(--text-ui-line);
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
 /* A dot is a line of text whose one glyph is a circle on the x-height's middle, so it sits on the words beside it whether it's inline, in a row or atop one. Its state is its colour. */
 .dot {
 	display: inline-block;

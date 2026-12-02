@@ -1,7 +1,7 @@
 /** The same thread row in the list, its family, and a bot's other threads; with search on, its field above them; its foot opens the inbox, and offers a reload once arbe has changed since the page loaded. */
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
-import { createEffect, createSignal, For, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import {
 	archivedThreads,
 	archiveThread,
@@ -40,6 +40,7 @@ import { BotItem, NewBot } from './bot.js'
 import { SearchField } from '../modules/search/client.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { FootUpdate } from './version.js'
+import { inline } from './markdown.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
 export const [creatingBot, setCreatingBot] = createSignal(false)
@@ -49,6 +50,20 @@ const [archivedPage, setArchivedPage] = createSignal(false)
 export { setArchivedPage }
 
 export function ThreadList() {
+	/** The newest open question's first line, as the inbox shows it but as plain words, for under the Inbox row */
+	const newestAsk = createMemo(() => {
+		const body = waiting().find((item) => item.kind === 'question')?.question.data.body ?? ''
+		const line = body
+			.split(/\n/)
+			.find((text) => text.trim())
+			?.replace(/^\s*(#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
+			.replace(/\s+#+\s*$/, '')
+		if (!line) return ''
+		const words = document.createElement('template')
+		words.innerHTML = inline(line)
+		for (const image of words.content.querySelectorAll('img')) image.replaceWith(image.alt)
+		return words.content.textContent
+	})
 	/** Most recently answered first, anywhere, not only at home; a bot that's never answered sits last, oldest-made first */
 	const sortedBots = () =>
 		bots.toSorted((a, b) =>
@@ -93,7 +108,8 @@ export function ThreadList() {
 									title="Show what needs your attention"
 									aria-current=${() => (page().kind === 'inbox' ? 'page' : undefined)}
 									aria-pressed=${() => String(page().kind === 'inbox')}
-									aria-label=${() => (waiting().length ? `Inbox, ${waiting().length}` : 'Inbox')}
+									aria-label=${() => (waiting().length ? `Inbox, ${waiting().length} waiting` : 'Inbox')}
+									aria-describedby=${() => (newestAsk() ? 'inbox-ask' : undefined)}
 									onClick=${(_e) => {
 										setArchivedPage(false)
 										if (page().kind === 'inbox') openThread(current())
@@ -102,7 +118,12 @@ export function ThreadList() {
 								>
 									<span class="plus" aria-hidden="true"></span>
 									Inbox
-									<small aria-hidden="true">${() => waiting().length || ''}</small>
+									<${Show} when=${() => waiting().length}>
+										<small class="pill" aria-hidden="true">${() => waiting().length}</small>
+									<//>
+									<${Show} when=${newestAsk}>
+										<small class="ask" id="inbox-ask">${newestAsk}</small>
+									<//>
 								</button>
 							</li>
 						</menu>

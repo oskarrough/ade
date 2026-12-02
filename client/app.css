@@ -298,7 +298,7 @@ button.list-toggle {
 	}
 }
 
-/* The inbox on its own row: muted while nothing waits, in full ink on a soft tint while something does. */
+/* The inbox on its own row: muted while nothing waits; while something does, its word in full ink and weight with the count in a pill, and the newest question's first line under it. */
 .thread-list > menu + menu {
 	margin-top: var(--space-2);
 	flex: none;
@@ -307,9 +307,14 @@ button.list-toggle {
 		color: var(--mute);
 	}
 
-	> li:has(small:not(:empty)) {
-		background: var(--tint);
+	> li:has(.pill) {
 		color: var(--ink);
+		font-weight: 600;
+	}
+
+	.ask {
+		font-weight: 400;
+		--ask-lines: 1;
 	}
 }
 
@@ -355,7 +360,7 @@ button.list-toggle {
 		}
 	}
 
-	/* A piece's question under its title, in full ink, where the title starts; two lines at most. */
+	/* A piece's question under its title, in full ink, where the title starts; two lines at most, one under the Inbox. */
 	> .row:has(> .ask) {
 		flex-wrap: wrap;
 		row-gap: 0;
@@ -368,7 +373,7 @@ button.list-toggle {
 			line-height: var(--text-small-line);
 			display: -webkit-box;
 			-webkit-box-orient: vertical;
-			-webkit-line-clamp: 2;
+			-webkit-line-clamp: var(--ask-lines, 2);
 			overflow: hidden;
 		}
 	}
