@@ -108,7 +108,7 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
     agent/               canvas_act's action schema from tldraw's agent starter kit
     tldraw.js            the one place tldraw's version is named
-  inbox.js               `ask_person` (and its `withdraw`: unask), openQuestion, openQuestions (from the `arbe_` tables), itemOf, list, the `inbox` feed a thread at a time; serve (GET /api/inbox, dismissals)
+  inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,
                          entryStored, pending, taskForChange, cancel, control, checker, checkOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `checked` phase; serve
@@ -183,8 +183,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
   theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, openThemeMenu, ThemeMenu
   usage.js               Usage, Mix, Days, ThreadUsage
-  inbox.js               Inbox, brief, Question, Failed, Finished, Meta, RecapLine
-  reply.js               isReply: a person's own reply, the one message that closes an agent's question, shared with the server
+  inbox.js               Inbox, brief, questionName, Question (a line, opened one at a time to the body and a composer that answers it), Failed, Finished, Meta, RecapLine
+  reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
   checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in server.js
   thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, a piece's threads folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
   pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
@@ -242,7 +242,7 @@ Where a feature lives:
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - `$ cmd`: server.js Shell, printed, shells.
-- Status dots and questions: server.js status/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestion, client reply.js isReply; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer.
+- Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js postEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.

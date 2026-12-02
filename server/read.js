@@ -34,7 +34,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { stepText } from '../lib/util.js'
 
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
-const LOGIC = 3
+const LOGIC = 4
 /** The one version of Pi's tables this reads */
 const PI_SCHEMA = 2
 const DAY = 86_400_000
@@ -114,7 +114,7 @@ create table arbe_asks (
 	primary key (message_id, agent)
 ) strict, without rowid;
 
--- The messages a message answers
+-- The messages a message answers, or for a withdrawal, the question it takes back
 create table arbe_replies (
 	message_id     integer not null references arbe_messages (id),
 	to_id          integer not null references arbe_messages (id),
@@ -489,7 +489,10 @@ function projector(db) {
 		if (!changes) return
 		for (const agent of data.to ?? [])
 			run('insert or ignore into arbe_asks (message_id, agent) values (?, ?)', id, agent)
-		for (const to of data.re ?? [])
+		for (const to of [
+			...(data.re ?? []),
+			...(data.withdraws === undefined ? [] : [data.withdraws]),
+		])
 			run('insert or ignore into arbe_replies (message_id, to_id) values (?, ?)', id, to)
 		if (kind === 'answer') run('update arbe_runs set answer_id = ? where id = ?', id, runId)
 		if (kind === 'error') run('update arbe_runs set error = ? where id = ?', data.body ?? '', runId)

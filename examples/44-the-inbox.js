@@ -1,4 +1,4 @@
-/** MODULES=+inbox: what needs you waits in one inbox: questions agents ask, then failed runs and unread answers where you wrote */
+/** MODULES=+inbox: what needs you waits in one inbox: each question agents ask, until you answer that one or dismiss it, then failed runs and unread answers where you wrote */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import WebSocket from 'ws'
@@ -45,28 +45,78 @@ const inbox = async () =>
 	(await api('GET', '/api/inbox')).json.filter((item) => item.kind === 'question')
 const asks = (items) =>
 	items.map((item) => `${item.thread}: ${item.question.data.body}`).join(' | ')
+/** A person's answer to one question, which names it */
+const answer = (id, item, body) =>
+	api('POST', `/api/threads/${id}/entries`, {
+		body,
+		to: 'echo/echo@laptop',
+		re: [item.question.id],
+	})
+/** Once the thread's agent has answered `sent`, a message's post, and works no more: with a question open, it stays blocked */
+const settled = (id, sent) =>
+	until(async () => {
+		const thread = await view(id)
+		return thread.entries.some((entry) => entry.data.answer && entry.id > sent.json.entry) &&
+			!thread.busy
+			? thread
+			: null
+	})
 
 const db = await createThread('db')
 const ship = await createThread('ship')
 await post(db, 'ask: SQLite or Postgres?')
 await until(async () => (await inbox()).length === 1)
 await post(ship, 'ask: ship it today?')
-let items = await until(async () => ((list) => list.length === 2 && list)(await inbox()))
+await until(async () => (await inbox()).length === 2)
+await post(db, 'ask: which port?')
+let items = await until(async () => ((list) => list.length === 3 && list)(await inbox()))
 check(
-	asks(items) === `${ship}: ship it today? | ${db}: SQLite or Postgres?` &&
+	asks(items) === `${db}: which port? | ${ship}: ship it today? | ${db}: SQLite or Postgres?` &&
 		items.every((item) => item.question.data.waitingOnPerson),
-	'each question waits in the inbox, the newest first',
+	'each question waits in the inbox, the newest first, two from one thread side by side',
 	JSON.stringify(items),
 )
 
-await post(db, 'SQLite.')
-await answered(db, 2)
+await settled(db, await post(db, 'remind me tomorrow'))
 items = await inbox()
 check(
-	asks(items) === `${ship}: ship it today?`,
-	'answering in its thread takes a question out, and the agent carries on',
+	asks(items) === `${db}: which port? | ${ship}: ship it today? | ${db}: SQLite or Postgres?` &&
+		(await view(db)).status === 'blocked',
+	'a plain message in the thread answers no question',
 	JSON.stringify(items),
 )
+
+const sqlite = items.find((item) => item.question.data.body === 'SQLite or Postgres?')
+const sent = await answer(db, sqlite, 'SQLite.')
+const read = await settled(db, sent)
+items = await inbox()
+check(
+	sent.status === 201 &&
+		asks(items) === `${db}: which port? | ${ship}: ship it today?` &&
+		read.status === 'blocked',
+	'answering one question by name takes out that one alone, and the thread still waits on the other',
+	JSON.stringify([sent.json, items, read.status]),
+)
+check(
+	read.entries
+		.findLast((entry) => entry.data.answer)
+		?.data.body.includes(`[Answering question ${sqlite.question.id}: "SQLite or Postgres?"]`),
+	'the agent that asked reads the answer with the question it answers',
+	JSON.stringify(read.entries.at(-1)?.data),
+)
+const port = items.find((item) => item.question.data.body === 'which port?')
+const wrong = await api('POST', `/api/threads/${ship}/entries`, {
+	body: '8080',
+	to: 'echo/echo@laptop',
+	re: [port.question.id],
+})
+check(
+	wrong.status >= 400 && (await inbox()).some((item) => item.question.id === port.question.id),
+	"a message can't answer another thread's question",
+	JSON.stringify(wrong.json),
+)
+await answer(db, port, '8080')
+await answered(db, 5)
 
 // Only the person's own reply closes a question: not another agent posting into the thread, nor a scheduled task's run
 // posted in their name. The trail says nothing was answered until they do
@@ -111,15 +161,21 @@ check(
 	"another agent's post, and the asker's answer to it, leave the question open, and the trail doesn't call it answered",
 	JSON.stringify([await inbox(), await trailOf()]),
 )
-await post(review, 'Friday it is.')
+await settled(review, await post(review, 'Friday it is.'))
+check(
+	await stillOpen(),
+	"the person's plain message leaves it open too, and the trail doesn't call it answered",
+	JSON.stringify([await inbox(), await trailOf()]),
+)
+await answer(review, asker, 'Friday it is.')
 await until(async () => !(await inbox()).some((item) => item.thread === review))
 const closedBy = await until(async () => (await trailOf())[0])
 check(
 	closedBy.entry === asker.question.id &&
 		closedBy.by ===
-			(await view(review)).entries.find((entry) => entry.data.body === 'Friday it is.')?.data
+			(await view(review)).entries.find((entry) => entry.data.re?.includes(asker.question.id))?.data
 				.author,
-	"the person's own reply closes it, and the trail says it was them",
+	"the person's answer to it closes it, and the trail says it was them",
 	JSON.stringify(closedBy),
 )
 
@@ -167,27 +223,31 @@ check(
 	JSON.stringify([withdrawn, unasked?.data, await inbox(), (await rowOf()).status]),
 )
 
+const shipped = (await inbox()).find((item) => item.thread === ship)
 const dismissed = await api('POST', `/api/threads/${ship}/inbox`, {
-	dismiss: items[0].question.id,
+	dismiss: shipped.question.id,
 })
 items = await inbox()
 const row = (await api('GET', '/api/threads')).json.find((one) => one.id === ship)
 check(
 	dismissed.status === 201 &&
+		dismissed.json.dismissed === shipped.question.id &&
 		items.length === 0 &&
-		row.status === 'blocked' &&
-		row.kind === 'question',
-	'dismissing hides the question without answering it',
-	JSON.stringify([dismissed.json, items, row.status, row.kind]),
+		row.status !== 'blocked' &&
+		row.dismissed.includes(shipped.question.id),
+	'dismissing closes the question without answering it',
+	JSON.stringify([dismissed.json, items, row.status, row.dismissed]),
 )
 
 await post(ship, 'ask: tomorrow, then?')
 items = await until(async () => ((list) => list.length === 1 && list)(await inbox()))
 check(
 	asks(items) === `${ship}: tomorrow, then?`,
-	"the thread's next question shows again",
+	"the thread's next question shows",
 	JSON.stringify(items),
 )
+await answer(ship, items[0], 'yes')
+await answered(ship, 3)
 
 // An answer from the inbox goes to the agent that asked: the item names its conversation
 await api('POST', '/api/bots', { name: 'bot1', to: 'echo/echo@laptop' })
@@ -204,25 +264,30 @@ check(
 	'a question names the conversation of the agent that asked it, whom an answer goes to',
 	JSON.stringify([items, bot1]),
 )
-await postEntry(room, 'tabs', 'bot1')
-await answered(room, 2)
+await answer(
+	room,
+	items.find((item) => item.thread === room),
+	'tabs',
+)
+await until(async () => !(await inbox()).some((item) => item.thread === room))
 
-// A late dismissal of an older question leaves the newer one alone
+// Dismissing one of two questions leaves the other open; dismissing it again hides nothing more
 const late = await createThread('late')
 await post(late, 'ask: A?')
 const first = await until(async () => (await inbox()).find((item) => item.thread === late))
 await post(late, 'ask: B?')
-await until(async () =>
-	(await inbox()).some((item) => item.thread === late && item.question.data.body === 'B?'),
-)
-const stale = await api('POST', `/api/threads/${late}/inbox`, { dismiss: first.question.id })
+await until(async () => (await inbox()).filter((item) => item.thread === late).length === 2)
+const once = await api('POST', `/api/threads/${late}/inbox`, { dismiss: first.question.id })
+const again = await api('POST', `/api/threads/${late}/inbox`, { dismiss: first.question.id })
 check(
-	stale.json.dismissed === null &&
-		(await inbox()).some((item) => item.thread === late && item.question.data.body === 'B?'),
-	'dismissing a question that is no longer open hides nothing',
-	JSON.stringify([stale.json, await inbox()]),
+	once.json.dismissed === first.question.id &&
+		again.json.dismissed === null &&
+		asks((await inbox()).filter((item) => item.thread === late)) === `${late}: B?`,
+	'dismissing one question leaves the other, and a question no longer open hides nothing',
+	JSON.stringify([once.json, again.json, await inbox()]),
 )
-await post(late, 'fine')
+const second = (await inbox()).find((item) => item.thread === late)
+await answer(late, second, 'fine')
 await answered(late, 3)
 
 // A fork that inherits a question is in the inbox, and answering it there removes it on the inbox feed
@@ -239,18 +304,35 @@ const { json: fork } = await api('POST', `/api/threads/${source}/fork`, { at: as
 const forked = await until(async () =>
 	heard.some(
 		(message) =>
-			message.view === 'inbox' && message.put?.some((item) => item.key === `question ${fork.id}`),
+			message.view === 'inbox' &&
+			message.put?.some((item) => item.key === `question ${fork.id} ${asked.question.id}`),
 	),
 )
 heard.length = 0
-await api('POST', `/api/threads/${fork.id}/entries`, { body: 'no' })
+await api('POST', `/api/threads/${fork.id}/entries`, { body: 'no', re: [asked.question.id] })
 const told = await until(async () =>
-	heard.some((message) => message.view === 'inbox' && message.del?.includes(`question ${fork.id}`)),
+	heard.some(
+		(message) =>
+			message.view === 'inbox' && message.del?.includes(`question ${fork.id} ${asked.question.id}`),
+	),
 )
 check(
 	Boolean(forked && told) && !(await inbox()).some((item) => item.thread === fork.id),
 	"answering a fork's inherited question takes it out on the inbox feed",
 	JSON.stringify([fork, heard, await inbox()]),
+)
+const sourceRow = async () =>
+	(await api('GET', '/api/threads')).json.find((one) => one.id === source)
+await until(async () => (await sourceRow()).status === 'blocked')
+const taken = await api('POST', `/api/threads/${fork.id}/withdraw`, {
+	entry: (await view(fork.id)).entries.find((entry) => entry.data.re)?.id,
+})
+check(
+	(await inbox()).some((item) => item.thread === source) &&
+		(await sourceRow()).status === 'blocked' &&
+		taken.status >= 400,
+	"the source thread's own question stays open, and an answer can't be taken back",
+	JSON.stringify([await inbox(), (await sourceRow()).status, taken.json]),
 )
 socket.close()
 

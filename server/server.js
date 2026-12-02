@@ -71,6 +71,7 @@ import {
 	readConfig,
 } from './modules.js'
 import { DEFAULT_VOICE } from '../modules/bots.js'
+import { isReply } from '../client/reply.js'
 import { WebSocketServer } from 'ws'
 import {
 	AGENT,
@@ -123,9 +124,9 @@ const root = path.dirname(import.meta.dirname)
  * @property {{ type: 'image', mimeType: string, data: string }[]} [images]  As pi's ImageContent, base64; the agent sees them with the words.
  * @property {string[]} [to]  Whom it asks: a bot by its home's id, the thread's agent as `model:thinking@runner`; older messages name bots.
  * @property {number} [from]  The thread it came from.
- * @property {number[]} [re]  What it answers: messages here, or with `from`, posts there.
+ * @property {number[]} [re]  What it answers: messages here, or with `from`, posts there; a person's, the questions here it answers.
  * @property {{ conversation: import("@earendil-works/pi-durable").ConversationId, entry: number }} [answer]  The agent's entry it copies.
- * @property {true} [waitingOnPerson]  An agent's explicit question, open until a person next writes.
+ * @property {true} [waitingOnPerson]  An agent's explicit question, open until a person answers it, naming it in `re`, dismisses it, or its asker withdraws it.
  * @property {number} [withdraws]  The question its author asked and takes back, with why in `body`: it closes it.
  * @property {true} [posted]  A bot's own post in a thread it's in, or opens, with its post tool: an agent's, as its answers are.
  * @property {number} [scheduledTask]  The scheduled task that posted it, when its time came: an agent's own instructions
@@ -337,6 +338,103 @@ if (botsByName) {
 	console.log(
 		`converted bots to be known by their home threads; the store as it was is in ${backup}`,
 	)
+}
+
+/**
+ * A store from when a thread held one question, closed by any person's next message or replaced by the next question,
+ * keeps its dismissed question as one id or none. A question is open now until a person answers it by name (`re`) or
+ * dismisses it, beside others. The server converts such a store before it opens it, under its lock and in one
+ * transaction, after a copy of the store goes beside it, so each question stays as it was (`convertQuestions`).
+ */
+const oneQuestion = String.raw`select 1 from documents d join document_revisions r on r.document_id = d.id where d.kind = '"arbe.thread"' and json_type(r.content, '$.dismissed') is not 'array' limit 1`
+const questionsByThread = (() => {
+	if (!existsSync(file)) return false
+	const db = new DatabaseSync(file, { readOnly: true })
+	try {
+		return Boolean(db.prepare(oneQuestion).get())
+	} catch (error) {
+		if (/no such table/.test(error.message)) return false
+		throw error
+	} finally {
+		db.close()
+	}
+})()
+if (questionsByThread) {
+	const backup = [`${file}.before-questions`, `${file}.before-questions-${Date.now()}`].find(
+		(name) => !existsSync(name),
+	)
+	const db = new DatabaseSync(file)
+	try {
+		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
+		unconverted ??= backup
+		db.exec('begin immediate')
+		try {
+			convertQuestions(db)
+			db.exec('commit')
+		} catch (error) {
+			db.exec('rollback')
+			throw error
+		}
+	} finally {
+		db.close()
+	}
+	console.log(
+		`converted questions to stay open until answered or dismissed, several to a thread; the store as it was is in ${backup}`,
+	)
+}
+
+/**
+ * Each question closed the old way stays closed: the person's message that closed it answers it by name, and one a
+ * newer question replaced is dismissed, beside the one dismissed before; one its asker withdrew stays withdrawn.
+ * Questions still open stay open.
+ */
+function convertQuestions(db) {
+	const own = db.prepare(
+		`select id, record -> '$.data' as data from entries where conversation_id = ? and record ->> '$.kind' = 'arbe.message' order by id`,
+	)
+	const parentOf = db.prepare(
+		`select record ->> '$.parent.conversationId' as id, record ->> '$.parent.at' as at from conversations where id = ?`,
+	)
+	/** A thread's messages, a fork's starting with those it shares with its parent */
+	const messages = (thread) => {
+		const parent = parentOf.get(thread)
+		const shared = parent?.id
+			? messages(Number(parent.id)).filter((entry) => entry.id <= Number(parent.at))
+			: []
+		return [...shared, ...own.all(thread)]
+	}
+	const answer = db.prepare(
+		`update entries set record = json_set(record, '$.data.re', json(?)) where id = ?`,
+	)
+	const write = db.prepare(
+		'update document_revisions set content = ? where document_id = ? and seq = ?',
+	)
+	for (const { document_id, seq, content, thread } of db
+		.prepare(
+			`select r.document_id, r.seq, r.content, d.owner_id as thread from document_revisions r join documents d on d.id = r.document_id where d.kind = '"arbe.thread"' and json_type(r.content, '$.dismissed') is not 'array'`,
+		)
+		.all()) {
+		const doc = JSON.parse(content)
+		const dismissed = Number.isSafeInteger(doc.dismissed) ? [doc.dismissed] : []
+		let open
+		for (const { id, data } of messages(thread)) {
+			const message = JSON.parse(data)
+			if (message.waitingOnPerson === true) {
+				if (open !== undefined) dismissed.push(open)
+				open = id
+			} else if (message.withdraws !== undefined) {
+				if (message.withdraws === open) open = undefined
+			} else if (isReply(message) && open !== undefined) {
+				answer.run(JSON.stringify([open]), id)
+				open = undefined
+			}
+		}
+		doc.dismissed = [...new Set(dismissed)]
+		write.run(JSON.stringify(doc), document_id, seq)
+	}
+	// The read tables' replies are made again from the messages as they are now
+	if (db.prepare(`select 1 from sqlite_master where name = 'arbe_projection'`).get())
+		db.exec(`update arbe_projection set state = 'broken: questions converted'`)
 }
 
 function convertFromAde(db) {
@@ -691,8 +789,8 @@ const Thread = defineDoc({
 		paused: false,
 		/** Messages waiting for the director's pick: no agent takes them as context until it's routed them */
 		unpicked: [],
-		/** With inbox on, the open question dismissed from it: its message id */
-		dismissed: null,
+		/** With inbox on, the questions dismissed from it: their message ids */
+		dismissed: [],
 		/** A store from before bots had ids, converted: each bot name its older messages say, to the key it went under */
 		aliases: null,
 		/** The conversation its trail's steps go in, from its first; a fork starts its own */
@@ -814,7 +912,8 @@ const Admit = defineTask({
 			const before = people(Math.min(...held) - 1)
 			const joined =
 				!plain && before.length === 1 && `[Every message above without a tag is ${before[0]}'s.]`
-			const say = (entry) => said(entry, plain && person(row, entry))
+			const asked = await questionsAnswered(threadId, mine)
+			const say = (entry) => said(entry, plain && person(row, entry), asked)
 			const told = catchUp ? await catchUp(threadId, mine, agent, say) : mine.map(say).join('\n\n')
 			const text = [note, joined, told].filter(Boolean).join('\n\n')
 			const images = mine.flatMap((entry) => entry.data.images ?? [])
@@ -1989,7 +2088,7 @@ const fresh = ({ kind, data }) =>
 	!data.answer &&
 	!data.error &&
 	!data.shell &&
-	!data.re &&
+	!(data.re && data.conversation) &&
 	!data.scheduledTask &&
 	!data.stopped
 
@@ -2431,9 +2530,13 @@ async function faulted({ task, reason }) {
 
 // ── Read views: threads, lists, people ────────────────────────────────────
 
+/** Whether a question waits on a person in the thread: the tables' `facts` say none, else its messages say which */
+const questionWaits = async (id, row, facts) =>
+	Boolean(openQuestions && (!facts || facts.question) && (await openQuestions(id, row)).length)
+
 /** A thread's own status, or when idle, `done` or `error` for an answer its reader hasn't read in a thread they wrote in; with no reader, anyone's read counts */
 async function status(id, row, busy, reader, facts = undefined, asked = undefined) {
-	if (asked ?? (facts ? facts.question : await openQuestion?.(id, row))) return 'blocked'
+	if (asked ?? (await questionWaits(id, row, facts))) return 'blocked'
 	const { reads } = row
 	const now = busiest(busy.map((job) => job.status))
 	if (now !== 'idle') return now
@@ -2507,7 +2610,7 @@ async function threadRow(
 	facts = undefined,
 	names = undefined,
 ) {
-	const { reads, hidden, dismissed: _, picks: __, trail: ___, ...row } = await thread(id)
+	const { reads, hidden, picks: __, trail: ___, ...row } = await thread(id)
 	const busy = all.filter((job) => job.thread === id)
 	const agents = await agentsIn(
 		row,
@@ -2516,7 +2619,7 @@ async function threadRow(
 		facts,
 		names && { live: homes ?? (await homesOf?.()) ?? {}, all: names },
 	)
-	const asked = Boolean(facts ? facts.question : await openQuestion?.(id, row))
+	const asked = await questionWaits(id, row, facts)
 	const rowStatus = await status(id, { ...row, reads }, busy, reader, facts, asked)
 	return {
 		id,
@@ -2575,7 +2678,7 @@ const threadList = async (reader, archived = false) =>
  * What a list's rows read of each thread's messages and agents, from the read model's tables in a few queries, for
  * every thread but a fork, whose messages before it forked are its parent's: `latest`, the newest message; `said` and
  * `failed`, the newest answer, error or command and whether it failed; `writers`, who wrote there not as an agent;
- * `question`, whether a question waits; and its `agents`' settings by conversation
+ * `question`, whether a question no person answered waits, dismissed or not; and its `agents`' settings by conversation
  */
 function listFacts(all, archived) {
 	const agents = new Map(
@@ -2583,7 +2686,7 @@ function listFacts(all, archived) {
 			({ conversation_id, ...settings }) => [conversation_id, settings],
 		),
 	)
-	const waiting = new Set(openQuestions?.(all))
+	const waiting = new Set(unanswered?.(all))
 	const rows = all(
 		`with facts as (select threads.id,
 			(select max(id) from arbe_messages where thread_id = threads.id) as latest,
@@ -3001,6 +3104,7 @@ async function postEntry(id, author, input) {
 		},
 	)
 	mayAsk(to, command)
+	const re = await answering(id, input.re, command)
 	const result = await once(requestId, `post ${id}`, async (tx) => {
 		// The draft this message was written in goes with its send, so a reload or another device never brings it back
 		const draft = requestId && (await tx.doc(Draft, draftOf(id, author), null))
@@ -3018,6 +3122,7 @@ async function postEntry(id, author, input) {
 						...(images ? { images } : {}),
 						...(to.length ? { to } : {}),
 						...(picked ? { picked } : {}),
+						...(re ? { re } : {}),
 					},
 					{ steer: input.steer === true, direct, unlessPaused: solo },
 				)
@@ -3036,6 +3141,29 @@ async function postEntry(id, author, input) {
 		return result
 	})
 	return answerOf(result)
+}
+
+/** The questions a person's message answers, as its `re` names them: each one still open in this thread */
+async function answering(id, re, command) {
+	if (re === undefined) return undefined
+	if (command) throw new Error('A command answers no question')
+	if (!Array.isArray(re) || !re.length || !re.every(Number.isSafeInteger))
+		throw new Error('re is the ids of the questions it answers')
+	const open = new Set((await openQuestions?.(id, await thread(id)))?.map((entry) => entry.id))
+	for (const asked of re)
+		if (!open.has(asked)) throw new Error(`Question ${asked} isn't open in this thread`)
+	return [...new Set(re)]
+}
+
+/** The questions people's `messages` answer, each by its id to its first line, which the agent reads with the answer */
+async function questionsAnswered(id, messages) {
+	const ids = new Set(messages.flatMap(({ data }) => (byAgent(data) ? [] : (data.re ?? []))))
+	const asked = new Map()
+	for (const question of ids) {
+		const found = await latestMessage(id, (entry) => entry.id === question)
+		asked.set(question, (found?.data.body ?? '').trim().split('\n')[0])
+	}
+	return asked
 }
 
 /** A message as it was sent: its images, its body, and the command a body starting `$ ` runs */
@@ -3190,6 +3318,7 @@ async function withdraw(threadId, author, messageId) {
 			throw new Error(`No message ${messageId} in this thread`)
 		if (entry.data.author !== author || !fresh(entry))
 			throw new Error('Only its author can take a message back')
+		if (entry.data.re) throw new Error("An answer can't be taken back; answer the question again")
 		const row = await tx.doc(Thread, threadId)
 		const taken = []
 		for (const recipient of Object.values(row.agents)) {
@@ -3799,8 +3928,6 @@ const core = {
 		for (const hook of spentHooks)
 			await hook(thread, purpose, reply).catch((error) => console.error(error))
 	},
-	/** With inbox on, a thread's open `ask_person` message, else undefined; inside a commit, before its writes, with its `tx` */
-	openQuestion: (id, row, tx) => openQuestion?.(id, row, tx),
 	lastAsked,
 	recipients,
 	seat,
@@ -3912,9 +4039,10 @@ const instructionsOf = hook('instructionsOf')
 const botNames = hook('botNames')
 const homesOf = hook('homesOf')
 const expand = hook('expand')
-const openQuestion = hook('openQuestion')
-/** Each thread with an open question, from the read model's tables: `all(sql, ...params)` answers rows */
+/** With inbox on, a thread's open `ask_person` messages, oldest first */
 const openQuestions = hook('openQuestions')
+/** Each thread with a question no person answered, from the read model's tables: `all(sql, ...params)` answers rows */
+const unanswered = hook('unanswered')
 const spentHooks = modules.flatMap((module) => module.spent ?? [])
 compactAt = hook('compactAt')
 /** An outside service's POST to /hooks/:id, on a listener of its own; none without a module that takes it */
