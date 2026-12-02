@@ -94,6 +94,7 @@ POST   /api/invites {name, share?}     the owner's: {name, key, link, message, f
 POST   /api/share {share}              the owner's: save the Tailscale link for future invite messages, or clear it with an empty string
 DELETE /api/invites/:name              the owner's: from the next request the key opens nothing, their sockets close, their runners'
                                        keys go and the scheduled tasks that run as them end
+POST   /api/backup                     the owner’s: {folder}, an absolute path on the server's machine, new or empty; writes a consistent copy of the store and arbe.json there, readable only by the server's user, as {folder, files: [{file, bytes}], ms}; 409 when it holds anything
 POST   /api/restart                    the owner’s: {restarts}, whether the server starts again in place or stops
 POST   /api/update                     the owner’s: stages the newest release, or has a global install's package manager
                                        fetch the newest, and restarts into it if there's one; 409 from a checkout
@@ -333,6 +334,7 @@ arbe threads
 arbe read 3
 arbe wait 3                             # waits for its agents, then prints the answers
 arbe stop 3
+arbe backup ~/arbe-backup               # the store and arbe.json, copied while it runs
 ```
 
 It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; a tailnet login alone gives no access. `arbe link`, on the server's machine, prints a link that brings a browser in as the owner, and with `--qr` a QR code of it for a phone to scan.

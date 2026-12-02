@@ -17,7 +17,18 @@ import {
 	watch as watchFiles,
 	writeFileSync,
 } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import {
+	chmod,
+	lstat,
+	mkdir,
+	mkdtemp,
+	open,
+	readFile,
+	rename,
+	stat,
+	writeFile,
+} from 'node:fs/promises'
+import { Worker } from 'node:worker_threads'
 import { pipeline } from 'node:stream/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
@@ -4146,6 +4157,10 @@ const routes = /** @type {[string, Function][]} */ ([
 				servePort,
 			}
 		},
+		'POST /api/backup': async (req) => {
+			ownerOnly(req, 'Only the owner backs up the house')
+			return backup(field((await input(req)).folder, 'folder'))
+		},
 		'POST /api/restart': (req) => {
 			ownerOnly(req, 'Only the owner restarts the server')
 			return restartSoon('updating')
@@ -5687,6 +5702,77 @@ async function saveSettings({ modules: wanted = {}, memory, director, bots, owne
 	return { saved: settings.file, ...restartSoon('settings saved') }
 }
 /** Restarts once this request is answered; where the runtime can't restart in place, it stops */
+/**
+ * `arbe backup <folder>`: the store as one consistent file, copied while the house runs, and arbe.json, into a new
+ * folder on this machine. No owner key, runner keys, .env, old backups or checkouts; it still holds every message and
+ * hook secret, so only its owner can read it. SQLite's `VACUUM INTO` reads one snapshot, in a worker so the house
+ * keeps answering. Both files go into a staging folder of this request's own beside it, synced, and that folder is
+ * renamed into place last: a backup cut short never looks whole, and one already there is never replaced.
+ */
+async function backup(folder) {
+	if (!path.isAbsolute(folder)) throw new Error('folder must be an absolute path')
+	folder = path.resolve(folder)
+	const taken = () =>
+		Object.assign(new Error(`${folder} already holds something; pick a new folder`), {
+			status: 409,
+		})
+	const there = await lstat(folder).catch(() => null)
+	if (there && !(there.isDirectory() && !readdirSync(folder).length)) throw taken()
+	await mkdir(path.dirname(folder), { recursive: true })
+	const staging = await mkdtemp(
+		path.join(path.dirname(folder), `.${path.basename(folder)}.partial-`),
+	)
+	const started = Date.now()
+	try {
+		await chmod(staging, 0o700)
+		const store = path.join(staging, 'arbe.sqlite')
+		await new Promise((resolve, reject) => {
+			const worker = new Worker(
+				`const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+				const { workerData } = process.getBuiltinModule('node:worker_threads')
+				const db = new DatabaseSync(workerData.file, { readOnly: true })
+				try { db.prepare('vacuum into ?').run(workerData.store) } finally { db.close() }`,
+				{ eval: true, workerData: { file, store } },
+			)
+			worker.once('error', reject)
+			worker.once('exit', (code) =>
+				code === 0 ? resolve(undefined) : reject(new Error(`backup stopped: ${code}`)),
+			)
+		})
+		const config = (await readConfig()).file
+		const settings = await readFile(config).catch((error) => {
+			if (error.code === 'ENOENT') return Buffer.from('{}\n')
+			throw error
+		})
+		await writeFile(path.join(staging, 'arbe.json'), settings, { mode: 0o600, flag: 'wx' })
+		for (const one of [store, path.join(staging, 'arbe.json')]) {
+			await chmod(one, 0o600)
+			const handle = await open(one, 'r')
+			await handle.sync()
+			await handle.close()
+		}
+		// Onto nothing or an empty folder only: one that filled meanwhile, another backup's, makes this fail
+		await rename(staging, folder).catch((error) => {
+			throw ['ENOTEMPTY', 'EEXIST', 'ENOTDIR', 'EISDIR'].includes(error.code) ? taken() : error
+		})
+		const parent = await open(path.dirname(folder), 'r')
+		await parent.sync().finally(() => parent.close())
+	} catch (error) {
+		rmSync(staging, { recursive: true, force: true })
+		throw error
+	}
+	return {
+		folder,
+		files: await Promise.all(
+			['arbe.sqlite', 'arbe.json'].map(async (name) => ({
+				file: path.join(folder, name),
+				bytes: (await stat(path.join(folder, name))).size,
+			})),
+		),
+		ms: Date.now() - started,
+	}
+}
+
 function restartSoon(why) {
 	const restarts = typeof process.execve === 'function'
 	setTimeout(

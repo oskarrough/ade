@@ -61,6 +61,7 @@ server/
     renameRunner                      a runner's new name (POST /api/runners/:name/rename, `arbe runner rename`): keys, agents, picks and the own runner's name move in one commit, modules' `renamedRunner` (bots, scheduled tasks) with them; protocol.js `rename` keeps the live connection, runner.js `renamed` its key file
     promptOf                          the instructions and tools an agent's last request ran on, from its context at that answer: GET /api/conversations/:id/prompt
     saveSettings, restartSoon, restart, connectSelf   settings, restart (POST /api/restart), the server's own machine as a runner
+    backup                            POST /api/backup, `arbe backup <folder>`: VACUUM INTO in a worker, then arbe.json
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf, fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild

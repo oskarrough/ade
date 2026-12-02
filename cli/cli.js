@@ -55,9 +55,22 @@ const usage = `arbe [--server url] <command>
                    QR code
   uninvite <name>  take the invite back: its key opens nothing from the next request
   invites          who holds an invite
+  backup <folder>  copy the store and arbe.json into a new folder on the house's machine, safe while it
+                   runs, readable only by you; no owner key, runner keys or .env. To restore, see the README
   import <runner> [session]
                    with pi-sessions on: list the pi sessions in the runner's folder (--dir for another),
                    or start a new thread from one, by id or path, and print "thread N"; --title names it`
+
+/** Bytes as a person reads them: 1.4 GB, 12 KB */
+const size = (bytes) => {
+	for (const [unit, at] of /** @type {const} */ ([
+		['GB', 1e9],
+		['MB', 1e6],
+		['KB', 1e3],
+	]))
+		if (bytes >= at) return `${(bytes / at).toFixed(1)} ${unit}`
+	return `${bytes} B`
+}
 
 /** A link as a QR code in half-height blocks, its light squares in the terminal's text colour, for a dark terminal */
 const qr = (link) => renderUnicodeCompact(link, { border: 2 })
@@ -448,6 +461,12 @@ const commands = {
 	async uninvite() {
 		await api('DELETE', `/api/invites/${encodeURIComponent(rest[0] ?? '')}`)
 		console.log(`${rest[0]}'s invite is taken back`)
+	},
+	async backup() {
+		if (!rest[0]) throw new Error('back up into which folder?')
+		const { files, ms } = await api('POST', '/api/backup', { folder: path.resolve(rest[0]) })
+		for (const { file, bytes } of files) console.log(`wrote ${file} (${size(bytes)})`)
+		console.log(`in ${(ms / 1000).toFixed(1)} s`)
 	},
 	async invites() {
 		const { invites } = await api('GET', '/api/invites')
