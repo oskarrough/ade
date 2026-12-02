@@ -1,7 +1,8 @@
 // arbe desktop: arbe in its own window. One window around an arbe server's URL
 // that remembers where it was, sends other sites to the browser, waits with a
 // page of its own while the server is down, turns threads that finish or ask
-// you something into the system's notifications, and updates itself.
+// you something into the system's notifications, keeps to the tray when
+// closed, and updates itself.
 //
 //	go run . -url http://localhost:3000
 //
@@ -377,6 +378,7 @@ var tryNow = make(chan struct{}, 1)
 // TryNow flips the page straight back into Starting arbe and kicks the startup
 // loop to start the house again.
 func (Desktop) TryNow() {
+	stoppedByHand.Store(false)
 	boot.retry()
 	select {
 	case tryNow <- struct{}{}:
@@ -659,6 +661,14 @@ func main() {
 	key := takeKey()
 	mygo.Bind(Desktop{})
 	mygo.App.OnQuit(func() { stopWaking() })
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
+	mygo.App.OnQuitCanceled(func() { quitting = false })
+	// The Dock's icon brings back a window closed to the tray (macOS)
+	mygo.App.OnActivate(func(visible bool) {
+		if !visible {
+			showWindow()
+		}
+	})
 	// The starting page, its fonts and arbe's styles, which it can't load from
 	// arbe while arbe is down
 	files, _ := fs.Sub(startingFiles, "starting")
@@ -698,7 +708,7 @@ func main() {
 		}
 
 		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:           "arbe desktop",
+			Title:           "Arbe",
 			Width:           1280,
 			Height:          860,
 			MinWidth:        360,
@@ -721,13 +731,15 @@ func main() {
 		win.OnFocus(func() { focused.Store(true); mygo.ClearNotifications(); wantLook() })
 		win.OnBlur(func() { focused.Store(false) })
 		// Open where you left off next time, as a browser tab would.
-		win.OnClose(func(*mygo.CloseEvent) {
+		win.OnClose(func(e *mygo.CloseEvent) {
 			if last := win.Page().URL(); sameOrigin(last) && !switching.Load() {
 				s := loadSettings()
 				s.URL, s.Last = origin, last
 				saveSettings(s)
 			}
+			closeToTray(e)
 		})
+		makeTray()
 
 		page := win.Page()
 		go waitForServer(start)
@@ -771,8 +783,7 @@ func main() {
 		if win == nil {
 			return
 		}
-		win.Restore()
-		win.Focus()
+		showWindow()
 		if switching.Load() {
 			return
 		}
@@ -785,12 +796,7 @@ func main() {
 			mygo.RunOnMain(func() { _ = win.Page().LoadURL(target) })
 		}()
 	})
-	mygo.App.OnSecondInstance(func(args []string, dir string) {
-		if win != nil {
-			win.Restore()
-			win.Focus()
-		}
-	})
+	mygo.App.OnSecondInstance(func(args []string, dir string) { showWindow() })
 
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

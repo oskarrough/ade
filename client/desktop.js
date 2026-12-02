@@ -1,8 +1,8 @@
 /**
- * What arbe desktop adds to the page: its window's buttons kept clear of, its own right-click menus, its version and
- * updates. In a browser there's no `window.mygo`, and none of it.
+ * What arbe desktop adds to the page: its window's buttons kept clear of, its own right-click menus, notifications, its
+ * version and updates. In a browser there's no `window.mygo`, and none of it.
  */
-import { createSignal } from 'solid-js'
+import { createEffect, createRoot, createSignal } from 'solid-js'
 import { report } from './notice.js'
 
 const mygo = /** @type {any} */ (window).mygo
@@ -83,3 +83,25 @@ export const installShellUpdate = () => mygo.call('Desktop.InstallUpdate')
 export const joinHouse = mygo ? () => mygo.call('Desktop.JoinHouse').catch(report) : null
 /** Points the app at the house an invite link or address names, starting it again there; null in a browser */
 export const setServer = mygo ? (link) => mygo.call('Desktop.SetServer', link) : null
+
+/**
+ * Tells the app when a thread finishes, fails or starts waiting for you, from the thread list the socket keeps current;
+ * the app shows it as a notification unless its window has the focus. A thread is told only on a change it was seen
+ * before, so the list's first arrival tells nothing.
+ */
+export function notifyChanges(rows) {
+	if (!mygo) return
+	const seen = new Map()
+	const said = { blocked: 'Waiting for you', done: 'Done', error: 'Failed' }
+	createRoot(() =>
+		createEffect(rows, (list) => {
+			for (const row of list) {
+				const before = seen.get(row.id)
+				seen.set(row.id, row.status)
+				if (before === undefined || before === row.status || !said[row.status]) continue
+				if (row.status === 'blocked' || before === 'working')
+					mygo.call('Desktop.Notify', row.id, row.title, said[row.status]).catch(() => {})
+			}
+		}),
+	)
+}

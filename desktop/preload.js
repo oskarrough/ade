@@ -1,6 +1,6 @@
-// Runs in the arbe page before its own scripts. arbe has no notifications of its
-// own, so this watches the thread list the page fetches anyway and tells the
-// app when a thread finishes or starts waiting for you.
+// Runs in the arbe page before its own scripts: marks the page as the app's,
+// keeps its theme, and stands in for the clipboard. Notifications come from
+// the page itself (client/desktop.js notifyChanges).
 ;(() => {
 	/** The app's runtime, which MyGo puts on every page before this runs */
 	const { mygo } = /** @type {any} */ (window)
@@ -36,31 +36,5 @@
 		const tell = () => mygo.call('Desktop.Theme', root.dataset.theme || '').catch(() => {})
 		tell()
 		new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
-	}
-	const seen = new Map()
-	let primed = false
-	const watch = (rows) => {
-		for (const row of rows) {
-			const before = seen.get(row.id)
-			seen.set(row.id, row.status)
-			if (!primed || before === row.status) continue
-			if (row.status === 'blocked')
-				mygo.call('Desktop.Notify', row.id, row.title, 'Waiting for you')
-			else if (before === 'working' && row.status !== 'working')
-				mygo.call('Desktop.Notify', row.id, row.title, 'Done')
-		}
-		primed = true
-	}
-	const fetch = window.fetch
-	window.fetch = function (input, init) {
-		const answer = fetch.call(this, input, init)
-		const path = new URL(input instanceof Request ? input.url : String(input), location.href)
-			.pathname
-		if (path === '/api/threads')
-			answer
-				.then((response) => response.clone().json())
-				.then((rows) => Array.isArray(rows) && watch(rows))
-				.catch(() => {})
-		return answer
 	}
 })()

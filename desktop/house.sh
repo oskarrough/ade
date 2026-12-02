@@ -1,8 +1,8 @@
 # arbe desktop's house: starts, updates or tells the state of the arbe server and runner it started, in a login shell
 # on the machine (inside WSL on Windows). main.go puts HOUSE_DIR, HOUSE_COMMAND, HOUSE_PORT, the window's server's
 # port, and HOUSE_SCRIPT, this script's own text, above it. The first line it prints is "<WSL distro>:<log file>", the
-# last the state: running, stopped, started, installing or updating; for key, the owner key.
-# It keeps the process group, a token and the port in the pid file; stop it with kill -TERM -- -<pid>, its first word.
+# last the state: running, elsewhere, stopped, started, installing or updating; for key, the owner key.
+# It keeps the process group, a token and the port in the pid file; stop ends it, as kill -TERM -- -<pid>, its first word.
 # Its default command, arbe, runs the arbe checkout in HOUSE_DIR, else the app's own copy, never an arbe on PATH: arbe's
 # newest release from GitHub in $own/arbe, and Node from nodejs.org in $own/node when the shell has no Node 24 or
 # newer. update stages a newer release in $own/arbe.next, never main; the
@@ -26,15 +26,23 @@ setup="$state/house.setup"
 # The house this app started: the process in the pid file, alive, carrying the token start gave it; nothing else counts
 ours() {
 	[ -r "$pidfile" ] || return 1
-	read -r pid token port < "$pidfile" || return 1
+	read -r pid token port started < "$pidfile" || return 1
+	[ "${port:-}" = - ] && port=
 	[ -n "$pid" ] && kill -0 "$pid" 2> /dev/null || return 1
 	if [ -r "/proc/$pid/environ" ]; then
 		tr '\0' '\n' < "/proc/$pid/environ" | grep -qx "ARBE_DESKTOP_HOUSE=$token"
 	else
-		# macOS has no /proc: a process leading its own group, as setsid made it
-		[ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ]
+		# macOS has no /proc: a process leading its own group, as setsid made it, that started when the house did, so a
+		# pid used again by something else isn't taken for it
+		[ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ] && [ -n "${started:-}" ] && [ "$(began "$pid")" = "$started" ]
 	fi
 }
+
+# When process $1 started, as ps tells it
+began() { ps -o lstart= -p "$1" | sed 's/^ *//'; }
+
+# The house this app started, on the window's server's port: the only one stop ends and status calls running
+here() { ours && [ -n "${port:-}" ] && [ "$port" = "${HOUSE_PORT:-}" ]; }
 
 # Whether the house runs the app's own arbe rather than one the user installed
 # The default command, arbe, never means whatever arbe comes first on PATH: it's the arbe checkout the house starts
@@ -241,6 +249,22 @@ again() {
 	"$@" env HOUSE_DIR="$HOUSE_DIR" HOUSE_COMMAND="$HOUSE_COMMAND" HOUSE_PORT="${HOUSE_PORT:-}" HOUSE_SHELL="${HOUSE_SHELL:-}" HOUSE_SCRIPT= sh "$state/house.sh" "$action" >> "$log" 2>&1 < /dev/null &
 }
 
+# Ends the house's process group: TERM, then KILL after $1 seconds
+end_house() {
+	kill -TERM -"$pid" 2> /dev/null
+	tries=0
+	while kill -0 -"$pid" 2> /dev/null && [ $tries -lt $(($1 * 4)) ]; do
+		sleep 0.25
+		tries=$((tries + 1))
+	done
+	kill -KILL -"$pid" 2> /dev/null && sleep 0.5
+	if kill -0 -"$pid" 2> /dev/null; then
+		echo "Process group $pid is still running" >&2
+		return 1
+	fi
+	rm -f "$pidfile" "$setup"
+}
+
 case "${1:-status}" in
 start)
 	if ours; then
@@ -272,7 +296,7 @@ start)
 	command -v mise > /dev/null && group="$group mise exec --"
 	# The token goes in first, so the process carries it while mise installs tools, before it runs anything of arbe's
 	again run env ARBE_DESKTOP_HOUSE="$token" $group
-	echo "$! $token ${HOUSE_PORT:-}" > "$pidfile"
+	echo "$! $token ${HOUSE_PORT:--} $(began $!)" > "$pidfile"
 	sleep 1
 	if ! ours; then
 		echo "arbe stopped right after starting. Log: $log" >&2
@@ -350,18 +374,18 @@ update)
 cancel-setup)
 	# First-time setup only, as run marked it; a house with arbe set up serves agents, and keeps running
 	if ours && [ "$(cat "$setup" 2> /dev/null)" = "$token" ]; then
-		kill -TERM -"$pid" 2> /dev/null
-		tries=0
-		while kill -0 -"$pid" 2> /dev/null && [ $tries -lt 20 ]; do
-			sleep 0.25
-			tries=$((tries + 1))
-		done
-		kill -KILL -"$pid" 2> /dev/null && sleep 0.5
-		if kill -0 -"$pid" 2> /dev/null; then
-			echo "Process group $pid is still running" >&2
-			exit 1
-		fi
-		rm -rf "$pidfile" "$setup" "$release.staging" "$own/node.next"
+		end_house 5 || exit 1
+		rm -rf "$release.staging" "$own/node.next"
+	fi
+	echo stopped
+	;;
+stop)
+	# The tray's Stop arbe: the house this app started on this server's port, as kill -TERM on the pid file does
+	if here; then
+		end_house 30 || exit 1
+	elif ours; then
+		echo "The arbe this app started runs on port ${port:-unknown}, not this server's" >&2
+		exit 1
 	fi
 	echo stopped
 	;;
@@ -420,6 +444,7 @@ login)
 	fi
 	;;
 *)
-	if ours; then echo running; else echo stopped; fi
+	# elsewhere: the house this app started, on another port than the window's server
+	if here; then echo running; elif ours; then echo elsewhere; else echo stopped; fi
 	;;
 esac

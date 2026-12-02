@@ -2,6 +2,9 @@
 
 ## 0.1.16
 
+- Closing the window tucks Arbe into the tray, so notifications keep arriving. Click the icon to open it again; right-click for Restart, Stop the house or Start the house, and Quit Arbe, which leaves the house running so agents finish their work.
+- Notifications for threads that finish, fail or wait for you arrive again.
+- The house's controls are in the tray, in Settings → House and in Cmd-K by name; the window is called Arbe.
 - The app icon file is 60 KB instead of 1.2 MB, so the installer and the update window carry less.
 
 ## 0.1.15

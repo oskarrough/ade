@@ -200,7 +200,11 @@ func startHouse() bool {
 	houseMu.Lock()
 	defer houseMu.Unlock()
 	h := loadHouse()
-	if !h.starts() {
+	if stoppedByHand.Load() {
+		boot.fail(stoppedNote, true)
+		return false
+	}
+	if !startAsked.Swap(false) && !h.starts() {
 		boot.fail("", false)
 		return false
 	}
@@ -405,7 +409,7 @@ func tooOld(release, need string) {
 	mygo.RunOnMain(func() {
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{
 			Parent:  win,
-			Title:   "arbe desktop",
+			Title:   "Arbe",
 			Message: "arbe " + release + " needs a newer arbe desktop",
 			Detail: fmt.Sprintf("It needs arbe desktop %s or newer, and this is %s. Until arbe desktop updates, arbe stays on the release it has.",
 				need, mygo.App.Version()),

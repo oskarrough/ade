@@ -20,7 +20,9 @@ import {
 	sidebarReady,
 	titleOf,
 	threadOf,
+	threadRows,
 } from './server.js'
+import { notifyChanges } from './desktop.js'
 import { sideOf, toggleShown } from './side.js'
 import { Dot } from './dot.js'
 import { System } from './system.js'
@@ -170,3 +172,4 @@ function Client() {
 }
 
 render(Client, document.getElementById('stage'))
+notifyChanges(() => threadRows().open)
