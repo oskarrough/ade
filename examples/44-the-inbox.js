@@ -84,9 +84,12 @@ const dismissed = await api('POST', `/api/threads/${ship}/inbox`, {
 items = await inbox()
 const row = (await api('GET', '/api/threads')).json.find((one) => one.id === ship)
 check(
-	dismissed.status === 201 && items.length === 0 && row.status === 'blocked',
+	dismissed.status === 201 &&
+		items.length === 0 &&
+		row.status === 'blocked' &&
+		row.kind === 'question',
 	'dismissing hides the question without answering it',
-	JSON.stringify([dismissed.json, items, row.status]),
+	JSON.stringify([dismissed.json, items, row.status, row.kind]),
 )
 
 await post(ship, 'ask: tomorrow, then?')

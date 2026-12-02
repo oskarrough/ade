@@ -6,8 +6,8 @@
 export const on = true
 
 /**
- * Each runner hears the threads a commit touched, as its owner's list has them: `{id, title, agents, status}` for one
- * its agents work in, answered or failed, `{id}` for one that's none of those now; and all of them once it's online.
+ * Each runner hears the threads a commit touched, as its owner's list has them: `{id, title, agents, status, kind}` for
+ * one its agents work in, wait in, answered or failed, `{id}` for one that's none of those now; and all of them once it's online.
  * One telling at a time, so an older one never lands after a newer one.
  */
 export function server({ runners, known, threadIds, threadRows, threadMatch }) {
@@ -24,8 +24,8 @@ export function server({ runners, known, threadIds, threadRows, threadMatch }) {
 						.filter((agent) => agent.to?.runner === name)
 						.map((agent) => agent.name)
 						.join(' ')
-					return agents && ['working', 'done', 'error'].includes(thread.status)
-						? { id, title: thread.title, agents, status: thread.status }
+					return agents && ['working', 'blocked', 'done', 'error'].includes(thread.status)
+						? { id, title: thread.title, agents, status: thread.status, kind: thread.kind }
 						: { id }
 				})
 				runners.tell(name, { op: 'status', threads })
@@ -78,6 +78,7 @@ export function runner({ name, server }) {
 				String(thread.id),
 				report({
 					state: thread.status,
+					kind: thread.kind,
 					id: thread.id,
 					title: text(`#${thread.id} ${thread.title}`, 192),
 					msg: text(thread.agents, 2048),

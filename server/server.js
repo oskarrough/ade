@@ -2429,8 +2429,8 @@ async function faulted({ task, reason }) {
 // ── Read views: threads, lists, people ────────────────────────────────────
 
 /** A thread's own status, or when idle, `done` or `error` for an answer its reader hasn't read in a thread they wrote in; with no reader, anyone's read counts */
-async function status(id, row, busy, reader, facts = undefined) {
-	if (facts ? facts.question : await openQuestion?.(id, row)) return 'blocked'
+async function status(id, row, busy, reader, facts = undefined, asked = undefined) {
+	if (asked ?? (facts ? facts.question : await openQuestion?.(id, row))) return 'blocked'
 	const { reads } = row
 	const now = busiest(busy.map((job) => job.status))
 	if (now !== 'idle') return now
@@ -2513,7 +2513,8 @@ async function threadRow(
 		facts,
 		names && { live: homes ?? (await homesOf?.()) ?? {}, all: names },
 	)
-	const rowStatus = await status(id, { ...row, reads }, busy, reader, facts)
+	const asked = Boolean(facts ? facts.question : await openQuestion?.(id, row))
+	const rowStatus = await status(id, { ...row, reads }, busy, reader, facts, asked)
 	return {
 		id,
 		...row,
@@ -2529,6 +2530,8 @@ async function threadRow(
 		/** Whether it has work, whatever its status shows: an open question doesn't hide a running command */
 		busy: busy.length > 0,
 		status: rowStatus,
+		/** What a blocked thread waits for, in the Program Status Protocol's words: `question` while a person must answer; none while only its runner is offline */
+		kind: asked ? 'question' : undefined,
 		unread: ['done', 'error'].includes(rowStatus),
 		/** The id of its newest message, which sorts threads by latest activity; its own id before it has one */
 		latest:
