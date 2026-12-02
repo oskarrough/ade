@@ -22,20 +22,57 @@ const version = JSON.parse(
 const SAVE = 500
 
 /**
- * The actions agents get, as the starter kit's schemas (scripts/vendor-canvas-agent.js writes them), asking for less:
- * no `note`, the kit's memo to its own agent, which arbe's agents don't read back; and of an update, only what changes
+ * The actions agents get, as the starter kit's schemas (scripts/vendor-canvas-agent.js writes them), cut to what arbe
+ * does: no freehand, lines or unknown shapes, no `intent` or `note`, the kit's memos to its own agent, and of each shape
+ * only the fields `created` and `updated` read, so nothing an agent sends is silently ignored
  */
-const ACTIONS = JSON.parse(
-	readFileSync(new URL('./agent/actions.schema.json', import.meta.url), 'utf8'),
-	(key, value) => {
-		// An update names what changes; the rest stays as it is
-		if (value?.properties?._type?.const === 'update')
-			for (const shape of value.properties.update.anyOf)
-				shape.required = shape.required.filter((name) => ['_type', 'shapeId'].includes(name))
-		if (!value?.required) return value
-		return { ...value, required: value.required.filter((name) => name !== 'note') }
+const HONOURED = {
+	create: {
+		arrow: ['_type', 'shapeId', 'fromId', 'toId', 'text', 'color'],
+		text: ['_type', 'shapeId', 'x', 'y', 'text', 'color', 'maxWidth'],
+		note: ['_type', 'shapeId', 'x', 'y', 'text', 'color'],
+		geo: ['_type', 'shapeId', 'x', 'y', 'w', 'h', 'text', 'color', 'fill'],
 	},
-)
+	update: {
+		arrow: ['_type', 'shapeId', 'text', 'color'],
+		text: ['_type', 'shapeId', 'x', 'y', 'text', 'color'],
+		note: ['_type', 'shapeId', 'x', 'y', 'text', 'color'],
+		geo: ['_type', 'shapeId', 'x', 'y', 'w', 'h', 'text', 'color'],
+	},
+}
+const ACTIONS = (() => {
+	const schema = JSON.parse(
+		readFileSync(new URL('./agent/actions.schema.json', import.meta.url), 'utf8'),
+	)
+	for (const action of schema.anyOf) {
+		const { properties } = action
+		delete properties.intent
+		action.required = action.required.filter((name) => name !== 'intent')
+		const kind = properties._type.const
+		const key = { create: 'shape', update: 'update' }[kind]
+		if (!key) continue
+		properties[key].anyOf = properties[key].anyOf.flatMap((shape) => {
+			const type = shape.properties._type.const ?? 'geo'
+			const keep = HONOURED[kind][type]
+			if (!keep) return []
+			const required =
+				kind === 'update'
+					? ['_type', 'shapeId']
+					: shape.required.filter((name) => keep.includes(name))
+			const { description: _description, ...rest } = shape
+			return [
+				{
+					...rest,
+					properties: Object.fromEntries(
+						Object.entries(shape.properties).filter(([name]) => keep.includes(name)),
+					),
+					required,
+				},
+			]
+		})
+	}
+	return schema
+})()
 const ALONE = ['create', 'update', 'delete', 'move', 'label']
 
 /** The starter kit's shape types and tldraw's geo kinds, both ways (its convertFocusedShapeToTldrawShape) */
@@ -282,7 +319,7 @@ export function server(core) {
 	const canvasAct = defineTool({
 		name: 'canvas_act',
 		description:
-			"Change your thread's canvas, in order: create, update, delete, move and label. Refer to shapes by the shapeId canvas_look gives; an arrow made with fromId and toId stays joined to them. Give labels room: a shape too small grows when someone opens the canvas. Answers what each action did and the shapes as they landed.",
+			"Change your thread's canvas, in order: create, update, delete, move and label. Refer to shapes by the shapeId canvas_look gives; an arrow joins two shapes by fromId and toId and stays joined to them. Give labels room: a shape too small grows when someone opens the canvas. Answers what each action did and the shapes as they landed.",
 		parameters: obj({ actions: arr(ACTIONS) }),
 		replay: 'unsafe',
 		execute: async ({ actions }, api) => {
