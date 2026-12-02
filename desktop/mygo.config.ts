@@ -11,7 +11,8 @@ const released = /^## (\d+\.\d+\.\d+\S*)/m.exec(
 const version = process.env.GITHUB_ACTIONS ? released : `${released}-local`
 
 export default {
-	name: 'arbe desktop',
+	name: 'Arbe',
+	/** The update files, installers and download links keep the name they had, so installs keep finding them */
 	slug: 'arbe-desktop',
 	identifier: 'run.arbe.desktop',
 	version,

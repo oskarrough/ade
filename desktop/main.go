@@ -650,6 +650,49 @@ func untilReady(home bool) (waited bool) {
 	return true
 }
 
+// moveFromArbeDesktop moves what the app kept while it was called arbe
+// desktop to Arbe's folders, once, before anything reads them: its settings,
+// the webview's storage and window places, its cache, and on macOS its logs.
+// One Arbe already has with settings in it stays; one without, made by a
+// start before the move could happen, goes aside as "Arbe.before-move". A
+// move that fails, as on Windows while arbe desktop still runs, is tried
+// again at the next start.
+func moveFromArbeDesktop() {
+	const was = "arbe desktop"
+	name := mygo.App.Name()
+	if name == was {
+		return
+	}
+	var parents []string
+	if dir, err := os.UserConfigDir(); err == nil {
+		parents = append(parents, dir)
+	}
+	if dir, err := os.UserCacheDir(); err == nil {
+		parents = append(parents, dir)
+	}
+	if home, err := os.UserHomeDir(); err == nil && runtime.GOOS == "darwin" {
+		parents = append(parents, filepath.Join(home, "Library", "Logs"))
+	}
+	for _, parent := range parents {
+		old, now := filepath.Join(parent, was), filepath.Join(parent, name)
+		if _, err := os.Stat(old); err != nil {
+			continue
+		}
+		if _, err := os.Stat(now); err == nil {
+			if _, err := os.Stat(filepath.Join(now, "settings.json")); err == nil || parent != parents[0] {
+				continue
+			}
+			if err := os.Rename(now, now+".before-move"); err != nil {
+				log.Printf("couldn't move %s aside: %v", now, err)
+				continue
+			}
+		}
+		if err := os.Rename(old, now); err != nil {
+			log.Printf("couldn't move %s to %s: %v", old, now, err)
+		}
+	}
+}
+
 func main() {
 	flagHouse := flag.String("house", "", `start arbe in this folder when it's down, e.g. ~/sites/arbe2 ("off" never does)`)
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "arbe")`)
@@ -659,6 +702,10 @@ func main() {
 
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
+	}
+	// A build from source keeps its settings apart from the installed app's
+	if !mygo.IsDev() {
+		moveFromArbeDesktop()
 	}
 	key := takeKey()
 	mygo.Bind(Desktop{})

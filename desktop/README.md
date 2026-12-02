@@ -1,4 +1,4 @@
-# arbe desktop
+# Arbe, the app
 
 arbe in its own window: the page an arbe server serves, in the system's webview (WebView2 on Windows, WebKitGTK on Linux, WKWebView on macOS), with its own name and icon. It's a small Go app on [mygo](https://mygo.run); the client stays as it is, with no build step.
 
@@ -16,13 +16,13 @@ Changes to arbe itself need none of this: the window loads the client from the s
 
 ## The house
 
-When the window's address is on this machine (localhost) and nothing answers, arbe desktop starts arbe itself by default: on Windows inside WSL, elsewhere directly, in a login shell, so it finds node and arbe as your terminal does. You can turn that off or switch to another server in the House menu.
+When the window's address is on this machine (localhost) and nothing answers, Arbe starts the house itself by default: on Windows inside WSL, elsewhere directly, in a login shell, so it finds node and arbe as your terminal does. You can turn that off or switch to another server in the House menu.
 
 On Windows it wakes WSL first and gives it two minutes to boot. When WSL can't start, Couldn't start arbe says why in words you can act on: WSL isn't installed (`wsl --install`), it has no Linux yet (`wsl --install -d Ubuntu`), or virtualization is off; anything else shows what WSL said. A start that runs out of time says so, rather than a bare exit status.
 
 If arbe isn't installed there, the app keeps its own: the first start fetches arbe's newest release (a `v*` tag, never main) and its packages into `~/.local/share/arbe-desktop/arbe`, and Node into `~/.local/share/arbe-desktop/node` when the shell has no Node 24 or newer. That takes a minute or so, and the waiting page shows each step. At the same times as it looks for its own update, the app looks for a newer release and readies it in `arbe.next` beside that copy; the page offers Update, and the restart, or the house's next start, swaps it in. Nothing needs installing first.
 
-A release goes in only if its files match the signature in its tag, made with the update key below, so neither GitHub nor anyone between can hand the app other code. It also has to fit: a release names the oldest arbe desktop it works in, `engines["arbe-desktop"]` in its package.json, and an older app keeps the release it has and says it needs updating, with a button that opens its update window. The release it replaced stays in `arbe.old` until the new one is listening; if it stops before that, the house goes back to `arbe.old` and passes that release over until there's a newer one. Settings shows both versions, arbe's and the app's.
+A release goes in only if its files match the signature in its tag, made with the update key below, so neither GitHub nor anyone between can hand the app other code. It also has to fit: a release names the oldest Arbe app it works in, `engines["arbe-desktop"]` in its package.json, and an older app keeps the release it has and says it needs updating, with a button that opens its update window. The release it replaced stays in `arbe.old` until the new one is listening; if it stops before that, the house goes back to `arbe.old` and passes that release over until there's a newer one. Settings shows both versions, arbe's and the app's.
 
 Models are pi's: the runner uses the logins pi keeps in `~/.pi/agent/auth.json`. While the house's runner has only echo, the model picker offers "Log in to a model", which opens pi in a terminal (your own pi, or the one that came with arbe); type `/login` there, and the picker lists the models once you're back in the window. The server keeps running when you close the window, so agents finish their work. It starts arbe on the server's own port. If arbe already answers there, it starts nothing; anything else answering there gets the error page, never the window.
 
@@ -32,12 +32,18 @@ On a first launch with nothing answering on localhost, the app asks first: Start
 
 To update, the page's Update button restarts the server in place when its code changed or a newer release is ready, wherever it was started, and reloads once it's back. The house's controls live in three places that call the same code: the tray's menu, Settings → House, and Cmd-K, where each goes by its name. Settings → House has arbe's version and whether it's up to date, with Update when one waits, What changed, Restart, and in the app Start arbe when it's down (on by default, and turning it back on starts it at once if nothing answers), Open house log, with startup crashes: `~/.local/state/arbe-desktop/house.log` (in WSL on Windows), and Join another house. Cmd-K has all of these, Update and restart, Stop the house and Quit Arbe. Settings' and Cmd-K's Restart restart whatever server the window shows, for its owner, as Settings always did; the tray's Restart and Stop the house, and Cmd-K's Stop the house, which only the owner sees, act only on the house this app started. Start the house lives in the tray and in the error page's Try again: while the house is down there's no arbe page, and so no Cmd-K. The House menu (in the menu bar on macOS, beside the usual Edit and View; Alt or F10 on Windows) keeps Start arbe when it's down, Join another house… and Open house log too. `house.sh` keeps the house's process group, a token and its port in `~/.local/state/arbe-desktop/house.pid`; to stop it, Stop the house, or `kill -TERM -- -<pid>` with that file's first word.
 
-What it runs lives in `house.json` beside the app's settings (`%AppData%\arbe desktop` on Windows): `start`, `dir` (default `~`) and `command`. Without a command it runs arbe by its path, never whatever `arbe` comes first on the shell's PATH: the arbe checkout in `dir`, if it is one, else its own copy. Or set it once from a terminal:
+What it runs lives in `house.json` beside the app's settings (`%AppData%\Arbe` on Windows): `start`, `dir` (default `~`) and `command`. Without a command it runs arbe by its path, never whatever `arbe` comes first on the shell's PATH: the arbe checkout in `dir`, if it is one, else its own copy. Or set it once from a terminal:
 
 ```
-"arbe desktop.exe" -house ~/sites/arbe2 -house-command "SERVE_PORT=3001 arbe"
-"arbe desktop.exe" -house off
+Arbe.exe -house ~/sites/arbe2 -house-command "SERVE_PORT=3001 arbe"
+Arbe.exe -house off
 ```
+
+## Its name
+
+It's Arbe: `name` in `mygo.config.ts` names the window, the exe, the installer, the Start menu and Dock entry and the settings folder. Its first start moves the settings arbe desktop kept (`%AppData%\arbe desktop`, `~/.config/arbe desktop`, `~/Library/Application Support/arbe desktop`, and the cache and macOS log folders beside them) to Arbe's (main.go moveFromArbeDesktop). The update files, installers and download links keep `slug`, arbe-desktop, so the links below stay the same.
+
+An install from when it was arbe desktop doesn't update into Arbe: an update keeps the exe that runs, so on Windows `Arbe.exe` would land beside `arbe desktop.exe`, and the Start menu would keep opening the old one, which offers the same update again. Uninstall it, which quits it too, and install Arbe once from the links below. Linux's and macOS's update in place (the Mac's bundle keeps its file name, arbe desktop.app). Quit arbe desktop before Arbe's first start: one still running writes its settings to the old folder. A build from source (`go run .`, `mygo dev`) moves nothing.
 
 ## Run it from source
 
@@ -86,5 +92,5 @@ and belongs in the password manager too. Installed apps take only updates signed
 The apps aren't code-signed.
 
 - Windows: running a downloaded installer, SmartScreen says "Windows protected your PC" with "Unknown publisher". Click "More info", then "Run anyway". Updates the app installs itself don't ask again.
-- macOS: an app from another Mac is signed ad hoc, and Gatekeeper refuses it: "Apple could not verify "arbe desktop" is free of malware". Open it once from System Settings › Privacy & Security › Open Anyway. Signing and notarizing take an Apple Developer ID.
+- macOS: an app from another Mac is signed ad hoc, and Gatekeeper refuses it: "Apple could not verify "Arbe" is free of malware". Open it once from System Settings › Privacy & Security › Open Anyway. Signing and notarizing take an Apple Developer ID.
 - Linux asks nothing.

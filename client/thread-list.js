@@ -198,7 +198,7 @@ function GetApp() {
 				content=${() => html`
 					<img
 						src="/icons/app.png"
-						alt="arbe desktop, a thread and its sidebar"
+						alt="The Arbe app, a thread and its sidebar"
 						width="640"
 						height="400"
 					/>

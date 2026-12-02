@@ -410,10 +410,10 @@ func tooOld(release, need string) {
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{
 			Parent:  win,
 			Title:   "Arbe",
-			Message: "arbe " + release + " needs a newer arbe desktop",
-			Detail: fmt.Sprintf("It needs arbe desktop %s or newer, and this is %s. Until arbe desktop updates, arbe stays on the release it has.",
+			Message: "arbe " + release + " needs a newer Arbe app",
+			Detail: fmt.Sprintf("It needs the Arbe app %s or newer, and this is %s. Until the Arbe app updates, the house stays on the release it has.",
 				need, mygo.App.Version()),
-			Buttons:       []string{"Update arbe desktop", "Later"},
+			Buttons:       []string{"Update the Arbe app", "Later"},
 			DefaultButton: 0,
 			CancelButton:  1,
 		})

@@ -97,7 +97,7 @@ export function restartUpdate() {
 /** What a waiting update brings: how many commits since the server started, the staged release, or arbe desktop's
  * newer app */
 const updateHead = () => {
-	if (!restarts()) return `arbe desktop ${shellUpdate()} is out`
+	if (!restarts()) return `The Arbe app ${shellUpdate()} is out`
 	if (server().staged) return `arbe ${shortCommit(server().staged)} is ready`
 	if (server().install?.newest && !server().stale)
 		return `arbe ${shortCommit(server().install.newest)} is out`
@@ -240,7 +240,7 @@ export function VersionRows(props) {
 				>
 				<small
 					>${() =>
-						[desktopVersion() && `arbe desktop ${desktopVersion()}`, standing(checked())]
+						[desktopVersion() && `Arbe app ${desktopVersion()}`, standing(checked())]
 							.filter(Boolean)
 							.join('. ') || 'The version this house runs.'}</small
 				>

@@ -216,7 +216,7 @@ fetch_arbe() {
 	fi
 	need="$(node -p 'require(process.argv[1]).engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? ""' "$staging/package.json")"
 	if too_old "$need"; then
-		echo "arbe $tag needs arbe desktop $need or newer, and this is $HOUSE_SHELL: update arbe desktop, and arbe follows" >&2
+		echo "arbe $tag needs the Arbe app $need or newer, and this is $HOUSE_SHELL: update the Arbe app, and the house follows" >&2
 		rm -rf "$staging"
 		return 3
 	fi

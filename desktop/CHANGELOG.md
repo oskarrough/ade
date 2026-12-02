@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.17
+
+- The app is called Arbe: its window, installer, Start menu and Dock entry, and the sender of its notifications. Your settings come along. An install of arbe desktop doesn't update into it by itself: uninstall it and install Arbe once.
+- Messages that tell the app from the server call them the Arbe app and the house.
+
 ## 0.1.16
 
 - Closing the window tucks Arbe into the tray, so notifications keep arriving. Click the icon to open it again; right-click for Restart, Stop the house or Start the house, and Quit Arbe, which leaves the house running so agents finish their work.

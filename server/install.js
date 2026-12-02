@@ -113,8 +113,8 @@ export function copyAt(root) {
 		return {
 			release: String(release.tag),
 			commit: release.commit ? String(release.commit) : commitIn(root),
-			what: "arbe desktop's release",
-			update: 'Update, in arbe desktop',
+			what: "the Arbe app's release",
+			update: 'Update, in the Arbe app',
 		}
 	const packed = commitIn(root)
 	if (packed)

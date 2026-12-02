@@ -15,7 +15,7 @@ const versionLabel = () => {
 	const arbe = server().release ?? server().commit?.slice(0, 7)
 	const desktop = desktopVersion()
 	const platform = /** @type {any} */ (navigator).userAgentData?.platform ?? navigator.platform
-	return [arbe && `arbe ${arbe}`, desktop && `arbe desktop ${desktop}`, platform]
+	return [arbe && `arbe ${arbe}`, desktop && `Arbe app ${desktop}`, platform]
 		.filter(Boolean)
 		.join(' · ')
 }
