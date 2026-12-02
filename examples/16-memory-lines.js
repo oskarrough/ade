@@ -147,9 +147,11 @@ check(
 	'every line request holds the 512-dash ruler',
 )
 const trimmed = bl.find((x) => x.l === 0 && x.i === 2)
+const written = trimmed?.text.split(' ') ?? []
 check(
-	trimmed?.size <= 512 && trimmed?.text.endsWith('TOOLONG'),
+	trimmed?.size <= 512 && written.length > 2 && written.at(-1) === written[1],
 	'an oversized line is trimmed at a word boundary, without another call',
+	trimmed?.text,
 )
 
 const grouped = await thread('batch')

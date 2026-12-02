@@ -43,5 +43,5 @@
 ## House
 
 - Lens reviews yesterday's roughest thread at 9; Dawn briefs at 8.
-- Astra keeps the feature map. Post each change that lands to thread 145064 with no `to`: it reaches the agent already there, Astra; Astra isn't a bot you can address by name.
+- Astra keeps the feature map. Post each change that lands to thread 15396 ("ade feature map") with no `to`: it reaches the agent already there, Astra; Astra isn't a bot you can address by name.
 - Sharing a house means sharing its runners. Roles are a convenience, not a security line.
