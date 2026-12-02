@@ -54,7 +54,6 @@ server/
     Invites, invite, uninvite, guests, closeSockets   invites, the only way in besides the owner's: keys with names, GET/POST/DELETE /api/invites; POST /api/link, the owner link, which `arbe link` prints, and ownerLink, the server's `open` line as it starts, with lib/util.js `unreachable` when nothing reaches it; reachableAt/servedAt, the address links carry (Serve's tailnet name, a Tailscale Service's first for the owner's own, else the request's unless only localhost; `fix` 'service' when only a Service serves it; GET /api/invites and POST /api/runners `address`, null when nobody else can reach the house); keepKey, the key cookie; inviteMessage, what the owner sends a friend, with the Tailscale share link saveShare keeps in arbe.json (POST /api/share, or POST /api/invites `share`) and tailscaleMachine, this machine's admin page; cli.js `invite` (--share, --qr), `uninvite`, `invites`
     newKey                            a new runner or invite key; a request key derives it, so a retry gets it again
     fromAgent, agentPeer              an agent's command on this machine (runner.js sets ARBE_AGENT_OF) writes nothing
-    ownerByLogin                      an owner login through Serve without the owner key reads but writes nothing
     exampleShed                       the walkthrough's example thread (POST /api/threads/shed)
     routes                            every HTTP route
     agents/, agentRows, agentRow, liveOf, followLive, cutOf, covers   `agents/<id>` feed view: a thread's agents' turns, cuts and live work
@@ -149,8 +148,8 @@ client/                  the web client, Solid 2, no build (README.md there)
     turnsOf, cutOf       turns, and the newest compaction cut
     timesOf              when deliveries went out and entries were written
     summary              a closed turn's one line
-    Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (askedHere) and its reply; placed where the answer landed
-    answersIn, answerOf  a post's answer from the thread it asked
+    Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply; placed where the answer landed
+    answersIn            a post's answer from the thread it asked
     LASTING, lastingOf   tool calls shown as their own rows
     Changed, Fold, wordDiff   a bot rewriting itself, as a word diff
     Turn, Step, Call     a turn, opened into steps
@@ -170,7 +169,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent.js               agent labels and live work: doing, agentTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered
   runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
-  bot.js                 BotSettings, Prompt (See what the bot or agent gets), ForgetBot, new bot, botThreads, botMenu, BotCard
+  bot.js                 BotSettings, Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
   version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionRows (House's version, whether it's up to date, and Update); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
@@ -180,7 +179,7 @@ client/                  the web client, Solid 2, no build (README.md there)
                          Ring, LastRun, Controls, ScheduledTaskSet, ScheduledRun
   clock.js               when a scheduled task runs, shared with the server: nextRun, runsAfter, lastRun, wall, instant
   jump.js                Jump (Cmd-K), openJump, go; the thread in view's section is thread-list.js threadMenu, ALSO its synonyms; Settings and Scheduled tasks open through settings.js `openSettings` and schedule.js `openScheduled`
-  theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, openThemeMenu, ThemeMenu
+  theme.js               Auto/Light/Dark, chosen from Cmd-K's Choose theme: theme, chooseTheme, THEMES
   usage.js               Usage, Mix, Days, ThreadUsage
   inbox.js               Inbox, brief, questionName, Question (a line, opened one at a time to the body and a composer that answers it), Failed, Finished, Meta, RecapLine
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
@@ -246,7 +245,7 @@ Where a feature lives:
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
-- Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu, thread.js messageMenu, bot.js botMenu.
+- Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
 - What happened in a thread: server.js trailed (writes, in each step's commit) and trail (reads), util.js stepText, cli.js `trail`, client trail.js. What changes about a thread, a bot or a scheduled task is a step written where it changes: startThread, setTitleIn, archiveIn, setPaused, setTools, setUp, reconfigure, forkThread, bots.js write and remove, schedule.js make, fire and abort.
 - The house as SQL: read.js, server.js `read` (made right after Pi opens), listFacts, messageIds and `close`, which has read.stop tell the tables of every commit, docs/server.md.
 - A page behind its arbe: version.js watchVersion, server.js GET /api/changes, client server.js `behind` (reloads by itself when hidden or idle)/`changes`, version.js `FootUpdate` in thread-list.js; settings.js `openVersion` opens What changed in Settings, `openRunners` (the foot's `RunnersButton` and Jump) its Runners; up to date, its `Version` line and the newest twenty commits, or an installed house's release notes.

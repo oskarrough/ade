@@ -38,7 +38,7 @@ The director, the part that picks who answers, is now one director made from arb
 
 ### 3. Not me
 
-Someone else runs their own, without my help. The question: is it really portable? The one-command install and the export that writes every thread out as Markdown or JSON, readable without arbe installed, are both done.
+Someone else runs their own, without my help. The question: is it really portable? The one-command install is done.
 
 Invites are built, switched off until someone needs them. A public address is planned, not built. An installed house now updates only to tagged releases, with that release's notes, instead of tracking main.
 
