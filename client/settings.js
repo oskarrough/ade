@@ -185,6 +185,13 @@ export function Settings() {
 				onChoose=${choose}
 				onConfigure=${choose}
 			/>`
+	/** Whether TypeSafe's Jev picks, as the server runs: model picks off, the key set, or the model below instead */
+	const jevNote = () =>
+		running('director', 'picks') === false
+			? 'Model picks are off: director.picks is false in arbe.json. Set it to true and restart to turn them on.'
+			: running('director', 'jev')
+				? 'TypeSafe’s Jev picks who answers, so the model below isn’t used.'
+				: 'Not set up, so the model below picks instead. The director works better with Jev: put TYPESAFE_API_KEY in ~/.config/arbe/.env and restart.'
 	const ABOUT = {
 		bots: 'Agents with a name and a home thread, called into any thread with @.',
 		memory: 'One short line per message, so an agent reads the lines instead of every word.',
@@ -306,6 +313,7 @@ export function Settings() {
 			label: 'Director',
 			find: () => [
 				{ id: 'director', label: 'Director', text: ABOUT.director },
+				{ id: 'director-jev', label: 'Jev', text: 'typesafe jev picks key' },
 				{ id: 'director-model', label: 'Model', text: 'director picks with' },
 				{
 					id: 'director-context',
@@ -327,6 +335,12 @@ export function Settings() {
 				html`<ul class="rows">
 					${moduleRow('director', 'Director', ABOUT.director)}
 					<${Show} when=${() => moduleOn('director')}>
+						<li data-find="director-jev">
+							<div>
+								<span>Jev</span>
+								<small>${jevNote}</small>
+							</div>
+						</li>
 						${modelRow('director', 'Model', 'Picks who answers. A small, quick model does it best.')}
 						${directorRow('context', 'Reads the last', 'How much of the thread it weighs.', 'messages', 1)}
 						${directorRow('timeout', 'Gives up after', 'Then nobody is picked.', 'seconds', 1)}

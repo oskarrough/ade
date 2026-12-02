@@ -552,9 +552,10 @@ export function server(core) {
 		/** A pick keeps its thread working, so Stop shows */
 		work: [Pick.definition.name],
 		turns: true,
-		/** The model it picks with as written (DIRECTOR_MODEL's when set), empty for Haiku or Luna on each thread's runner */
+		/** The model it picks with as written (DIRECTOR_MODEL's when set), empty for Haiku or Luna on each thread's runner; `jev` whether TypeSafe's Jev picks instead, never the key */
 		settings: {
 			picks,
+			jev: Boolean(process.env.TYPESAFE_API_KEY),
 			model: name ?? '',
 			context,
 			timeout: timeoutMs / 1000,
