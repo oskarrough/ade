@@ -9,6 +9,7 @@ import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
 import { desktopVersion, installShellUpdate, shellUpdate } from './desktop.js'
 import { Icon } from './icons.js'
+import { lasted } from './time.js'
 
 const REPO = 'https://github.com/oskarrough/arbe2'
 /** This browser's newest version seen: a device's state, like the sidebar width, not a person's */
@@ -105,6 +106,22 @@ const updateHead = () => {
 	return `${count} change${count === 1 ? '' : 's'} since you restarted`
 }
 
+/** Where this house stands against a newer arbe: what Update brings; up to date, as a checkout's server running its
+ * code on disk or a global install's last look at GitHub; or that the look failed. A release leaves it to arbe desktop,
+ * so says nothing. `checked` is the freshest last look the page knows. */
+const standing = (checked) => {
+	if (updateShown()) return updateHead()
+	const { stale, staged, install, release } = server()
+	if (stale || staged || install?.newest) return 'An update is waiting for the owner to restart'
+	if (install) {
+		if (!checked) return "Hasn't checked for updates yet"
+		if (checked.error) return `Couldn't check for updates: ${checked.error}`
+		return `Up to date, checked ${lasted(checked.at) ? `${lasted(checked.at)} ago` : 'just now'}`
+	}
+	if (release) return ''
+	return "Up to date with its checkout: the code on disk is what's running"
+}
+
 /** Where a subject's headline ends and the quieter line under it starts: a colon or semicolon, or a comma before "and"
  * or "but" opening a clause of its own ("…, and Restart sits in What changed"), the joining word dropped */
 const SPLIT = /[:;] |, (?:and|but) (?=[A-Z]|(?:a|an|the|its|each|every|your|any|one|so) )/
@@ -195,6 +212,16 @@ export function WhatChanged() {
  * changed, which opens its page */
 export function VersionRows(props) {
 	const update = restartUpdate()
+	// Pages hear of a look only when its outcome changes, so the time comes from asking
+	const [asked, setAsked] = createSignal(null)
+	onSettled(() => {
+		if (server().install)
+			api('/api/server').then((info) => setAsked(info.install?.checked ?? null), report)
+	})
+	const checked = () => {
+		const heard = server().install?.checked
+		return (asked()?.at ?? 0) > (heard?.at ?? 0) ? asked() : heard
+	}
 	return html`<li data-find="version">
 			<div>
 				<span
@@ -206,7 +233,7 @@ export function VersionRows(props) {
 				>
 				<small
 					>${() =>
-						[desktopVersion() && `arbe desktop ${desktopVersion()}`, updateShown() && updateHead()]
+						[desktopVersion() && `arbe desktop ${desktopVersion()}`, standing(checked())]
 							.filter(Boolean)
 							.join('. ') || 'The version this house runs.'}</small
 				>
