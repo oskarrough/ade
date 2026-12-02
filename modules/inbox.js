@@ -1,13 +1,13 @@
 /**
- * Agents can leave a question for a person; the thread waits on them until a person next writes, while the agent
- * goes on with its own work. A newer question replaces the older one. Every open question also lists in one inbox,
+ * Agents can leave a question for a person; the thread waits on them until a person replies, while the agent
+ * goes on with its own work. A thread holds one open question: a newer one, whoever asks it, replaces the older one. Every open question also lists in one inbox,
  * answered from there. On by default; MODULES=-inbox turns it off.
  *
  * `GET /api/inbox` answers what needs you, most pressing first. Open questions, newest first:
  * `{thread, kind: 'question', question, asker}`, `question` being the thread's `ask_person` message as the thread holds
- * it and `asker` the conversation of the agent that asked, whom an answer goes to. A question stays until someone other
- * than the agent that asked writes in its thread - a person, or another agent answering on their behalf; the asking
- * agent's own later turns don't count. Everyone sees it; the trail says who closed it. Then, for you alone and only in threads you
+ * it and `asker` the conversation of the agent that asked, whom an answer goes to. A question stays until a person
+ * replies in its thread (isReply) or dismisses it: no agent's message closes it, the asker's or another's, nor a
+ * scheduled task's run posted in a person's name. Everyone sees it; the trail says who answered it. Then, for you alone and only in threads you
  * wrote in, the ones the sidebar dots as failed or unread, newest first: `{thread, kind: 'failed' | 'answered', message}`,
  * the message behind it. Those leave once you read the thread (`POST /api/threads/:id/read`), which is also how to
  * dismiss one. `POST /api/threads/:id/inbox {dismiss: <message id>}` hides that question without
@@ -16,6 +16,7 @@
 import { obj, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { writtenTo } from '../lib/util.js'
+import { isReply } from '../client/reply.js'
 
 export const on = true
 
@@ -23,7 +24,7 @@ export function server(core) {
 	const askPerson = defineTool({
 		name: 'ask_person',
 		description:
-			"Leave the person a decision only they can make. Returns at once; their reply arrives later as a message. The question waits in their inbox and in this thread until someone else next writes here; if it's still undecided after that, call ask_person again instead of saying it's in their inbox.",
+			"Leave the person a decision only they can make. Returns at once; their reply arrives later as a message. The question waits in their inbox and in this thread until they answer or dismiss it; a newer ask_person in this thread, yours or another agent's, replaces it. If they dismissed it and it still matters, ask again instead of saying it's in their inbox.",
 		parameters: obj({
 			body: str({
 				description:
@@ -46,7 +47,7 @@ export function server(core) {
 					output: [
 						{
 							type: 'text',
-							text: 'Asked. It waits in their inbox and in this thread until someone else next writes here; if still undecided after that, ask again. Go on with whatever does not depend on the answer, or end your turn; their reply arrives as a message.',
+							text: 'Asked. It waits in their inbox and in this thread until they answer or dismiss it. Go on with whatever does not depend on the answer, or end your turn; their reply arrives as a message.',
 						},
 					],
 				}
@@ -136,45 +137,35 @@ export function server(core) {
 	}
 
 	/**
-	 * The thread's open question: its newest `ask_person` message, unless someone other than the agent that asked has
-	 * written since - a person, or another agent answering for them; the asking agent's own later turns don't count.
-	 * With `tx`, read in that commit; with `before`, as it stood before that message. Read back from the thread's end
-	 * only until two have written: whoever asked before them, one of the two has answered.
+	 * The thread's open question: its newest `ask_person` message, unless a person has replied since (isReply). With
+	 * `tx`, read in that commit; with `before`, as it stood before that message.
 	 */
 	async function openQuestion(id, _row, tx, before = Infinity) {
-		const since = new Set()
 		const found = await core.latestMessage(
 			id,
-			({ id, data }) => {
-				if (id >= before) return false
-				if (data.waitingOnPerson === true) return true
-				if (!data.stopped) since.add(data.author)
-				return since.size > 1
-			},
+			({ id, data }) => id < before && (data.waitingOnPerson === true || isReply(data)),
 			undefined,
 			tx,
 		)
-		if (found?.data.waitingOnPerson !== true) return undefined
-		since.delete(found.data.author)
-		return since.size ? undefined : found
+		return found?.data.waitingOnPerson === true ? found : undefined
 	}
-	/** Each thread whose newest question is open, as `openQuestion` finds it, from the read model's tables: no one but
-	 * its asker wrote after it, but to stop */
+	/** Each thread whose newest question is open, as `openQuestion` finds it, from the read model's tables: no person
+	 * replied after it, which there is a message said, not a `$ cmd` */
 	const openQuestions = (all) =>
 		all(
 			`select asked.thread_id as id from arbe_messages asked
 			where asked.kind = 'question'
 				and asked.id = (select max(id) from arbe_messages where thread_id = asked.thread_id and kind = 'question')
 				and not exists (select 1 from arbe_messages later where later.thread_id = asked.thread_id and later.id > asked.id
-					and later.kind != 'stopped' and later.author != asked.author)`,
+					and later.kind = 'said' and later.command is null)`,
 		).map((row) => row.id)
 
 	/**
-	 * When someone other than the asker closes a question, the trail says who. Reading the thread's other entries
-	 * can't happen in the same commit as this one's write, so it's done after, in a commit of its own.
+	 * When a person's reply closes a question, the trail says who. Reading the thread's other entries can't happen in
+	 * the same commit as this one's write, so it's done after, in a commit of its own.
 	 */
 	function posted(tx, threadId, entry) {
-		if (entry.data.waitingOnPerson || entry.data.stopped) return
+		if (!isReply(entry.data)) return
 		core.afterCommit(tx, () =>
 			core
 				.commit((fresh) => noteClosed(fresh, threadId, entry))
@@ -184,7 +175,7 @@ export function server(core) {
 
 	async function noteClosed(tx, threadId, entry) {
 		const question = await openQuestion(threadId, undefined, tx, entry.id)
-		if (question && question.data.author !== entry.data.author)
+		if (question)
 			await core.trailed(tx, threadId, question.id, 'question-answered', { by: entry.data.author })
 	}
 

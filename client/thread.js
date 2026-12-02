@@ -74,6 +74,7 @@ import { copyText, selectedIn } from './desktop.js'
 import { MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { Dot } from './dot.js'
+import { isReply } from './reply.js'
 import { ImportPiSession } from './pi-sessions.js'
 import { report } from './notice.js'
 import { Busy, busy } from './busy.js'
@@ -378,15 +379,12 @@ export function Thread(props) {
 				}
 				return answer ? [question, answer] : [question]
 			})
-			// An agent's question for a person: open while it's the newest and no one but its asker has written since, as the
-			// inbox has it; else answered by whoever wrote first after it
+			// An agent's question for a person: open while it's the newest and no person has replied since, as the inbox has
+			// it; else answered by whoever replied first after it
 			const asks = new Map()
 			for (const [index, entry] of all.entries()) {
 				if (entry.data.waitingOnPerson !== true) continue
-				const by = all
-					.slice(index + 1)
-					.find((later) => !later.data.stopped && later.data.author !== entry.data.author)
-					?.data.author
+				const by = all.slice(index + 1).find((later) => isReply(later.data))?.data.author
 				asks.set(entry.id, by ? { asks: 'answered', answeredBy: by } : { asks: 'asked' })
 			}
 			const lastAsked = all.findLast((entry) => asks.has(entry.id))

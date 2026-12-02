@@ -34,7 +34,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { stepText } from '../lib/util.js'
 
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
-const LOGIC = 2
+const LOGIC = 3
 /** The one version of Pi's tables this reads */
 const PI_SCHEMA = 2
 const DAY = 86_400_000
@@ -301,7 +301,7 @@ const kindOf = (data) =>
 				? 'question'
 				: data.scheduledTask || data.wake
 					? 'scheduled'
-					: data.from || data.posted
+					: data.from || data.posted || data.conversation
 						? 'posted'
 						: data.stopped
 							? 'stopped'

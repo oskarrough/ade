@@ -27,7 +27,7 @@ await scriptedRunner('laptop', (request) => {
 	if (last.role === 'toolResult') return say('asked')
 	if (/fail please\s*$/.test(text(last)))
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'boom' })
-	const told = text(last).match(/^tell (\d+): (.*)$/)
+	const told = text(last).match(/^tell (\d+): (.*)$/m)
 	if (told) return call('post', { thread: Number(told[1]), body: told[2] })
 	const asked = text(last).match(/ask: ([^\n]*)\s*$/)?.[1]
 	return asked ? call('ask_person', { body: asked }) : say(`got: ${text(last)}`)
@@ -61,21 +61,59 @@ check(
 	JSON.stringify(items),
 )
 
-// Another agent answering on the person's behalf closes the question too, and the trail says who
+// Only the person's own reply closes a question: not another agent posting into the thread, nor a scheduled task's run
+// posted in their name. The trail says nothing was answered until they do
 await api('POST', '/api/bots', { name: 'lead', to: 'echo/echo@laptop' })
 const review = await createThread('review')
 await post(review, 'ask: ship friday?')
 const asker = await until(async () => (await inbox()).find((item) => item.thread === review))
 const leadHome = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'lead').home
-await postEntry(leadHome, `tell ${review}: Ship it.`, 'lead')
-await until(async () => !(await inbox()).some((item) => item.thread === review))
-const reviewTrail = (await api('GET', `/api/threads/${review}/trail`)).json
+const trailOf = async () =>
+	(await api('GET', `/api/threads/${review}/trail`)).json.filter(
+		(step) => step.kind === 'question-answered',
+	)
+const stillOpen = async () => {
+	const item = (await inbox()).find((item) => item.thread === review)
+	const row = (await api('GET', '/api/threads')).json.find((one) => one.id === review)
+	return (
+		item?.question.id === asker?.question.id &&
+		row.status === 'blocked' &&
+		(await trailOf()).length === 0
+	)
+}
+await api('POST', '/api/schedule', { thread: review, instructions: 'remind me', in: '1s' })
+await until(async () => {
+	const { entries, busy } = await view(review)
+	const fired = entries.find((entry) => entry.data.scheduledTask)
+	return !busy && fired && entries.findLast((entry) => entry.data.answer)?.id > fired.id
+})
 check(
-	Boolean(asker) &&
-		!(await inbox()).some((item) => item.thread === review) &&
-		reviewTrail.some((step) => step.text === 'answered in thread by lead'),
-	'another agent posting into the thread closes it too, and the trail says who answered',
-	JSON.stringify([asker, reviewTrail.map((step) => step.text)]),
+	await stillOpen(),
+	"a scheduled reminder posted in the person's name leaves the question open, and the trail doesn't call it answered",
+	JSON.stringify([await inbox(), await trailOf()]),
+)
+// The lead asks here; the thread's agent answers it with post, which copies its answer into this thread too
+await postEntry(leadHome, `tell ${review}: tell ${leadHome}: Worker report.`, 'lead')
+await until(async () => {
+	const { entries } = await view(review)
+	const asked = entries.find((entry) => entry.data.from === leadHome)
+	return asked && entries.some((entry) => entry.data.re?.includes(asked.id) && !entry.data.answer)
+})
+check(
+	await stillOpen(),
+	"another agent's post, and the asker's answer to it, leave the question open, and the trail doesn't call it answered",
+	JSON.stringify([await inbox(), await trailOf()]),
+)
+await post(review, 'Friday it is.')
+await until(async () => !(await inbox()).some((item) => item.thread === review))
+const closedBy = await until(async () => (await trailOf())[0])
+check(
+	closedBy.entry === asker.question.id &&
+		closedBy.by ===
+			(await view(review)).entries.find((entry) => entry.data.body === 'Friday it is.')?.data
+				.author,
+	"the person's own reply closes it, and the trail says it was them",
+	JSON.stringify(closedBy),
 )
 
 const dismissed = await api('POST', `/api/threads/${ship}/inbox`, {
