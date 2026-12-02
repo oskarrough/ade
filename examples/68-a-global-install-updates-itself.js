@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { api, base, check, db, done, kill, repo, server } from './lib.js'
+import { api, base, check, db, done, kill, repo, server, until } from './lib.js'
 
 const tmp = path.dirname(db)
 const before = 'a'.repeat(40)
@@ -65,6 +65,16 @@ check(
 		info.install.from === 'example/arbe#stable',
 	'a bun install knows its commit and what it was installed from',
 	JSON.stringify(info.install),
+)
+// GitHub has no example/arbe, so the minute's look fails, and says so instead of passing for up to date
+const looked = await until(
+	async () => (await api('GET', '/api/server')).json.install?.checked,
+	20000,
+)
+check(
+	looked?.at > 0 && Boolean(looked.error) && !info.install.newest,
+	'it says when it last looked for a newer commit, and why that failed',
+	JSON.stringify(looked),
 )
 const said = await update()
 check(said.includes(`now on ${after.slice(0, 7)}`), 'arbe update says which commit came up', said)

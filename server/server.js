@@ -3991,9 +3991,9 @@ async function serverInfo(viewer) {
 		staged: staged?.tag ?? fetched ?? null,
 		/**
 		 * A global install: which package manager installed it, from what, the release tag of the commit it runs if it's
-		 * one, and the newer commit what it was installed from has, if any
+		 * one, the newer commit what it was installed from has, if any, and when it last looked and why that failed
 		 */
-		install: install && { by: install.by, from: install.from, tag, newest: newer },
+		install: install && { by: install.by, from: install.from, tag, newest: newer, checked },
 		/** Who the server takes the asker to be, for showing; it proves nothing */
 		me: viewer,
 		modules: modules.map((module) => module.name),
@@ -4359,17 +4359,25 @@ let fetched = null
 let newer = null
 /** The release a global install runs, once GitHub's tags say its commit is one */
 let tag = null
+/** When the last look ended, and its failure if it failed; null before the first one ends. Pages hear of it only when
+ * the outcome changes, not every minute; a page that shows the time asks for it */
+let checked = null
 if (install) {
 	const look = () =>
 		newestOf(install).then(
 			(found) => {
 				const next = found.newest && found.newest !== install.commit ? found.newest : null
-				if (next === newer && found.tag === tag) return
+				const changed = next !== newer || found.tag !== tag || !checked || checked.error
 				newer = next
 				tag = found.tag
-				feed.touch('server')
+				checked = { at: Date.now(), error: null }
+				if (changed) feed.touch('server')
 			},
-			() => {},
+			(error) => {
+				const changed = checked?.error !== error.message
+				checked = { at: Date.now(), error: error.message }
+				if (changed) feed.touch('server')
+			},
 		)
 	look()
 	setInterval(look, 60_000).unref()

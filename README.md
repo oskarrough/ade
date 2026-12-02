@@ -33,7 +33,7 @@ On a server or a headless box, install the `arbe` command instead:
 npm i -g --allow-git=all 'github:oskarrough/arbe2#semver:*'
 ```
 
-Then `arbe` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm takes the same line as `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. With bun it's `bun add -g oskarrough/arbe2#stable`. Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*'`.
+Then `arbe` starts the server, and `arbe link`, `arbe invite` and the rest work from any folder. pnpm takes the same line as `pnpm add -g 'github:oskarrough/arbe2#semver:*'`. With bun it's `bun add -g oskarrough/arbe2#stable`. Update, in the foot of the thread list, or `arbe update` fetches the newest with the same package manager and restarts into it. It looks for a newer commit every minute; `GET /api/server` has what it found as `install.newest`, and when it last looked, and why that failed if it did, as `install.checked`, so Settings' About arbe can say it's up to date, or that it couldn't tell. To just try it once, `npx --allow-git=all 'github:oskarrough/arbe2#semver:*'`.
 
 > Note, arbe requires that you have [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) logged in to a model provider (`npm i -g @earendil-works/pi-coding-agent`, `pi`, `/login`). The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 
