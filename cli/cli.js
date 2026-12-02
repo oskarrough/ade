@@ -4,6 +4,7 @@ import { defaultTitle } from '../client/title.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
 import { mkdir, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
@@ -27,6 +28,9 @@ const usage = `arbe [--server url] <command>
                    --steer       join the answer being written
                    --no-wait     post and return
                    A message starting with "$ " runs a command on the runner.
+  thread <message> start a thread whose agent works in this shell's folder, and print its link.
+                   It runs on a runner on this machine, outside a box, on that runner's default model;
+                   opening @s ask those bots instead, as in the page
   threads          every thread, with its status and agents
   read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all
   trail <thread>   what happened in it, step by step, or only to one --message id
@@ -243,6 +247,36 @@ async function post() {
 	}
 }
 
+/** `arbe thread`: a launcher, not a chat. Only a runner on this machine outside a box, so a path can't mean another
+ * machine's folder: online first, then the one offering the deepest folder that holds this shell's. Its agent runs
+ * on the runner's default model, as `pi` would there; opening @s ask those bots, as in the page */
+async function start() {
+	const body = rest.join(' ')
+	if (!body) throw new Error('start with what?')
+	const here = process.cwd()
+	const inside = (folder) =>
+		here === folder || here.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
+	const depth = (runner) =>
+		Math.max(-1, ...(runner.folders ?? []).filter(inside).map((folder) => folder.length))
+	const runner = (await api('GET', '/api/runners'))
+		.filter((one) => one.host === os.hostname() && !one.box)
+		.sort((one, other) => other.online - one.online || depth(other) - depth(one))[0]
+	if (!runner)
+		throw new Error(
+			`No runner on this machine (${os.hostname()}) to work in ${here}; start one with \`arbe runner --dir .\``,
+		)
+	const { id, to } = await api('POST', '/api/threads', {
+		title: flags.title ?? defaultTitle(body),
+		body,
+		to: [{ runner: runner.name, dir: here }],
+		key: crypto.randomUUID(),
+	})
+	console.error(
+		`${to?.length ? to.join(', ') : 'nobody'} in ${here.replace(os.homedir(), '~')}${runner.online ? '' : `, once ${runner.name} is online`}`,
+	)
+	console.log(`${flags.server.replace(/\/$/, '')}/?thread=${id}`)
+}
+
 async function lastAsk(id) {
 	for (let last = 50; ; last *= 2) {
 		const { entries } = await api('GET', `/api/threads/${id}?last=${last}`)
@@ -254,6 +288,7 @@ async function lastAsk(id) {
 
 const commands = {
 	post,
+	thread: start,
 	async threads() {
 		for (const thread of await api('GET', '/api/threads'))
 			console.log(

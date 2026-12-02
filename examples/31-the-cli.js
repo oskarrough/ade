@@ -1,6 +1,6 @@
 /** The CLI asks a thread's agent, in a new thread or an old one, and prints its answers as they land */
 import { execFile } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import {
@@ -71,6 +71,29 @@ for (const [folder, what] of [
 
 // Auto-title would rename the threads this lists by name
 await server({ MODULES: '-auto-title' })
+mkdirSync(`${dir}/review`)
+/** `arbe thread` from a folder, as typed in a shell there */
+const launch = (folder, ...words) =>
+	promisify(execFile)(
+		process.execPath,
+		[path.join(repo, 'bin.js'), '--server', base, 'thread', ...words],
+		{
+			cwd: folder,
+			timeout: 8000,
+		},
+	).catch((error) => error)
+// A box offering this very folder still isn't this machine
+const boxed = await runner('boxed', { dir: `${dir}/review`, env: { ARBE_BOX: '1' } })
+const nowhere = await launch(`${dir}/review`, 'look', 'around')
+check(
+	nowhere.code === 1 &&
+		/No runner on this machine/.test(nowhere.stderr) &&
+		!nowhere.stdout &&
+		(await api('GET', '/api/threads')).json.length === 0,
+	'thread with no runner on this machine says so, and starts nothing',
+	JSON.stringify(nowhere),
+)
+boxed.kill()
 const laptop = await runner('laptop')
 await runner('desk')
 
@@ -81,6 +104,33 @@ check(
 	id && first.includes('echo:off@laptop') && first.includes('echo@laptop heard: hello'),
 	'post starts a thread and prints the answer',
 	first,
+)
+
+const piHome = path.join(dir, '..', 'porch-pi')
+mkdirSync(piHome)
+writeFileSync(
+	path.join(piHome, 'settings.json'),
+	JSON.stringify({ defaultProvider: 'echo', defaultModel: 'echo/echo' }),
+)
+await runner('porch', { dir: `${dir}/review`, env: { PI_CODING_AGENT_DIR: piHome } })
+const launched = await launch(`${dir}/review`, 'look', 'around')
+const started = /^http:\/\/[^\s]+\/\?thread=(\d+)\n$/.exec(launched.stdout)?.[1]
+check(
+	started && launched.stderr.includes('@porch in '),
+	"thread prints the new thread's link, and whom it asked where",
+	JSON.stringify(launched),
+)
+check(
+	await until(async () => {
+		const thread = await view(started)
+		return (
+			thread.agents[0]?.to?.runner === 'porch' &&
+			thread.agents[0].to.model === 'echo/echo' &&
+			thread.entries.some((entry) => entry.data.body?.includes('heard: look around'))
+		)
+	}),
+	"its agent works there, on the runner offering the deepest folder that holds it, on that runner's default model",
+	JSON.stringify((await view(started)).agents),
 )
 
 const captured = await output('post', '--to', 'nobody', '--no-wait', 'captured by a script')
@@ -230,7 +280,6 @@ check(
 const nobody = await cli('post', '--thread', id, '--to', 'nobody', 'just a note')
 check(!nobody, '--to nobody posts without waiting for an answer', nobody)
 
-mkdirSync(`${dir}/review`)
 const options = await cli(
 	'post',
 	'--to',
