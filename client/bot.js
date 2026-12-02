@@ -1,7 +1,17 @@
 /** A bot's name, home, the agent it joins as, and instructions. */
 import html from '@solidjs/html'
-import { createEffect, createSignal, For, onSettled, Show, snapshot } from 'solid-js'
 import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	Loading,
+	onSettled,
+	Show,
+	snapshot,
+} from 'solid-js'
+import {
+	api,
 	bots,
 	colorOf,
 	current,
@@ -34,6 +44,8 @@ import { Sure } from './sure.js'
 import { Busy, busy } from './busy.js'
 import { rename } from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
+import { agoNow } from './time.js'
+import { openBotSettings } from './settings.js'
 
 const botFamily = (bot) => new Set(familyOf(bot.home).map((member) => member.id))
 
@@ -135,6 +147,13 @@ export function BotSettings(props) {
 				onInput=${(event) => setInstructions(event.currentTarget.value)}
 				onChange=${() => saveBot(props.bot.name, { instructions: instructions() }).catch(report)}
 			></textarea>
+			<button
+				type="button"
+				class="ghost small prompt-link"
+				onClick=${(event) => props.onPrompt(event)}
+			>
+				See what the bot gets
+			</button>
 			<h3>Model</h3>
 			<button
 				type="button"
@@ -329,5 +348,102 @@ function BotCard(props) {
 				</a>
 			</li>
 		</ul>
+	`
+}
+
+/** Who adds a section, by its key, where the module's name alone wouldn't say */
+const SECTION_LABELS = {
+	instructions: 'Arbe, about the thread',
+	codemode: 'Arbe, about scripts',
+	bot: 'Shared and own instructions',
+	'bot-threads': 'Its other threads and bots',
+	project: 'AGENTS.md and skills',
+}
+/** A last turn's time in a sentence: just now, 4m ago, yesterday, on Mon 3 Nov */
+const when = (time) => {
+	const ago = agoNow(time)
+	if (ago === 'now') return 'just now'
+	if (/^\d/.test(ago)) return `${ago} ago`
+	return ago === 'Yesterday' ? 'yesterday' : `on ${ago}`
+}
+const sectionLabel = (section) =>
+	SECTION_LABELS[section.key] ??
+	(section.from === 'pi'
+		? 'Pi'
+		: section.from
+			? `The ${section.from} module`
+			: `${section.key}, from a module that’s off now`)
+
+/**
+ * The instructions a bot's agent in a thread ran on for its last turn, as the server replays them from the agent's
+ * own conversation at that answer: each section in order, read-only, labelled by who adds it, then its tools
+ */
+export function BotPrompt(props) {
+	const agentHere = () =>
+		threadOf(props.thread)?.agents.find((agent) => agent.name === props.bot.name)
+	const told = createMemo(() => {
+		// Read again as its status moves, so after each of its turns
+		const { conversation, status: _status } = agentHere() ?? {}
+		return conversation === undefined
+			? { at: null, sections: [], tools: [] }
+			: api(`/api/conversations/${conversation}/prompt`)
+	})
+	return html`
+		<div class="bot-prompt">
+			<${Loading} fallback=${html`<p class="mute">Reading what it got…</p>`}>
+				<${Show}
+					when=${() => told().at}
+					fallback=${html`<p class="mute">
+						Nothing yet. It shows here after the bot’s first answer.
+					</p>`}
+				>
+					<p class="mute">
+						From its last turn, ${() => when(told().at)}. Shared instructions are in
+						<a
+							href="#"
+							onClick=${(event) => {
+								event.preventDefault()
+								openBotSettings()
+							}}
+							>Settings</a
+						>.
+					</p>
+					<${For} each=${() => told().sections}
+						>${(section) => html`
+							<details class="fold" open=${section.key === 'bot'}>
+								<summary>
+									<h3>${sectionLabel(section)}</h3>
+									<small
+										>${() =>
+											section.updated
+												? `updated ${when(section.updated)}`
+												: `${section.text.length.toLocaleString()} characters`}</small
+									>
+								</summary>
+								<pre>${section.text}</pre>
+							</details>
+						`}<//
+					>
+					<details class="fold">
+						<summary>
+							<h3>Tools</h3>
+							<small>${() => told().tools.length}</small>
+						</summary>
+						<ul class="rows">
+							<${For} each=${() => told().tools}
+								>${(tool) =>
+									html`<li>
+										<div>
+											<span>${tool.name}</span>
+											<small>${tool.description}</small>
+										</div>
+									</li>`}<//
+							>
+						</ul>
+					</details>
+					<p class="mute">Its model’s provider may add text of its own, which arbe can’t see.</p>
+				<//>
+			<//>
+		</div>
 	`
 }

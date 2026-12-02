@@ -1649,6 +1649,40 @@ button.list-toggle {
 		}
 	}
 
+	.bot > .prompt-link {
+		display: block;
+		margin-top: var(--space-1);
+	}
+
+	/* What a bot gets: a muted lead and foot, then each section folded by who adds it, its text as it was sent. */
+	.bot-prompt {
+		> p {
+			margin: var(--space-2);
+			color: var(--mute);
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
+		}
+
+		details.fold > summary > h3 {
+			margin-inline-end: 0;
+		}
+
+		pre {
+			margin: 0 var(--space-2) var(--space-2);
+			padding: var(--space-2);
+			font-size: var(--text-small);
+			line-height: var(--text-small-line);
+			word-break: normal;
+			overflow-wrap: anywhere;
+			max-height: 60vh;
+			overflow-y: auto;
+		}
+
+		.rows small {
+			white-space: pre-line;
+		}
+	}
+
 	/* A thread's usage in its details reads at the pane's own size: the total a plain line, nothing larger below it. */
 	.thread-usage {
 		font-size: var(--text-ui);

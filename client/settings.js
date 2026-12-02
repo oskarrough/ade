@@ -24,6 +24,8 @@ export const openSettings = () => openPage?.('')
 export const openVersion = () => openPage?.('changes')
 /** Opens Settings on Runners, from the list's foot and Jump */
 export const openRunners = () => openPage?.('runners')
+/** Opens Settings on Bots, where the shared instructions are, from a bot's prompt */
+export const openBotSettings = () => openPage?.('bots')
 /** Opens Settings on Send feedback, from Jump */
 export const openFeedback = () => openPage?.('feedback')
 

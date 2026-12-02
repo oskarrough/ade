@@ -38,6 +38,9 @@ export function Panes(props) {
 			class=${() => ['panes', { beside: props.beside }]}
 			onKeyDown=${(event) => {
 				if (event.key !== 'Escape' || !props.open || !backs()) return
+				// A popover opened over these panes, as Settings from a link here, is what Escape closes
+				const over = [...document.querySelectorAll(':popover-open')]
+				if (over.some((popover) => !popover.contains(event.currentTarget))) return
 				event.preventDefault()
 				event.stopPropagation()
 				props.onBack()

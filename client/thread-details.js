@@ -22,7 +22,7 @@ import {
 	titleOf,
 } from './server.js'
 import { formatAgent, shortLabel } from './agent.js'
-import { BotSettings, botThreads, ForgetBot } from './bot.js'
+import { BotPrompt, BotSettings, botThreads, ForgetBot } from './bot.js'
 import { ThreadItem } from './thread-list.js'
 import { Switch } from './dot.js'
 import { PiSource } from './pi-sessions.js'
@@ -101,8 +101,9 @@ export function DetailsPage(props) {
 			(member) => member === id() || ancestors.has(member) || descendants.has(member),
 		)
 	}
-	// A bot's threads are a page of their own: a bot with hundreds of them must not push the rest off the page
-	const [page, setPage] = createSignal(false)
+	// A bot's threads are a page of their own: a bot with hundreds of them must not push the rest off the page; so is
+	// what it gets, 'prompt'
+	const [page, setPage] = createSignal(/** @type {false | 'threads' | 'prompt'} */ (false))
 	const botFamily = createMemo(() => (bot() ? botThreads(bot()) : { own: [], elsewhere: [] }))
 	/** Every thread around this one: the bot's, or the thread's own line without itself */
 	const others = createMemo(() =>
@@ -185,29 +186,31 @@ export function DetailsPage(props) {
 				closer=${(_) => html`<${SideToggle} id=${id()} />`}
 				open=${page}
 				onBack=${(_event) => setPage(false)}
-				detailTitle="Threads"
+				detailTitle=${() => (page() === 'prompt' ? 'What the bot gets' : 'Threads')}
 				detail=${() =>
-					html`<ul class="thread-family">
-						<${For} each=${pieces}>
-							${(piece) => html`
-								<${PieceItem}
-									piece=${() => piece}
-									open=${() => unfolded().has(piece.thread.id)}
-									onFold=${(_event) => fold(piece.thread.id)}
-								/>
-								<${Show} when=${() => unfolded().has(piece.thread.id)}>
-									<${For} each=${() => piece.threads}>
-										${(member) =>
-											html`<${ThreadItem}
-												thread=${() => member.thread}
-												state=${() => stateOf(member.thread)}
-												depth=${() => member.level}
-											/>`}
-									<//>
+					page() === 'prompt'
+						? html`<${BotPrompt} bot=${bot} thread=${id} />`
+						: html`<ul class="thread-family">
+								<${For} each=${pieces}>
+									${(piece) => html`
+										<${PieceItem}
+											piece=${() => piece}
+											open=${() => unfolded().has(piece.thread.id)}
+											onFold=${(_event) => fold(piece.thread.id)}
+										/>
+										<${Show} when=${() => unfolded().has(piece.thread.id)}>
+											<${For} each=${() => piece.threads}>
+												${(member) =>
+													html`<${ThreadItem}
+														thread=${() => member.thread}
+														state=${() => stateOf(member.thread)}
+														depth=${() => member.level}
+													/>`}
+											<//>
+										<//>
+									`}
 								<//>
-							`}
-						<//>
-					</ul>`}
+							</ul>`}
 			>
 				<${Show}
 					when=${id}
@@ -227,7 +230,7 @@ export function DetailsPage(props) {
 									class="row"
 									aria-label=${() =>
 										`All ${others().length} ${others().length === 1 ? 'thread' : 'threads'}`}
-									onClick=${(_event) => setPage(true)}
+									onClick=${(_event) => setPage('threads')}
 								>
 									<span class="plus" aria-hidden="true"></span>
 									All threads
@@ -267,7 +270,11 @@ export function DetailsPage(props) {
 								>
 									${() => (agent(id()) ? formatAgent(agent(id())) : 'Pick a model')}
 								</button>`}
-							>${(found) => html`<${BotSettings} bot=${() => found} />`}<//
+							>${(found) =>
+								html`<${BotSettings}
+									bot=${() => found}
+									onPrompt=${(_event) => setPage('prompt')}
+								/>`}<//
 						>
 						<h3>Folder</h3>
 						<p class="folder" title="The model picker moves it">
