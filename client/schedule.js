@@ -1220,34 +1220,35 @@ ${() =>
 	`
 }
 
-/** A schedule call's own row in the chat, one quiet line: a clock, who, when, the instructions cut off; opened, whole */
+/** A schedule call's own row in the chat, one plain sentence of what will happen and when, "Arbe will come back once
+ * “Deploy” is done"; opened, the note it left itself */
 export function ScheduledTaskSet(props) {
-	const when = () => {
-		const args = props.step.args
-		const end = [
-			args.until ? `until ${args.until}` : '',
-			args.count ? `${args.count} run${args.count === 1 ? '' : 's'}` : '',
-		].filter(Boolean)
-		return [started(args), ...end].join(', ')
-	}
-	const started = (args) => {
-		if (args.cancel !== undefined) return 'cancelled a scheduled task'
-		if (args.on !== undefined) return `scheduled a task on ${EVENTS[args.on] ?? args.on}`
-		if (args.after !== undefined) return `scheduled a task for once ${titleOf(args.after)} is done`
-		if (args.when !== undefined) return `scheduled a task for ${happening(args.when)}`
-		if (args.times)
-			return `scheduled a task ${args.days ? listed([args.days].flat()) : 'daily'} at ${listed([args.times].flat())}`
-		if (args.every)
-			return `scheduled a task every ${args.every}${args.at ? ` from ${args.at}` : args.in ? ` in ${args.in}` : ''}`
-		return `scheduled a task ${args.at ? `at ${args.at}` : `in ${args.in}`}`
+	const who = () => shortLabel(props.agent.name)
+	const said = () => {
+		const { args, result } = props.step
+		if (args.cancel !== undefined) {
+			const task = `scheduled task ${args.cancel}`
+			const text = result?.text ?? ''
+			if (/^Too late/.test(text)) return `${who()} tried to cancel ${task}, but it had already run`
+			if (/already ended/.test(text))
+				return `${who()} tried to cancel ${task}, but it had already ended`
+			return `${who()} cancelled ${task}`
+		}
+		const settled = resolvedOf(result?.text)
+		const ends = [
+			args.until === undefined ? '' : `until ${settled.until ? dated(settled.until) : args.until}`,
+			args.count === undefined
+				? ''
+				: `stopping after ${args.count === 1 ? 'its first' : args.count} ${args.check ? 'check' : 'run'}${args.count > 1 ? 's' : ''}`,
+		]
+		const when = [calledWhen(args, settled), ...ends].filter(Boolean).join(', ')
+		return args.check
+			? `${who()} will run a check ${when}, and come back only if it finds something`
+			: `${who()} will come back ${when}`
 	}
 	const instructions = () => props.step.args.instructions
 	return html`
-		<${PlainStep}
-			icon="clock"
-			said=${() => `${shortLabel(props.agent.name)} ${when()}${instructions() ? `: ${instructions()}` : ''}`}
-			label=${() => `${shortLabel(props.agent.name)} ${when()}`}
-		>
+		<${PlainStep} icon="clock" said=${said}>
 			<${Show} when=${instructions}
 				><div class="whole"><p>${instructions}</p></div><//
 			>
@@ -1255,34 +1256,122 @@ export function ScheduledTaskSet(props) {
 	`
 }
 
-/** A scheduled task's run, back in the thread: one quiet folded line of its own; opened, the whole instructions, what
- * an outside event brought and what its check found */
-export const ScheduledRun = (props) => html`
-	<${PlainStep}
-		icon="clock"
-		said=${() => firstLine(props.data.body)}
-		label="scheduled task"
-		entry=${() => props.entry}
-	>
-		<div class="whole">
-			<p>${() => props.data.body}</p>
-			<${Show} when=${() => props.data.event}>
-				<p class="outside">
-					${() =>
-						[
-							`from ${props.data.event.from}, outside arbe:`,
-							...Object.entries(props.data.event.facts ?? {}).map(
-								([name, value]) => `${name}: ${value}`,
-							),
-							...(props.data.event.said === undefined ? [] : [props.data.event.said]),
-						].join(NEWLINE)}
-				</p>
-			<//>
-			<${Show} when=${() => props.data.checked}>
-				<p class="outside">${() => `its check found:${NEWLINE}${props.data.checked}`}</p>
-			<//>
-		</div>
-	<//>
-`
+/** The instants and zone the server settled a schedule call on, read from what the tool answered: `at` the start, `until`
+ * the end, `zone` a clock schedule's */
+const resolvedOf = (text = '') => {
+	const first = text.split(/\r?\n/)[0]
+	const iso = (word) => new RegExp(`\\b${word} (\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)`).exec(first)?.[1]
+	return {
+		at: iso('at') ?? iso('from'),
+		until: iso('until'),
+		zone: /at [\d:]+(?: and [\d:]+)* (\S+?)(?:,|\.| until)/.exec(first)?.[1],
+	}
+}
+
+/** Thu 3 Dec, 09:00 on this page's clock, with the year when it isn't this one */
+const dated = (iso) => {
+	const at = new Date(iso)
+	const day = at.toLocaleDateString('en-GB', {
+		weekday: 'short',
+		day: 'numeric',
+		month: 'short',
+		...(at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
+	})
+	return `${day}, ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
+}
+
+/** What a task `when` waits for, in the chat's words: one already true runs at once */
+const AWAITED = {
+	online: (name) => `once runner ${name} is online`,
+	offline: (name) => `once runner ${name} is offline`,
+	failed: (id) => `when a run in “${titleOf(id)}” fails`,
+	answered: (id) => `when an agent in “${titleOf(id)}” answers`,
+}
+const OUTSIDE = {
+	push: 'after each GitHub push',
+	ci: 'after each failed GitHub CI run',
+	hook: 'whenever its hook is called',
+}
+
+/** Days as the schedule tool takes them, mon or 1 or Monday, in a list or a string: Sunday 0, each once, in week order */
+const weekdaysOf = (days) =>
+	[
+		...new Set(
+			(Array.isArray(days)
+				? days
+				: String(days)
+						.split(/[\s,]+/)
+						.filter(Boolean)
+			).map((day) =>
+				/^\d$/.test(String(day))
+					? Number(day)
+					: DAY_KEYS.indexOf(String(day).slice(0, 3).toLowerCase()),
+			),
+		),
+	].sort()
+
+/** When a schedule call's task runs, in plain words: in 5m, on Mondays and Fridays at 09:00, every 2h starting Thu 3 Dec, 09:00 */
+const calledWhen = (args, settled) => {
+	if (args.on !== undefined) return OUTSIDE[args.on] ?? `on ${args.on}`
+	if (args.after !== undefined) return `once “${titleOf(args.after)}” is done`
+	if (args.when !== undefined) {
+		const [name] = Object.keys(args.when)
+		return AWAITED[name]?.(args.when[name]) ?? name
+	}
+	if (args.times) {
+		const days = args.days === undefined ? [] : weekdaysOf(args.days)
+		const key = days.join('')
+		const on =
+			!days.length || days.length === 7
+				? 'daily'
+				: key === '12345'
+					? 'on weekdays'
+					: key === '06'
+						? 'on weekends'
+						: `on ${listed(days.map((day) => DAYS[day] ?? '?'))}`
+		const zone = settled.zone && settled.zone !== HERE ? ` ${settled.zone} time` : ''
+		return `${on} at ${listed([args.times].flat())}${zone}`
+	}
+	const start = settled.at ? dated(settled.at) : args.at
+	if (args.every)
+		return `every ${args.every}${start && (args.at || args.in) ? `, starting ${args.in && !settled.at ? `in ${args.in}` : start}` : ''}`
+	return args.at || !settled.at ? (start ? `on ${start}` : `in ${args.in}`) : `in ${args.in}`
+}
+
+/** A scheduled task's run, back in the thread: one quiet folded line, read as the note it is, to the agent from itself
+ * or from whoever set it; opened, the whole instructions, what an outside event brought and what its check found */
+export const ScheduledRun = (props) => {
+	const author = () => props.data.author
+	const own = () => props.data.conversation !== undefined
+	const label = () =>
+		own() ? `${shortLabel(author())}'s note to self` : `scheduled by ${shortLabel(author())}`
+	return html`
+		<${PlainStep}
+			icon="clock"
+			said=${() => `${label()}: ${firstLine(props.data.body)}`}
+			label=${label}
+			entry=${() => props.entry}
+		>
+			<div class="whole">
+				<p>${() => props.data.body}</p>
+				<${Show} when=${() => props.data.event}>
+					<p class="outside">
+						${() =>
+							[
+								`from ${props.data.event.from}, outside arbe:`,
+								...Object.entries(props.data.event.facts ?? {}).map(
+									([name, value]) => `${name}: ${value}`,
+								),
+								...(props.data.event.said === undefined ? [] : [props.data.event.said]),
+							].join(NEWLINE)}
+					</p>
+				<//>
+				<${Show} when=${() => props.data.checked}>
+					<p class="outside">${() => `its check found:${NEWLINE}${props.data.checked}`}</p>
+				<//>
+			</div>
+		<//>
+	`
+}
 const NEWLINE = String.fromCharCode(10)
 const firstLine = (text) => (text ?? '').split(/\r?\n/)[0]
