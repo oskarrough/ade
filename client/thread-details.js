@@ -381,7 +381,7 @@ function Tools(props) {
 				onSave=${(next) => apply(next.split(/[\s,]+/).filter(Boolean))}
 			/>
 		</div>
-		<${Show} when=${() => here()}>
+		<${Show} when=${() => here() && !homeBot(props.thread)}>
 			<div class="hands">
 				<${Switch}
 					on=${() => !!here().paused}
