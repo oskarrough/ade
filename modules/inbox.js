@@ -26,13 +26,19 @@ export function server(core) {
 	const askPerson = defineTool({
 		name: 'ask_person',
 		description:
-			"Leave the person a decision only they can make. Returns at once; their answer arrives later as a message that names this question. Each question waits in their inbox and in this thread until they answer or dismiss it, beside any others. If they dismissed it and it still matters, ask again instead of saying it's in their inbox. " +
-			'If their answer reached you another way, say in another thread, take your question back with `withdraw` instead of `body`, so the thread stops waiting on them.',
+			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer arrives later as a message that names this question. Each question waits in their inbox until they answer or dismiss it, beside any others. If they dismissed it and it still matters, ask again.\n\n' +
+			'They read it days later in the inbox, alone: no thread, no memory of this work. Write it to stand by itself:\n' +
+			'- First line, its name: Do, Choose or Approve and one to three words, like "Choose: cache size".\n' +
+			"- What's being decided, and what waits on the answer.\n" +
+			"- The options or the exact change, shown, not referred to: the words, command or setting as it would be, a change they'd see as Before and After, a link to look at.\n" +
+			'- Your pick, and why, in a line.\n' +
+			'Leave out ids, paths, commit hashes, how you got here, and anything that points back ("the above", "option B from earlier").\n\n' +
+			'If their answer reached you another way, say in another thread, take your question back with `withdraw` instead of `body`.',
 		parameters: obj({
 			body: opt(
 				str({
 					description:
-						'The question first, then one to three plain sentences on what it affects and what you know, then the options if there are any, with the one you recommend',
+						'The question as described: its name on the first line, then what they need to answer it cold',
 				}),
 			),
 			withdraw: opt(
