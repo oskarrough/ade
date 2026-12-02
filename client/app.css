@@ -991,6 +991,112 @@ button.list-toggle {
 				}
 			}
 
+			/* A conversation with another thread, one quiet row: verb, the other side's colour or an empty ring, how it
+			   stands, the thread's title cut at the edge; under it, what was said last. Open, both sides as a transcript. */
+			&.exchange {
+				font-size: var(--text-small);
+				line-height: var(--text-small-line);
+				white-space: normal;
+
+				> details > summary {
+					display: grid;
+					grid-template-columns: auto minmax(0, 1fr);
+					column-gap: 0.6ch;
+					white-space: normal;
+
+					&::after {
+						grid-column: 3;
+						grid-row: 1;
+					}
+
+					> .said {
+						white-space: nowrap;
+					}
+
+					.mark {
+						display: inline-block;
+						width: 0.65rem;
+						height: 0.65rem;
+						margin: 0 0.3em 0 0;
+						border-radius: var(--radius-circle);
+						vertical-align: -0.08em;
+						box-shadow: inset 0 0 0 1.5px var(--mute);
+
+						&[style*='background'] {
+							box-shadow: none;
+						}
+					}
+
+					> .thread-link {
+						min-width: 0;
+						overflow: hidden;
+						text-overflow: ellipsis;
+						white-space: nowrap;
+						opacity: 0.75;
+					}
+
+					> .last {
+						grid-column: 1 / -1;
+						display: -webkit-box;
+						-webkit-box-orient: vertical;
+						-webkit-line-clamp: 2;
+						overflow: hidden;
+						margin-top: 2px;
+					}
+
+					.who {
+						color: var(--ink);
+					}
+
+					.failed {
+						color: var(--danger);
+					}
+				}
+
+				&:has(.verb:empty) .mark {
+					margin-left: 0;
+				}
+
+				> details[open] > summary > .last {
+					display: none;
+				}
+
+				.talk {
+					display: grid;
+					grid-template-columns: 7rem minmax(0, 1fr);
+					column-gap: var(--space-3);
+					row-gap: var(--space-2);
+					margin-top: var(--space-2);
+					color: var(--mute);
+
+					> .who {
+						color: var(--ink);
+						overflow: hidden;
+						text-overflow: ellipsis;
+						white-space: nowrap;
+					}
+
+					> div > :first-child,
+					.body > :first-child {
+						margin-top: 0;
+					}
+
+					.working {
+						animation: blink 2.4s ease-in-out infinite;
+					}
+
+					pre {
+						font-size: inherit;
+						line-height: inherit;
+					}
+				}
+
+				.verb.working {
+					--blink-low: 0.45;
+					animation: blink 2.4s ease-in-out infinite;
+				}
+			}
+
 			/* Messages that crossed sit in the flow like a run's line, not indented under one. */
 			&:is(.exchange, .elsewhere) > .steps {
 				margin: 0;

@@ -308,13 +308,14 @@ export function Thread(props) {
 						const otherHome = answer
 							? homeOf(answer.data)
 							: (homeBot(otherThread)?.home ?? threadOf(otherThread)?.agents?.[0]?.to?.home)
+						// Answered, it sits where the answer came in, so what its agent says next follows it
 						return {
 							key: `${row.key}:ask:${step.key}`,
 							ask: step,
 							agent: row.agent,
 							answer,
 							back,
-							at,
+							at: answer ? answer.id : at,
 							time,
 							voice: 'sent',
 							otherAuthor,
@@ -355,8 +356,8 @@ export function Thread(props) {
 				pickedNobody: entry.pickedNobody,
 				forks: forkMap.get(`${threadId} ${entry.id}`),
 			})
-			// A question from another thread, where it came in, on one line that opens to it; the bot's answer follows as its
-			// own message, which lives in the thread that asked
+			// A question from another thread and the bot's answer to it, one row: where the question came in, then where the
+			// answer went out
 			const asked = askedHere().flatMap((other) => {
 				const got = questions[other.id]
 				if (!got) return []
@@ -365,19 +366,16 @@ export function Thread(props) {
 					key: `asked:${other.id}`,
 					asked: other.id,
 					question: got.question,
-					at: got.question.id,
+					answer: got.answer,
+					at: got.answer?.id ?? got.question.id,
 					time: timeOf(got.question),
 					voice: 'received',
 					otherAuthor,
 					otherHome: homeOf(got.question.data),
 					otherThread: other.id,
-					otherLabel: shortLabel(otherAuthor),
+					otherLabel: other.title,
 				}
-				const answer = got.answer && {
-					key: `asked:${other.id}:${got.answer.id}`,
-					...shapeEntry(got.answer, other.id),
-				}
-				return answer ? [question, answer] : [question]
+				return [question]
 			})
 			// An agent's question for a person: open while it's the newest and no person has replied since, as the inbox has
 			// it; else answered by whoever replied first after it
@@ -969,10 +967,7 @@ export function Thread(props) {
 								<${Match} when=${() => row().changed}>
 									<${Changed} step=${() => row().changed} agent=${() => row().agent} />
 								<//>
-								<${Match} when=${() => row().asked}>
-									<${Asked} row=${() => row()} />
-								<//>
-								<${Match} when=${() => row().ask}>
+								<${Match} when=${() => row().ask || row().asked}>
 									<${Exchange} thread=${() => props.id} row=${() => row()} />
 								<//>
 								<${Match} when=${() => row().turn || row().live}>
@@ -1249,19 +1244,6 @@ export function Cross(props) {
 	`
 }
 
-/** A question another thread asked here, as a received row at the moment it came; its answer follows as the bot's own message */
-const Asked = (props) => html`
-	<li class="elsewhere">
-		<ol class="steps">
-			<${Cross}
-				row=${() => props.row}
-				data=${() => props.row.question.data}
-				title=${() => `${props.row.otherAuthor} asked in thread ${props.row.otherThread}`}
-			/>
-		</ol>
-	</li>
-`
-
 /** A thread a message mentions by title, archived ones too; the newest of that title */
 const byTitle = createRoot(() =>
 	createMemo(() => {
@@ -1336,7 +1318,7 @@ export function MessageMarkdown(props) {
 	> `
 }
 
-const Images = (props) => html`
+export const Images = (props) => html`
 	<${Show} when=${() => props.images?.length}>
 		<div class="images">
 			<${For} each=${() => props.images}
@@ -1569,7 +1551,7 @@ function Lightbox(props) {
 	</dialog>`
 }
 
-const ThreadLink = (props) => html`
+export const ThreadLink = (props) => html`
 	<a
 		class="thread-link"
 		href=${() => hrefOf(props.id)}

@@ -141,7 +141,6 @@ client/                  the web client, Solid 2, no build (README.md there)
   thread.js              one thread on screen
     Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold
     rows                 server-shaped messages laid out with agent turns, lasting calls, cuts and memory lines
-    Asked                in a bot's home, a question another thread asked it (askedHere)
     Message              one message: author, pick, fork link, waiting, an agent's question (asks you, answered by), Body, Images; `Cross` for one that crossed threads
     Body, threadLink     a message's markdown; thread titles as links
     Images               a message's images; a click opens its thread's Lightbox
@@ -151,7 +150,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     turnsOf, cutOf       turns, and the newest compaction cut
     timesOf              when deliveries went out and entries were written
     summary              a closed turn's one line
-    Exchange             an ask's row in the asking thread
+    Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (askedHere) and its reply; placed where the answer landed
     answersIn, answerOf  a post's answer from the thread it asked
     LASTING, lastingOf   tool calls shown as their own rows
     Changed, Fold, wordDiff   a bot rewriting itself, as a word diff

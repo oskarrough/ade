@@ -10,9 +10,9 @@ import {
 	reconcile,
 	Show,
 } from 'solid-js'
-import { entries, titleOf } from './server.js'
-import { Cross, MessageMarkdown, Name } from './thread.js'
-import { doing, messageText, setDoing, touched } from './agent.js'
+import { entries, threadOf, tintOf, titleOf } from './server.js'
+import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
+import { doing, messageText, setDoing, shortLabel, touched } from './agent.js'
 import { Icon } from './icons.js'
 
 /**
@@ -123,29 +123,70 @@ export function Turn(props) {
 }
 
 /**
- * A post, from the thread that sent it: the message as a sent step, pulsing while the asked thread works, then the
- * answer as a received one when it comes.
+ * A conversation with another thread, as one row: a post this thread's agent sent and its answer, or a question another
+ * thread asked here and the bot's reply. Closed, who was asked and how it stands, then what was said last; open, both
+ * sides as a transcript.
  */
 export function Exchange(props) {
 	const row = () => props.row
+	const sent = () => !!row().ask
+	const other = () => shortLabel(row().otherAuthor) || row().otherLabel
+	const otherTint = (property) => tintOf(row().otherHome, property)
+	const here = () => (sent() ? row().agent?.name : row().answer?.data.author)
+	const hereTint = () => tintOf(sent() ? row().agent?.to?.home : props.thread)
+	const question = () => (sent() ? row().ask.args : row().question.data)
+	const answer = () => row().answer?.data
+	const status = () => threadOf(row().otherThread)?.status
+	const working = () => !answer() && ['working', 'blocked'].includes(status())
+	const failed = () => !answer() && status() === 'error'
 	const took = () => {
-		const start = row().ask.result?.time
-		const end = row().back
+		const start = sent() ? row().ask.result?.time : Date.parse(question().createdAt)
+		const end = answer() && Date.parse(answer().createdAt)
 		return start && end && end - start >= 1000 ? seconds(end - start) : ''
 	}
+	const how = () =>
+		answer() ? `, answered${took() ? ` in ${took()}` : ''}` : failed() ? ', failed' : ''
+	/** The asker and the answerer, in the order they spoke */
+	const asker = () => (sent() ? [here(), hereTint()] : [row().otherAuthor, otherTint()])
+	const answerer = () => (sent() ? [row().otherAuthor, otherTint()] : [here(), hereTint()])
+	const last = () => (answer() ? [answerer(), answer()] : [asker(), question()])
+	const Who = (who) =>
+		html`<span class="who" style=${() => who()[1]}>${() => shortLabel(who()[0])}</span>`
 	return html`
-		<li class=${() => ({ exchange: true, handed: litIn(props.thread, row().answer?.id) })}>
-			<ol class="steps">
-				<${Cross} row=${row} data=${() => ({ ...row().ask.args, author: row().agent?.name })} />
-				<${Show} when=${() => row().answer}>
-					<${Cross}
-						row=${row}
-						sent=${false}
-						data=${() => row().answer.data}
-						title=${() => (took() ? `answered in ${took()}` : undefined)}
-					/>
-				<//>
-			</ol>
+		<li
+			class=${() => ({ exchange: true, handed: litIn(props.thread, row().answer?.id) })}
+			data-entry=${() => row().answer?.id ?? row().question?.id}
+		>
+			<details>
+				<summary
+					title=${() => `${sent() ? 'to' : 'from'} ${row().otherAuthor || row().otherLabel} in thread ${row().otherThread}`}
+				>
+					<span class="said"
+						><span class=${() => ({ verb: true, failed: failed(), working: working() })}
+							>${() => (sent() ? (working() ? 'Asking ' : 'Asked ') : '')}</span
+						><span class="mark" style=${() => otherTint('background')}></span
+						><span style=${() => otherTint()}>${other}</span
+						><span class=${() => ({ failed: failed() })}
+							>${() => (sent() ? how() : ` ${answer() ? 'asked' : 'asks'}${how()}`)}</span
+						></span
+					><${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
+					<span class="last"
+						>${Who(() => last()[0])} ${() => (last()[1].body ?? '').replace(/\s+/g, ' ')}</span
+					>
+				</summary>
+				<div class="talk">
+					${Who(asker)}
+					<div><${Body} data=${question} /><${Images} images=${() => question().images} /></div>
+					<${Show} when=${answer}>
+						${Who(answerer)}
+						<div><${Body} data=${answer} /><${Images} images=${() => answer().images} /></div>
+					<//>
+					<${Show} when=${working}>
+						${Who(answerer)}
+						<div class="working">working</div>
+					<//>
+				</div>
+			</details>
 		</li>
 	`
 }
