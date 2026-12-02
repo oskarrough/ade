@@ -11,6 +11,8 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from 'so
 import {
 	api,
 	archivedThreads,
+	me,
+	restart,
 	besideKey,
 	bots,
 	colorOf,
@@ -27,7 +29,9 @@ import {
 	threadRows,
 } from './server.js'
 import { matches } from './model-picker.js'
-import { joinHouse } from './desktop.js'
+import { house, houseControls, joinHouse } from './desktop.js'
+import { report } from './notice.js'
+import { restartUpdate, updateShown } from './version.js'
 import { Dot } from './dot.js'
 import { Icon } from './icons.js'
 import { placePopover } from './popover.js'
@@ -90,7 +94,18 @@ const ALSO = {
 	Resume: 'continue unpause start',
 	Archive: 'hide close done delete',
 	Unarchive: 'restore bring back',
+	'Update and restart': 'upgrade new version',
+	Restart: 'reboot server',
+	'Stop the house': 'shut down server kill',
+	'Start the house': 'boot server run',
+	'Start arbe when it’s down': 'server auto boot',
+	'Open house log': 'server crash logs',
+	'Quit Arbe': 'exit close app',
 }
+/** Whether you're the house's owner, who alone restarts or stops it */
+const owner = () => me() === server().settings?.owner
+/** Update and restart, the same as the sidebar foot's Update */
+const updateNow = restartUpdate()
 /** How well an action fits: by its name, or behind any match by name, by the words it also answers to */
 const fitAction = (text, label) =>
 	Math.min(fit(text, label), ALSO[label] ? fit(text, ALSO[label]) + 2.5 : 4)
@@ -177,7 +192,17 @@ export function Jump() {
 			},
 			{ label: 'What changed', run: openVersion },
 			{ label: 'Send feedback', run: openFeedback },
+			updateShown() && { label: 'Update and restart', run: updateNow },
+			owner() && { label: 'Restart', run: () => restart().catch(report) },
+			owner() && house()?.ours && { label: 'Stop the house', run: houseControls.stop },
+			house() && {
+				label: 'Start arbe when it’s down',
+				note: house().startsWhenDown ? 'on' : 'off',
+				run: () => houseControls.startWhenDown(!house().startsWhenDown),
+			},
+			house() && { label: 'Open house log', run: houseControls.openLog },
 			joinHouse && { label: 'Join another house…', run: joinHouse },
+			houseControls && { label: 'Quit Arbe', run: houseControls.quit },
 			on('usage') && { label: 'Usage', run: openUsage },
 		]
 			.filter(Boolean)

@@ -1,5 +1,5 @@
 /** The server's settings, as sections: Sharing, the bots', memory's and the director's
- * options, every module on or off, and About arbe. Saving restarts the server. */
+ * options, every module on or off, and House. Saving restarts the server. */
 import html from '@solidjs/html'
 import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
 import { me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
@@ -15,7 +15,7 @@ import { Icon } from './icons.js'
 import { VersionRows, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
-import { joinHouse } from './desktop.js'
+import { house, houseControls, joinHouse } from './desktop.js'
 
 let openPage
 /** Opens Settings on its list, from Jump */
@@ -448,13 +448,18 @@ export function Settings() {
 				</ul>`,
 		},
 		{
-			id: 'about',
-			label: 'About arbe',
+			id: 'house',
+			label: 'House',
 			find: () => [
-				{ id: 'version', label: 'Version', text: 'update arbe desktop' },
+				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
 				{ id: 'changes', label: 'What changed', text: 'changelog news' },
 				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
-				{ id: 'story', label: 'Story', text: 'walkthrough' },
+				...(house()
+					? [
+							{ id: 'start-when-down', label: 'Start arbe when it’s down', text: 'server auto' },
+							{ id: 'log', label: 'Open house log', text: 'server crash startup' },
+						]
+					: []),
 				...(joinHouse
 					? [
 							{
@@ -464,6 +469,7 @@ export function Settings() {
 							},
 						]
 					: []),
+				{ id: 'story', label: 'Story', text: 'walkthrough' },
 			],
 			page: () =>
 				html`<ul class="rows">
@@ -499,6 +505,31 @@ export function Settings() {
 							</button>
 						</li>
 					<//>
+					<${Show} when=${house}>
+						<li data-find="start-when-down">
+							<div>
+								<span>Start arbe when it’s down</span>
+								<small
+									>When nothing answers at a localhost address, Arbe starts the house on this
+									machine.</small
+								>
+							</div>
+							<${Switch}
+								on=${() => house()?.startsWhenDown}
+								title=${() => `Start arbe when it’s down: ${house()?.startsWhenDown ? 'on' : 'off'}`}
+								onToggle=${(on) => houseControls.startWhenDown(on)}
+							/>
+						</li>
+						<li data-find="log">
+							<div>
+								<span>Open house log</span>
+								<small>What the house printed as it started, crashes included.</small>
+							</div>
+							<button type="button" class="small" onClick=${(_event) => houseControls.openLog()}>
+								Open
+							</button>
+						</li>
+					<//>
 					<li data-find="story">
 						<div>
 							<span>Story</span>
@@ -511,7 +542,7 @@ export function Settings() {
 		{
 			id: 'changes',
 			label: 'What changed',
-			parent: 'about',
+			parent: 'house',
 			page: () => html`<${WhatChanged} />`,
 		},
 		{
@@ -549,7 +580,7 @@ export function Settings() {
 			<${Sections}
 				title="Settings"
 				sections=${() => shownSections()}
-				start=${() => (owns() ? 'sharing' : 'about')}
+				start=${() => (owns() ? 'sharing' : 'house')}
 				open=${open}
 				onOpen=${setOpen}
 				onClose=${(_event) => panel.hidePopover()}

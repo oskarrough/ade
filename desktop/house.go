@@ -476,7 +476,8 @@ func findLog() {
 	}()
 }
 
-// houseMenu is the switch and the log. Ticking the switch while nothing
+// houseMenu is the switch, Join another house and the log, which Settings'
+// House and Cmd-K hold too. Ticking the switch while nothing
 // answers starts the house at once; to update, the page restarts it. On macOS
 // it sits among the usual menus, since Edit is what makes Cmd+A, C and V work.
 func houseMenu() *mygo.Menu {
@@ -494,34 +495,45 @@ func houseMenu() *mygo.Menu {
 	})
 }
 
+// startWhenDownItem is the House menu's checkbox, kept in step when
+// Settings or Cmd-K flips the same setting.
+var startWhenDownItem *mygo.MenuItem
+
 func houseItem() *mygo.MenuItem {
-	h := loadHouse()
+	startWhenDownItem = &mygo.MenuItem{
+		Label:   "Start arbe when it's down",
+		Type:    mygo.MenuItemCheckbox,
+		Checked: loadHouse().starts(),
+		Click:   func(item *mygo.MenuItem, _ *mygo.Window) { setStartWhenDown(item.IsChecked()) },
+	}
 	return &mygo.MenuItem{Label: "House", Submenu: []*mygo.MenuItem{
-		{
-			Label:   "Start arbe when it's down",
-			Type:    mygo.MenuItemCheckbox,
-			Checked: h.starts(),
-			Click: func(item *mygo.MenuItem, _ *mygo.Window) {
-				h := loadHouse()
-				on := item.IsChecked()
-				h.Start = &on
-				saveHouse(h)
-				if on && local(origin) {
-					go func() {
-						if !reachable() {
-							startHouse()
-						}
-					}()
-				}
-			},
-		},
-		{Label: "Switch server…", Click: func(*mygo.MenuItem, *mygo.Window) {
-			openSwitchServer()
-		}},
-		{Label: "Open house log", Click: func(*mygo.MenuItem, *mygo.Window) {
-			if houseLog != "" {
-				go mygo.Shell.OpenPath(houseLog)
-			}
-		}},
+		startWhenDownItem,
+		{Label: "Join another house…", Click: func(*mygo.MenuItem, *mygo.Window) { openSwitchServer() }},
+		{Label: "Open house log", Click: func(*mygo.MenuItem, *mygo.Window) { openHouseLog() }},
 	}}
+}
+
+// setStartWhenDown turns starting the house when nothing answers on or off;
+// turned on while nothing answers, it starts it at once.
+func setStartWhenDown(on bool) {
+	h := loadHouse()
+	h.Start = &on
+	saveHouse(h)
+	if startWhenDownItem != nil {
+		startWhenDownItem.SetChecked(on)
+	}
+	setHouse(func(s *HouseState) { s.StartsWhenDown = on })
+	if on && local(origin) {
+		go func() {
+			if !reachable() {
+				startHouse()
+			}
+		}()
+	}
+}
+
+func openHouseLog() {
+	if houseLog != "" {
+		go mygo.Shell.OpenPath(houseLog)
+	}
 }

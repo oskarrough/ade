@@ -521,6 +521,8 @@ func waitForServer(target string) {
 	waiting.Unlock()
 
 	shown := time.Now()
+	// The page that runs Update and restart is gone until arbe is back
+	setHouse(func(s *HouseState) { s.Update = false })
 	boot.Lock()
 	boot.step, boot.failed, boot.stopped, boot.note, boot.installing, boot.starting = "", false, false, "", false, false
 	boot.Unlock()
@@ -740,6 +742,8 @@ func main() {
 			closeToTray(e)
 		})
 		makeTray()
+		setHouse(func(s *HouseState) { s.StartsWhenDown, s.Local = loadHouse().starts(), local(origin) })
+		go watchHouse()
 
 		page := win.Page()
 		go waitForServer(start)

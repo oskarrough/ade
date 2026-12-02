@@ -79,6 +79,34 @@ mygo?.call('Desktop.ShellUpdate').then(setShellUpdate, () => {})
 mygo?.on('shell-update', (version) => setShellUpdate(String(version ?? '')))
 export { shellUpdate }
 export const installShellUpdate = () => mygo.call('Desktop.InstallUpdate')
+/**
+ * What the app's house controls offer now, as the tray shows them, `{ours, down, update, startsWhenDown, local}`: Restart
+ * and Stop the house only for the house the app started on the window's port, Start the house while nothing listens
+ * there; null in a browser, or in an app too old to say
+ */
+const [house, setHouse] = createSignal(null)
+mygo?.call('Desktop.HouseState').then(setHouse, () => {})
+mygo?.on('house', setHouse)
+export { house }
+/** The house's controls, the tray's and the House menu's own code; null in a browser */
+export const houseControls = mygo
+	? {
+			stop: () => mygo.call('Desktop.StopHouse').catch(report),
+			start: () => mygo.call('Desktop.StartHouse').catch(report),
+			startWhenDown: (on) => mygo.call('Desktop.SetStartWhenDown', on).catch(report),
+			openLog: () => mygo.call('Desktop.OpenHouseLog').catch(report),
+			quit: () => mygo.call('Desktop.Quit').catch(report),
+			/** Tells the app whether an update waits, for the tray's Update and restart, and hears it pressed */
+			updates: (waiting, run) => {
+				createRoot(() =>
+					createEffect(waiting, (now) => {
+						mygo.call('Desktop.UpdateWaiting', Boolean(now)).catch(() => {})
+					}),
+				)
+				mygo.on('house-update', () => run())
+			},
+		}
+	: null
 /** Opens the app's form for another house's invite link or address; null in a browser, which opens the link itself */
 export const joinHouse = mygo ? () => mygo.call('Desktop.JoinHouse').catch(report) : null
 /** Points the app at the house an invite link or address names, starting it again there; null in a browser */

@@ -1,13 +1,13 @@
 /**
  * Updates and what they bring: the sidebar foot's Update, which restarts straight away, and What changed, a page in
- * Settings' About arbe.
+ * Settings' House.
  */
 import html from '@solidjs/html'
 import { createSignal, For, onSettled, Show } from 'solid-js'
 import { api, changes, me, restart, restarting, server, update } from './server.js'
 import { report } from './notice.js'
 import { busy, Busy } from './busy.js'
-import { desktopVersion, installShellUpdate, shellUpdate } from './desktop.js'
+import { desktopVersion, houseControls, installShellUpdate, shellUpdate } from './desktop.js'
 import { Icon } from './icons.js'
 import { lasted } from './time.js'
 
@@ -36,7 +36,7 @@ const restarts = () =>
 	(server().stale || server().staged || server().install?.newest) &&
 	server().settings?.restarts &&
 	me() === server().settings.owner
-const updateShown = () => restarts() || Boolean(shellUpdate())
+export const updateShown = () => restarts() || Boolean(shellUpdate())
 
 const [seen, setSeen] = createSignal(localStorage.getItem(SEEN_VERSION))
 /** Whether a restart brought a version newer than the one this browser last looked at; a checkout pulled but not
@@ -85,7 +85,7 @@ const groupChanges = (commits, release) => {
 
 /** Restart into the waiting update: the server's own restart, a global install's fetch first, or arbe desktop's
  * install */
-function restartUpdate() {
+export function restartUpdate() {
 	return busy(async () =>
 		!restarts()
 			? installShellUpdate()
@@ -215,7 +215,7 @@ export function WhatChanged() {
 	</div>`
 }
 
-/** About arbe's first rows: arbe's version, the desktop's if there is one, with Update when one is waiting; and What
+/** House's first rows: arbe's version, the desktop's if there is one, with Update when one is waiting; and What
  * changed, which opens its page */
 export function VersionRows(props) {
 	const update = restartUpdate()
@@ -267,3 +267,6 @@ export function VersionRows(props) {
 			</button>
 		</li>`
 }
+
+/** Arbe desktop's tray offers Update and restart while one waits, and runs this page's own */
+export const updateFromDesktop = () => houseControls?.updates(updateShown, restartUpdate())

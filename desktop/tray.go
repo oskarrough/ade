@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"log"
 	"net"
+	"net/http"
 	"net/url"
 	"runtime"
 	"strings"
@@ -14,9 +17,11 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// The tray icon keeps arbe desktop running with its window closed, so
-// notifications still arrive, and shows the house this app started: Open
-// arbe, Stop arbe or Start arbe, and Quit, which leaves the house running.
+// The tray icon keeps Arbe running with its window closed, so notifications
+// still arrive, and holds the house's controls: Open Arbe, Update and
+// restart, Restart, Stop the house or Start the house, and Quit Arbe, which
+// leaves the house running. Settings' House and Cmd-K call the same code
+// through Desktop.
 // When the icon can't be seen (no tray library, no panel to show it, Windows
 // without its taskbar), closing the window quits the app, as before.
 
@@ -25,28 +30,35 @@ var (
 	// quitting is a quit or relaunch under way, whose window closes for
 	// real; OnBeforeQuit and OnClose run on the main thread.
 	quitting bool
-	// stoppedByHand is a house stopped from the tray: the app doesn't start
-	// it again until you ask, with Start arbe or Try again.
+	// stoppedByHand is a house you stopped: the app doesn't start it again
+	// until you ask, with Start the house or Try again.
 	stoppedByHand atomic.Bool
-	// startAsked is Start arbe from the tray, which starts the house even
-	// with Start arbe when it's down turned off.
+	// startAsked is Start the house, which starts it even with Start arbe
+	// when it's down turned off.
 	startAsked atomic.Bool
-	trayItems  struct{ start, stop *mygo.MenuItem }
+	trayItems  struct{ update, restart, stop, start *mygo.MenuItem }
 )
 
-const stoppedNote = "You stopped arbe. Start it again from the tray icon's menu, or Try again."
+const stoppedNote = "You stopped arbe. Try again starts it, as does Start the house in the tray icon's menu."
 
 func makeTray() {
-	trayItems.stop = &mygo.MenuItem{Label: "Stop arbe", Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) { go stopHouse() }}
-	trayItems.start = &mygo.MenuItem{Label: "Start arbe", Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) { startFromTray() }}
+	item := func(label string, click func()) *mygo.MenuItem {
+		return &mygo.MenuItem{Label: label, Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) { click() }}
+	}
+	trayItems.update = item("Update and restart", func() { _ = houseUpdate.Emit(win, "") })
+	trayItems.restart = item("Restart", func() { go tellIfFailed("Couldn't restart arbe", restartHouse()) })
+	trayItems.stop = item("Stop the house", func() { go stopHouse() })
+	trayItems.start = item("Start the house", startFromTray)
 	var err error
 	tray, err = mygo.NewTray(mygo.TrayOptions{
 		ID:      "arbe",
 		Icon:    updateIcon,
 		ToolTip: "Arbe",
 		Menu: mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "Open arbe", Click: func(*mygo.MenuItem, *mygo.Window) { showWindow() }},
+			{Label: "Open Arbe", Click: func(*mygo.MenuItem, *mygo.Window) { showWindow() }},
 			mygo.Separator(),
+			trayItems.update,
+			trayItems.restart,
 			trayItems.stop,
 			trayItems.start,
 			mygo.Separator(),
@@ -61,12 +73,132 @@ func makeTray() {
 	// A click opens the window, a double-click too, and the menu waits for a
 	// right-click, as on Windows; on Linux, a panel's activation, which
 	// GNOME sends on a double-click and KDE on a click. A menu bar item on
-	// macOS opens its menu on a click, where Open arbe and the Dock's icon
+	// macOS opens its menu on a click, where Open Arbe and the Dock's icon
 	// bring the window back.
 	if runtime.GOOS != "darwin" {
 		tray.OnClick(showWindow)
 	}
-	go watchHouse()
+}
+
+// HouseState is what the house's controls offer, in the tray, Settings'
+// House and Cmd-K alike.
+type HouseState struct {
+	// Ours is the house this app started, answering on the window's port:
+	// Restart and Stop the house act only on it.
+	Ours bool `json:"ours"`
+	// Down is nothing listening on the window's localhost port: Start the
+	// house.
+	Down bool `json:"down"`
+	// Update is an update waiting, as the page says: the tray's Update and
+	// restart, only for the house this app started, while the page is up.
+	Update         bool `json:"update"`
+	StartsWhenDown bool `json:"startsWhenDown"`
+	// Local is a window's server on this machine, whose house the app
+	// starts and whose log it opens.
+	Local bool `json:"local"`
+}
+
+var houseNow struct {
+	sync.Mutex
+	state HouseState
+}
+
+// houseChanged tells the page the controls changed; houseUpdate asks it to
+// update and restart, which only the page knows how.
+var (
+	houseChanged = mygo.NewEvent[HouseState]("house")
+	houseUpdate  = mygo.NewEvent[string]("house-update")
+)
+
+func houseState() HouseState {
+	houseNow.Lock()
+	defer houseNow.Unlock()
+	return houseNow.state
+}
+
+// setHouse changes the controls' state and shows it in the tray and the page.
+func setHouse(change func(*HouseState)) {
+	houseNow.Lock()
+	before := houseNow.state
+	change(&houseNow.state)
+	state := houseNow.state
+	houseNow.Unlock()
+	if state == before {
+		return
+	}
+	if trayItems.stop != nil {
+		trayItems.update.SetVisible(state.Update && state.Ours)
+		trayItems.restart.SetVisible(state.Ours)
+		trayItems.stop.SetVisible(state.Ours)
+		trayItems.start.SetVisible(state.Down)
+	}
+	if win != nil {
+		_ = houseChanged.Emit(win, state)
+	}
+}
+
+func (Desktop) HouseState() HouseState { return houseState() }
+
+// UpdateWaiting is the page saying whether an update waits for its Update.
+func (Desktop) UpdateWaiting(waiting bool) { setHouse(func(s *HouseState) { s.Update = waiting }) }
+
+func (Desktop) RestartHouse() error { return restartHouse() }
+
+func (Desktop) StopHouse() error {
+	if !houseState().Ours {
+		return errors.New("Only the house this app started stops from here")
+	}
+	go stopHouse()
+	return nil
+}
+
+func (Desktop) StartHouse() { startFromTray() }
+
+func (Desktop) SetStartWhenDown(on bool) { setStartWhenDown(on) }
+
+func (Desktop) OpenHouseLog() { openHouseLog() }
+
+func (Desktop) Quit() { mygo.App.Quit() }
+
+// restartHouse restarts the house this app started in place, as Settings'
+// Restart does: the owner's POST /api/restart.
+func restartHouse() error {
+	// Asked again, not as last seen: another arbe may hold the port since
+	trayState(true)
+	if !houseState().Ours || houseKey == "" {
+		return errors.New("Only the house this app started restarts from here")
+	}
+	req, err := http.NewRequest("POST", origin+"/api/restart", strings.NewReader("{}"))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+houseKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var said struct {
+		Error string `json:"error"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&said)
+	if resp.StatusCode != http.StatusOK {
+		if said.Error == "" {
+			said.Error = resp.Status
+		}
+		return errors.New(said.Error)
+	}
+	return nil
+}
+
+func tellIfFailed(message string, err error) {
+	if err == nil {
+		return
+	}
+	mygo.RunOnMain(func() {
+		_, _ = mygo.Dialog.Message(mygo.MessageOptions{Parent: win, Title: "Arbe", Message: message, Detail: err.Error()})
+	})
 }
 
 // showWindow brings the window back from the tray, or from behind others.
@@ -98,8 +230,8 @@ func listening() bool {
 	return true
 }
 
-// watchHouse keeps the tray's Stop and Start right. MyGo says nothing when
-// the tray's menu opens, so every 10 seconds it checks whether anything
+// watchHouse keeps the house's controls right. MyGo says nothing when the
+// tray's menu opens, so every 10 seconds it checks whether anything
 // listens on the house's port, a bare connection with no request, and asks
 // house.sh whether that's the house this app started only when it starts
 // listening, so a stopped house never wakes WSL.
@@ -110,13 +242,13 @@ func watchHouse() {
 	}
 }
 
-// trayState shows Stop arbe for the house this app started on the window's
-// server's port, Start arbe while nothing listens there, and neither for a
+// trayState offers Restart and Stop the house for the house this app started
+// on the window's server's port, Start the house while nothing listens there, and neither for a
 // server elsewhere or an arbe started some other way. fresh asks house.sh
 // again, after a start or stop.
 func trayState(fresh bool) {
-	if tray == nil || !local(origin) {
-		setTrayItems(false, false)
+	if !local(origin) {
+		setHouse(func(s *HouseState) { s.Ours, s.Down = false, false })
 		return
 	}
 	found := listening()
@@ -134,15 +266,7 @@ func trayState(fresh bool) {
 		houseSeen.ours = ours
 		houseSeen.Unlock()
 	}
-	setTrayItems(found && ours, !found)
-}
-
-func setTrayItems(stop, start bool) {
-	if trayItems.stop == nil {
-		return
-	}
-	trayItems.stop.SetVisible(stop)
-	trayItems.start.SetVisible(start)
+	setHouse(func(s *HouseState) { s.Ours, s.Down = found && ours, !found })
 }
 
 // stopHouse stops the house this app started, as kill -TERM on its pid file
@@ -157,20 +281,14 @@ func stopHouse() {
 	if err != nil {
 		stoppedByHand.Store(false)
 		trayState(true)
-		mygo.RunOnMain(func() {
-			_, _ = mygo.Dialog.Message(mygo.MessageOptions{
-				Parent:  win,
-				Title:   "Arbe",
-				Message: "Couldn't stop arbe",
-				Detail:  err.Error(),
-			})
-		})
+		tellIfFailed("Couldn't stop arbe", err)
 		return
 	}
 	boot.Lock()
 	boot.starting, boot.installing = false, false
 	boot.Unlock()
 	boot.fail(stoppedNote, true)
+	setHouse(func(s *HouseState) { s.Update = false })
 	trayState(true)
 	// The window shows that arbe is stopped, rather than arbe's page waiting
 	// for a server that won't come back.
@@ -184,13 +302,18 @@ func stopHouse() {
 // startFromTray starts the house again: through the starting page's Try
 // again when it waits, else at once.
 func startFromTray() {
-	stoppedByHand.Store(false)
-	startAsked.Store(true)
-	setTrayItems(false, false)
-	waiting.Lock()
-	on := waiting.on
-	waiting.Unlock()
 	go func() {
+		// Asked again, not as last seen: something may have taken the port since
+		trayState(true)
+		if !houseState().Down {
+			return
+		}
+		stoppedByHand.Store(false)
+		startAsked.Store(true)
+		setHouse(func(s *HouseState) { s.Down = false })
+		waiting.Lock()
+		on := waiting.on
+		waiting.Unlock()
 		if on {
 			Desktop{}.TryNow()
 		} else {
