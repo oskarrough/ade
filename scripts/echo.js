@@ -5,6 +5,7 @@ import {
 	fauxToolCall,
 	fauxText,
 } from '@earendil-works/pi-ai/providers/faux'
+import { setTimeout as wait } from 'node:timers/promises'
 import { messageText as text } from '../runner/protocol.js'
 const say = (text) => fauxAssistantMessage([fauxText(text)])
 const call = (name, args) =>
@@ -54,7 +55,17 @@ const recap = (request) => {
 		[...text(request.messages.at(-1)).matchAll(/^\[(\d+)\] (\S+)[^:]*: (.*)$/gm)].at(-1) ?? []
 	return say(at ? `- [ ] ${who}: ${said.slice(0, 60)} [#${at}](#message-${at})` : '')
 }
-export const tryEcho = (request) => {
+/** A message whose first line is "sleep <seconds>" holds the answer back that long, a turn that has shown nothing yet; stopping the run ends the wait */
+export const tryEcho = async (request, options) => {
+	const latest = request.messages.at(-1)
+	const seconds =
+		latest.role === 'user' &&
+		/^sleep (\d+(?:\.\d+)?)[^\S\n]*(?:\n|$)/.exec(text(latest).trim())?.[1]
+	if (seconds)
+		await wait(Number(seconds) * 1000, undefined, { signal: options?.signal }).catch(() => {})
+	return reply(request)
+}
+const reply = (request) => {
 	if (text(request.messages[0] ?? { content: '' }).startsWith('You choose who answers'))
 		return director(request)
 	if (text(request.messages[0] ?? { content: '' }).startsWith('# Recap')) return recap(request)

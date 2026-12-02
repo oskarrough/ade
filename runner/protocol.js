@@ -535,9 +535,9 @@ export function serveRunner(config) {
 		let { model } = await resolve(ref)
 		if (model.provider === 'echo') {
 			echo.appendResponses([
-				(ctx) =>
+				(ctx, streamOptions) =>
 					model.id === 'try'
-						? tryEcho(ctx)
+						? tryEcho(ctx, streamOptions)
 						: fauxAssistantMessage(
 								`echo@${config.name} heard: ${messageText(ctx.messages.findLast((message) => message.role === 'user'))}`,
 							),
