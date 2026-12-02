@@ -247,6 +247,12 @@ button.list-toggle {
 	overflow-y: auto;
 }
 
+/* The bots above Threads get their full height when short and scroll when long. */
+.thread-list > ul:has(+ h2) {
+	flex: none;
+	max-block-size: clamp(5rem, 30dvh, 12rem);
+}
+
 /* Search, New thread and New bot on one row above both lists: the field takes what's left, the two sit compact at its end; the first one's icon where a row's dot sits. */
 .thread-list > menu:first-of-type {
 	min-height: var(--header-height);
@@ -329,17 +335,19 @@ button.list-toggle {
 		margin: calc(-2px - var(--space-1)) calc(-1px - var(--space-1));
 	}
 
-	/* A new bot is named in the row its + made: a field where a row's title sits, and Create at its quiet end. */
+	/* A new bot is named in the row its + made, as tall as the bots under it: an empty dot, the name typed where their names sit, and Create at its quiet end. */
 	> form.row {
-		padding-block: var(--space-1);
-
 		> input {
 			flex: 1;
-			margin-left: var(--space-2);
+			margin: 0;
+			padding: 0;
+			border: 0;
+			background: none;
 		}
 
 		> button {
 			flex: none;
+			margin-block: calc((var(--text-ui-line) - var(--small-button)) / 2);
 		}
 
 		> small {

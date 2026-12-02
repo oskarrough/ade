@@ -237,6 +237,7 @@ export function NewBot(props) {
 	return html`
 		<li>
 			<form class="row" onSubmit=${submit}>
+				<span class="dot" aria-hidden="true"></span>
 				<input
 					ref=${(el) => {
 						input = el
