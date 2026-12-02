@@ -40,13 +40,13 @@ const URGENCY = (state) => {
 	return rank < 0 ? 4 : rank
 }
 
-/** A piece of work as one row: its first thread, its most urgent state, its question, and how many threads it holds */
+/** A piece of work as one row: its first thread, its most urgent state, its question, and, where it unfolds, how many threads it holds */
 function PieceItem(props) {
 	return html`<${ThreadItem}
 		thread=${() => props.piece.thread}
 		state=${() => props.piece.state}
 		note=${() => props.piece.note}
-		count=${() => props.piece.threads.length || undefined}
+		count=${() => (props.onFold && props.piece.threads.length) || undefined}
 		open=${() => props.open}
 		onFold=${() => (props.onFold && props.piece.threads.length ? props.onFold : undefined)}
 	/>`
