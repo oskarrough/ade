@@ -1649,13 +1649,13 @@ button.list-toggle {
 		}
 	}
 
-	.bot > .prompt-link {
+	:is(.bot, .fold) > .prompt-link {
 		display: block;
 		margin-top: var(--space-1);
 	}
 
 	/* What a bot gets: a muted lead and foot, then each section folded by who adds it, its text as it was sent. */
-	.bot-prompt {
+	.prompt {
 		> p {
 			margin: var(--space-2);
 			color: var(--mute);

@@ -357,7 +357,7 @@ const SECTION_LABELS = {
 	codemode: 'Arbe, about scripts',
 	bot: 'Shared and own instructions',
 	'bot-threads': 'Its other threads and bots',
-	project: 'AGENTS.md and skills',
+	project: 'AGENTS.md, skills and folder',
 }
 /** A last turn's time in a sentence: just now, 4m ago, yesterday, on Mon 3 Nov */
 const when = (time) => {
@@ -366,7 +366,21 @@ const when = (time) => {
 	if (/^\d/.test(ago)) return `${ago} ago`
 	return ago === 'Yesterday' ? 'yesterday' : `on ${ago}`
 }
+/** The project section's parts, which pi reads as separate things: AGENTS.md files, skills, the folder */
+const PROJECT_PARTS = { project_context: 'AGENTS.md', skills: 'Skills', cwd: 'Folder' }
+/**
+ * The sections as shown: the project one cut into its parts, each with its own label, as long as they rejoin into
+ * its text exactly; otherwise whole
+ */
+const shownSections = (sections) =>
+	sections.flatMap((section) => {
+		if (section.key !== 'project') return [section]
+		const parts = [...section.text.matchAll(/<(project_context|skills|cwd)>[\s\S]*?<\/\1>/g)]
+		if (parts.map((part) => part[0]).join('\n\n') !== section.text) return [section]
+		return parts.map((part) => ({ ...section, label: PROJECT_PARTS[part[1]], text: part[0] }))
+	})
 const sectionLabel = (section) =>
+	section.label ??
 	SECTION_LABELS[section.key] ??
 	(section.from === 'pi'
 		? 'Pi'
@@ -378,9 +392,12 @@ const sectionLabel = (section) =>
  * The instructions a bot's agent in a thread ran on for its last turn, as the server replays them from the agent's
  * own conversation at that answer: each section in order, read-only, labelled by who adds it, then its tools
  */
-export function BotPrompt(props) {
+export function Prompt(props) {
+	/** The bot's agent here, or else the thread's own */
 	const agentHere = () =>
-		threadOf(props.thread)?.agents.find((agent) => agent.name === props.bot.name)
+		threadOf(props.thread)?.agents.find((agent) =>
+			props.bot ? agent.name === props.bot.name : !agent.to?.home,
+		)
 	const told = createMemo(() => {
 		// Read again as its status moves, so after each of its turns
 		const { conversation, status: _status } = agentHere() ?? {}
@@ -389,26 +406,27 @@ export function BotPrompt(props) {
 			: api(`/api/conversations/${conversation}/prompt`)
 	})
 	return html`
-		<div class="bot-prompt">
+		<div class="prompt">
 			<${Loading} fallback=${html`<p class="mute">Reading what it got…</p>`}>
 				<${Show}
 					when=${() => told().at}
-					fallback=${html`<p class="mute">
-						Nothing yet. It shows here after the bot’s first answer.
-					</p>`}
+					fallback=${html`<p class="mute">Nothing yet. It shows here after the first answer.</p>`}
 				>
 					<p class="mute">
-						From its last turn, ${() => when(told().at)}. Shared instructions are in
-						<a
-							href="#"
-							onClick=${(event) => {
-								event.preventDefault()
-								openBotSettings()
-							}}
-							>Settings</a
-						>.
+						From its last turn, ${() => when(told().at)}.
+						<${Show} when=${() => props.bot}>
+							Shared instructions are in
+							<a
+								href="#"
+								onClick=${(event) => {
+									event.preventDefault()
+									openBotSettings()
+								}}
+								>Settings</a
+							>.
+						<//>
 					</p>
-					<${For} each=${() => told().sections}
+					<${For} each=${() => shownSections(told().sections)}
 						>${(section) => html`
 							<details class="fold" open=${section.key === 'bot'}>
 								<summary>

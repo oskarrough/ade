@@ -22,7 +22,7 @@ import {
 	titleOf,
 } from './server.js'
 import { formatAgent, shortLabel } from './agent.js'
-import { BotPrompt, BotSettings, botThreads, ForgetBot } from './bot.js'
+import { Prompt, BotSettings, botThreads, ForgetBot } from './bot.js'
 import { ThreadItem } from './thread-list.js'
 import { Switch } from './dot.js'
 import { PiSource } from './pi-sessions.js'
@@ -186,10 +186,11 @@ export function DetailsPage(props) {
 				closer=${(_) => html`<${SideToggle} id=${id()} />`}
 				open=${page}
 				onBack=${(_event) => setPage(false)}
-				detailTitle=${() => (page() === 'prompt' ? 'What the bot gets' : 'Threads')}
+				detailTitle=${() =>
+					page() === 'prompt' ? (bot() ? 'What the bot gets' : 'What the agent gets') : 'Threads'}
 				detail=${() =>
 					page() === 'prompt'
-						? html`<${BotPrompt} bot=${bot} thread=${id} />`
+						? html`<${Prompt} bot=${bot} thread=${id} />`
 						: html`<ul class="thread-family">
 								<${For} each=${pieces}>
 									${(piece) => html`
@@ -269,6 +270,13 @@ export function DetailsPage(props) {
 									onClick=${(event) => openPicker(event.currentTarget)}
 								>
 									${() => (agent(id()) ? formatAgent(agent(id())) : 'Pick a model')}
+								</button>
+								<button
+									type="button"
+									class="ghost small prompt-link"
+									onClick=${(_event) => setPage('prompt')}
+								>
+									See what the agent gets
 								</button>`}
 							>${(found) =>
 								html`<${BotSettings}

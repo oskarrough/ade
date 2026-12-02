@@ -172,7 +172,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent.js               agent labels and live work: doing, agentTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered
   runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith
-  bot.js                 BotSettings, BotPrompt (See what the bot gets), ForgetBot, new bot, botThreads, botMenu, BotCard
+  bot.js                 BotSettings, Prompt (See what the bot or agent gets), ForgetBot, new bot, botThreads, botMenu, BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
   version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionRows (House's version, whether it's up to date, and Update); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
