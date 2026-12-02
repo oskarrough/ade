@@ -369,11 +369,40 @@ const when = (time) => {
 /** The project section's parts, which pi reads as separate things: AGENTS.md files, skills, the folder */
 const PROJECT_PARTS = { project_context: 'AGENTS.md', skills: 'Skills', cwd: 'Folder' }
 /**
- * The sections as shown: the project one cut into its parts, each with its own label, as long as they rejoin into
- * its text exactly; otherwise whole
+ * The bot section's parts, as the bots module writes it: the shared instructions, its own, then who it is. Cut where
+ * today's shared and own instructions are found in it as written; a part that changed since stays with the rest.
  */
-const shownSections = (sections) =>
+function botParts(section, bot) {
+	const voice = server().settings?.bots?.voice ?? ''
+	const parts = []
+	let rest = section.text
+	const take = (text, label, open = false) => {
+		const cut = rest.startsWith('<bot>\n') && !parts.length ? '<bot>\n'.length : 0
+		if (!text || !rest.startsWith(`${text}\n\n`, cut)) return false
+		parts.push({ ...section, label, open, text: rest.slice(0, cut + text.length) })
+		rest = rest.slice(cut + text.length + 2)
+		return true
+	}
+	if (take(voice, 'Shared instructions') && take(bot?.instructions, 'Its own instructions', true))
+		return [...parts, { ...section, label: 'Arbe, who it is', text: rest }]
+	return [
+		...parts,
+		{
+			...section,
+			label: parts.length ? 'Its own instructions and who it is' : undefined,
+			open: true,
+			text: rest,
+		},
+	]
+}
+
+/**
+ * The sections as shown: the project one cut into its parts, each with its own label, as long as they rejoin into
+ * its text exactly; the bot's into shared, own and who it is; otherwise whole
+ */
+const shownSections = (sections, bot) =>
 	sections.flatMap((section) => {
+		if (section.key === 'bot') return botParts(section, bot)
 		if (section.key !== 'project') return [section]
 		const parts = [...section.text.matchAll(/<(project_context|skills|cwd)>[\s\S]*?<\/\1>/g)]
 		if (parts.map((part) => part[0]).join('\n\n') !== section.text) return [section]
@@ -426,9 +455,9 @@ export function Prompt(props) {
 							>.
 						<//>
 					</p>
-					<${For} each=${() => shownSections(told().sections)}
+					<${For} each=${() => shownSections(told().sections, props.bot)}
 						>${(section) => html`
-							<details class="fold" open=${section.key === 'bot'}>
+							<details class="fold" open=${section.open}>
 								<summary>
 									<h3>${sectionLabel(section)}</h3>
 									<small
