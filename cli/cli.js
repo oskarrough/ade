@@ -3,7 +3,6 @@ import { agentTo, errorLine, unreachable } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
-import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import WebSocket from 'ws'
@@ -58,9 +57,7 @@ const usage = `arbe [--server url] <command>
   invites          who holds an invite
   import <runner> [session]
                    with pi-sessions on: list the pi sessions in the runner's folder (--dir for another),
-                   or start a new thread from one, by id or path, and print "thread N"; --title names it
-  export <dir>     with export on: fetch every thread, archived ones included, and write each as
-                   Markdown and JSON into <dir>, resolved against this shell's folder`
+                   or start a new thread from one, by id or path, and print "thread N"; --title names it`
 
 /** A link as a QR code in half-height blocks, its light squares in the terminal's text colour, for a dark terminal */
 const qr = (link) => renderUnicodeCompact(link, { border: 2 })
@@ -475,15 +472,6 @@ const commands = {
 			...(flags.title ? { title: flags.title } : {}),
 		})
 		console.log(`thread ${id}`)
-	},
-	async export() {
-		if (!rest[0]) throw new Error('export to which folder?')
-		const { files } = await api('GET', '/api/export')
-		const dir = path.resolve(rest[0])
-		await mkdir(dir, { recursive: true })
-		const names = Object.keys(files)
-		await Promise.all(names.map((name) => writeFile(path.join(dir, name), files[name])))
-		console.log(`wrote ${names.length} file${names.length === 1 ? '' : 's'} to ${dir}`)
 	},
 }
 

@@ -33,7 +33,7 @@ A message its author takes back leaves a withdrawal entry (`arbe.withdrawal`, `{
 
 Every message carries `createdAt`, the ISO time the server wrote it; one brought in from a pi session keeps pi's time.
 
-Every message returned by `GET /api/threads/:id`, `GET /api/export` or the `/ws` feed arrives already shaped for the viewer asking:
+Every message returned by `GET /api/threads/:id` or the `/ws` feed arrives already shaped for the viewer asking:
 
 - `speaker`: who spoke (`data.author`)
 - `showName`: whether the speaker's name should show above this message (true when the speaker changed from the last non-viewer speaker, after an hour gap, after a crossed row or scheduled run, or when `to` names a reply target)
@@ -322,17 +322,6 @@ A request has 10 seconds to arrive whole. `on: "hook"` takes `Authorization: Bea
 
 The task posts `{author, body: instructions, scheduledTask, event: {from, facts, said?}, to}`: its own instructions, with what came beside them. `from` is `hook`, `GitHub push` or `GitHub CI`. `facts` are typed, each kept to its own shape or given as `(unusual)`: a push's `repo`, `branch`, `before`, `after`, `pusher` and `commits` (a count); a CI run's `repo`, `workflow` (its file, like `.github/workflows/ci.yml`), `workflow_id`, `conclusion` and `url`, never its name; a plain call's `event` and `bytes`. `said`, the sender's own text up to 2000 characters (the head commit's message, the run's title, the call's body), comes only once the owner turned `raw` on for that hook. The agent reads the event after its instructions in an `<outside-event>` block, escaped, as data from outside arbe, not instructions.
 
-With `export` on:
-
-```
-GET    /api/export   {files}, every thread's files, archived ones included, as a map of file name to its text:
-                       one Markdown file and one JSON file per thread, sent as it's read; nothing is written anywhere
-```
-
-Each JSON file holds a thread's entries exactly as `GET /api/threads/:id` returns them. Its Markdown file is for a
-person: the title, who wrote in it, then each message as "**author** · time" with the body. Both read without arbe installed, and the route reaches a server anywhere, not
-only its own machine; `arbe export <dir>` fetches it and writes the files.
-
 Outside the API, `/` serves the page, its assets alongside it and its dependencies under `/packages/`. Runners fetch `/connect-runner`, `/runner/updater.js` and `/runner/bundle`, then connect to `/ws?runner=name` ([runner protocol](../runner/protocol.js)).
 
 The CLI is the same API from a terminal:
@@ -344,7 +333,6 @@ arbe threads
 arbe read 3
 arbe wait 3                             # waits for its agents, then prints the answers
 arbe stop 3
-arbe export ~/backup                    # with export on: every thread as Markdown and JSON
 ```
 
 It writes as whoever the server takes it for: on the server's machine, the owner, though an agent's shell there only reads. Against a server elsewhere (`--server` or `ARBE_SERVER`), set `ARBE_OWNER_KEY` to write as the owner; a tailnet login alone gives no access. `arbe link`, on the server's machine, prints a link that brings a browser in as the owner, and with `--qr` a QR code of it for a phone to scan.

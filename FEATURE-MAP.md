@@ -119,7 +119,6 @@ modules/                 one file each, or a folder with its server.js and clien
   web-search.js          `web_search`
   status.js              Program Status Protocol (OSC 7501) on the runner's terminal: tell and touched (the threads a commit changed), heard
   matrix.js              Matrix rooms as threads (MatrixSend, relay, sync)
-  export.js              GET /api/export, sent a message at a time: fileName, markdown, json, file; cli.js `export <dir>`
   search/                search over the read model's FTS5 index of messages (read.js)
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked, showMessage
