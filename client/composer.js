@@ -509,9 +509,7 @@ export function Composer(props) {
 						event.currentTarget.value = ''
 					}}
 				/>
-				<${Show}
-					when=${() => open() && ['working', 'blocked'].includes(threadOf(props.thread)?.status)}
-				>
+				<${Show} when=${() => open() && threadOf(props.thread)?.busy}>
 					<button
 						type="button"
 						class="ghost small stop"
