@@ -3186,9 +3186,19 @@ body.resizing {
 	margin-inline: calc((var(--dot) - var(--icon)) / 2);
 }
 
-/* The inbox: a column in the threads' place. One sentence says how things stand; what waits on you comes in full, a question with the thread's own composer under it; what finished is a line each. */
+/* The inbox: a column in the threads' place. One sentence says how things stand; what waits on you comes in full, a question with the thread's own composer under it; what finished is a line each, at the foot of the pane while something waits, so the top is what needs you. */
 .thread.inbox {
 	--compose-height: 0px;
+
+	> ul {
+		display: flex;
+		flex-direction: column;
+	}
+
+	> ul:has(> li.question) > li.band {
+		margin-top: auto;
+		padding-top: var(--space-5);
+	}
 
 	> ul > li:is(.brief, .question) {
 		padding-bottom: var(--space-5);
