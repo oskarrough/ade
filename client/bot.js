@@ -33,16 +33,13 @@ import {
 } from './server.js'
 import { formatAgent, liveOf } from './agent.js'
 import { agent, openPicker } from './composer.js'
-import { copyText } from './desktop.js'
 import { withMenu } from './menu.js'
 import { Dot, Switch } from './dot.js'
 import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
-import { openTaskForm } from './schedule.js'
-import { openSide } from './side.js'
 import { Sure } from './sure.js'
 import { Busy, busy } from './busy.js'
-import { rename } from './thread-list.js'
+import { threadMenu } from './thread-list.js'
 import { cards, HoverCard } from './hover-card.js'
 import { agoNow } from './time.js'
 import { openBotSettings } from './settings.js'
@@ -64,24 +61,6 @@ export function botThreads(bot) {
 	return { own: own.map(threadOf).filter(Boolean), elsewhere: elsewhere.map(threadOf) }
 }
 
-/** A bot row's menu */
-const botMenu = (bot) => [
-	{ label: 'Open', run: () => openThread(bot.home) },
-	{
-		label: 'Settings',
-		run: () => {
-			openThread(bot.home)
-			openSide(bot.home, 'details')
-		},
-	},
-	{ label: 'Rename…', run: () => rename(bot.home) },
-	{ label: 'Copy link', run: () => copyText(new URL(hrefOf(bot.home), location.href).href) },
-	server().modules.includes('schedule') && {
-		label: 'Schedule a task…',
-		run: () => openTaskForm(bot.home),
-	},
-]
-
 export function BotItem(props) {
 	return html`
 		<li>
@@ -92,7 +71,7 @@ export function BotItem(props) {
 					page().kind === 'threads' && props.bot.home === current() ? 'page' : undefined}
 				title=${() => (cards ? undefined : props.bot.instructions.split('\n')[0])}
 				onClick=${(event) => followThread(event, props.bot.home)}
-				ref=${withMenu(() => botMenu(props.bot))}
+				ref=${withMenu(() => threadMenu(props.bot.home))}
 			>
 				<${Dot} state=${() => props.bot.status} />
 				<span style=${() => colorOf(props.bot.name)}>${() => props.bot.name}</span>

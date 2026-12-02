@@ -549,7 +549,7 @@ export function Thread(props) {
 		}
 		requestAnimationFrame(look)
 	}
-	const pillMenu = () => threadMenu(props.id, { archived: thread()?.archived, open: false })
+	const pillMenu = () => threadMenu(props.id, { open: false })
 	const titleClick = () =>
 		current() !== props.id ? openThread(props.id) : toggleSide(props.id, 'details')
 	let list,

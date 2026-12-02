@@ -261,19 +261,33 @@ function NewRow(props) {
 	`
 }
 
-/** A thread's menu: its row's, and the title pill's. A row passes its own onRename to edit itself in place; without one, Rename opens the thread details and focuses its title field there. */
-export const threadMenu = (id, { archived = false, open = true, onRename } = {}) => {
+/**
+ * A thread's menu, and a bot's, which is its home's: the same items in the same order on a row's right-click or long
+ * press, the title pill and its "…", and Cmd-K. Only a row offers Open; the others are already on it. A row passes its
+ * own onRename to edit itself in place; without one, Rename opens the details with the title or bot name field ready.
+ * A bot's home leaves out what belongs to a thread: a new title, forking, mentions only and archiving; it adds Settings.
+ */
+export const threadMenu = (id, { open = true, onRename } = {}) => {
+	const bot = !!homeBot(id)
+	const archived = archivedThreads.some((row) => row.id === id)
 	const paused = !!threadOf(id)?.paused
 	return [
 		open && { label: 'Open', run: () => openThread(id) },
+		bot && {
+			label: 'Settings',
+			run: () => {
+				openThread(id)
+				openSide(id, 'details')
+			},
+		},
 		{ label: 'Rename…', run: onRename ?? (() => rename(id)) },
 		// The details' Regenerate: the model writes a new title, over one set by hand too
-		server().modules.includes('auto-title') &&
-			!homeBot(id) && {
+		!bot &&
+			server().modules.includes('auto-title') && {
 				label: 'Regenerate title',
 				run: () => api(`/api/threads/${id}/auto-title`, {}),
 			},
-		{
+		!bot && {
 			label: 'Fork',
 			run: async () => {
 				const { entries } = await api(`/api/threads/${id}?last=1`)
@@ -289,19 +303,19 @@ export const threadMenu = (id, { archived = false, open = true, onRename } = {})
 			label: 'Schedule a task…',
 			run: () => openTaskForm(id),
 		},
-		!archived && {
-			label: paused ? 'Resume' : 'Pause',
-			run: () => pauseThread(id, !paused),
+		// Pausing stops the director picking, so it matters only where it picks between more than one
+		!bot &&
+			!archived &&
+			server().modules.includes('director') &&
+			(threadOf(id)?.agents.length ?? 0) > 1 && {
+				label: paused ? 'Answer without mentions too' : 'Answer only when mentioned',
+				run: () => pauseThread(id, !paused),
+			},
+		null,
+		!bot && {
+			label: archived ? 'Unarchive' : 'Archive',
+			run: () => archiveThread(id, !archived),
 		},
-		...(homeBot(id)
-			? []
-			: [
-					null,
-					{
-						label: archived ? 'Unarchive' : 'Archive',
-						run: () => archiveThread(id, !archived),
-					},
-				]),
 	]
 }
 /** Opens the thread with its details, its title or bot name field ready to type in */
@@ -334,12 +348,7 @@ export function ThreadItem(props) {
 				aria-current=${() =>
 					page().kind === 'threads' && props.thread.id === current() ? 'page' : undefined}
 				onClick=${(event) => (editing() ? event.preventDefault() : followThread(event, props.thread.id))}
-				ref=${withMenu(() =>
-					threadMenu(props.thread.id, {
-						archived: props.archived,
-						onRename: () => setEditing(true),
-					}),
-				)}
+				ref=${withMenu(() => threadMenu(props.thread.id, { onRename: () => setEditing(true) }))}
 			>
 				<${Dot} state=${() => props.state ?? props.thread.status} />
 				<${Show} when=${editing} fallback=${html`<span>${() => props.thread.title}</span>`}>

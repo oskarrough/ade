@@ -387,7 +387,7 @@ function Tools(props) {
 					on=${() => !!here().paused}
 					title="Only @mentions and named recipients get an answer; replies already on their way finish"
 					onToggle=${(on) => pauseThread(props.thread, on)}
-					><span>Paused</span><//
+					><span>Answer only when mentioned</span><//
 				>
 			</div>
 		<//>

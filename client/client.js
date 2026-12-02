@@ -5,7 +5,6 @@ import { Icon } from './icons.js'
 import { render } from '@solidjs/web'
 import { createEffect, Errored, Loading, onSettled, Show } from 'solid-js'
 import {
-	archivedThreads,
 	backToList,
 	chat,
 	current,
@@ -30,7 +29,7 @@ import { System } from './system.js'
 import { Tutorial } from './tutorial.js'
 import { storyDiagram } from './mermaid.js'
 import { Jump, openJump } from './jump.js'
-import { Menu, MoreButton } from './menu.js'
+import { Menu, MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
 import { ShutOut } from './shut-out.js'
 
@@ -131,6 +130,12 @@ function Client() {
 								aria-pressed=${() => String(Boolean(sideOf(current())))}
 								style=${() => tintOf(current())}
 								onClick=${() => page().kind === 'threads' && toggleShown(current())}
+								ref=${withMenu(
+									() =>
+										page().kind === 'threads' &&
+										current() &&
+										threadMenu(current(), { open: false }),
+								)}
 							>
 								<${Dot}
 									state=${() => (page().kind === 'threads' ? threadOf(current())?.status : '')}
@@ -147,13 +152,7 @@ function Client() {
 								>
 							</button>
 							<${Show} when=${() => page().kind === 'threads' && current()}>
-								<${MoreButton}
-									items=${() =>
-										threadMenu(current(), {
-											archived: archivedThreads.some((row) => row.id === current()),
-											open: false,
-										})}
-								/>
+								<${MoreButton} items=${() => threadMenu(current(), { open: false })} />
 							<//>
 						</div>
 						<${Show} when=${() => server().modules.includes('jump')}>
