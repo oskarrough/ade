@@ -26,31 +26,31 @@ export function server(core) {
 	const askPerson = defineTool({
 		name: 'ask_person',
 		description:
-			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer arrives later as a message that names this question. Each question waits in their inbox until they answer or dismiss it, beside any others. If they dismissed it and it still matters, ask again.\n\n' +
-			'They read it days later in the inbox, alone: no thread, no memory of this work. Write it to stand by itself:\n' +
+			'Leave the person what only they can do: a decision, an approval, or a step like a login or a secret only they hold. Returns at once; their answer comes to this thread later, as a message naming the question. It waits in their inbox until answered or dismissed; if dismissed and it still matters, ask again.\n\n' +
+			'They read it days later, alone, with no memory of this work. Write it to stand by itself:\n' +
 			'- First line, its name: Do, Choose or Approve and one to three words, like "Choose: cache size".\n' +
-			"- What's being decided, and what waits on the answer.\n" +
-			"- The options or the exact change, shown, not referred to: the words, command or setting as it would be, a change they'd see as Before and After, a link to look at.\n" +
+			"- What's being decided, and what waits on it.\n" +
+			'- The options or the exact change, shown: the words, command or setting as it would be, Before and After, a link.\n' +
 			'- Your pick, and why, in a line.\n' +
-			'Leave out ids, paths, commit hashes, how you got here, and anything that points back ("the above", "option B from earlier").\n\n' +
-			'If their answer reached you another way, say in another thread, take your question back with `withdraw` instead of `body`.',
+			'No ids, paths, commit hashes, or anything that points back ("the above").\n\n' +
+			'If the answer reached you another way, say in another thread, take the question back with `withdraw`.',
 		parameters: obj({
 			body: opt(
 				str({
 					description:
-						'The question as described: its name on the first line, then what they need to answer it cold',
+						'The question: its name on the first line, then what they need to answer it cold',
 				}),
 			),
 			withdraw: opt(
 				str({
 					description:
-						'Instead of a body: takes back your question still open in this thread, saying in a few words why, like "answered in thread 12". Only the agent that asked can.',
+						'Instead of a body: why you take your open question back, like "answered in thread 12". Only the asker can.',
 				}),
 			),
 			question: opt(
 				num({
 					description:
-						'With withdraw, which of your open questions, by the number asking gave it; else your newest',
+						'With withdraw, which open question, by the number asking gave; else your newest',
 				}),
 			),
 		}),
@@ -269,7 +269,7 @@ export function server(core) {
 					key: 'inbox',
 					tag: false,
 					render: () =>
-						"Use ask_person for any decision only the person can make, not only when you're stuck. Write it for someone coming in cold. Never ask what the code or this conversation already answers, and don't ask it again in your answer.",
+						"Use ask_person for any decision only the person can make, not only when you're stuck, never for what the code or thread already answers. The answer comes to this thread; don't repeat the question in your answer.",
 				},
 			],
 		}),

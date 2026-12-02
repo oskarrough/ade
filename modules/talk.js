@@ -54,16 +54,16 @@ export function server(core) {
 	const post = defineTool({
 		name: 'post',
 		description:
-			'Ask someone. Leave out `thread` for a side question: a new child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
-			'Give a `thread` to ask whoever is there, with all they already know there. Posting to a thread that asked you something answers it. ' +
-			"A thread you start answers you here on its own, even mid-turn; don't read it to check. Any other thread answers only if its agent posts back. " +
-			"A bot posting to a thread it's in speaks there as itself instead, and replies stay there. " +
-			'People see posts folded, as agent-to-agent talk; anything a person must know or do, say plainly in your own reply to them.',
+			'Ask an agent. Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
+			'Give a `thread` to ask whoever is there, with all they know there; posting to a thread that asked you something answers it. ' +
+			"A thread you didn't start answers only if its agent posts back. " +
+			"A bot posting to a thread it's in speaks there as itself, and replies stay there. " +
+			'People see posts folded; anything a person must know or do, say in your own answer.',
 		parameters: obj({
 			thread: opt(
 				union([num(), str()], {
 					description:
-						'The thread id (number or digit string) or exact title to post to. Duplicate titles fail and list matching ids. Leave out to start a new one.',
+						"The thread's id or exact title, never your own; a title several threads share fails and lists their ids. Leave out to start a new one.",
 				}),
 			),
 			title: opt(
@@ -77,9 +77,9 @@ export function server(core) {
 			to: opt(
 				str({
 					description:
-						"Who should answer. A bot by its name. From anywhere, 12 is thread 12's agent and 12/ada a bot there, which also picks the thread. " +
-						"Or model@runner, where model is anything `pi --model` takes, or a runner alone for its default model: it starts the thread's agent as that, or switches the one there, which keeps its conversation. " +
-						'Or "nobody". Leave out for whom the thread last asked, or whom its director picks; a new thread needs it, or a bot @mentioned in the body.',
+						"Who answers: a bot's name; 12 for thread 12's agent and 12/ada for a bot there, either also picking the thread; " +
+						'model@runner, where model is anything `pi --model` takes (provider/model:thinking@runner), or a runner alone for its default model, which starts or switches the thread\'s agent and keeps its conversation; or "nobody". ' +
+						"Leave out for whom the thread last asked or its director's pick; a new thread needs it, or a bot @mentioned in the body.",
 				}),
 			),
 			...(core.modulesOn?.includes('checkouts')
@@ -87,7 +87,7 @@ export function server(core) {
 						checkout: opt(
 							str({
 								description:
-									'"own" starts a new thread\'s agent in a checkout of its own of the repo it works in (yours, on your runner), so its edits stay apart from yours; "main", the default, works in the folder itself',
+									'"own" starts a new thread\'s agent in its own checkout of the repo it works in, so its edits stay apart from yours; "main", the default, works in the folder itself',
 							}),
 						),
 					}
@@ -102,7 +102,10 @@ export function server(core) {
 			const thread =
 				(await resolveThread(args.thread)) ??
 				(Number(args.to?.match(/^(\d+)(?:\/|$)/)?.[1]) || undefined)
-			if (thread === from) throw new Error('That is your own thread; just answer')
+			if (thread === from)
+				throw new Error(
+					'That is your own thread: answer here, or leave out `thread` to ask someone in a new one',
+				)
 			const fresh = thread === undefined
 			/** A new thread says who should answer, by `to` or by @mentioning bots */
 			const asks =
@@ -253,20 +256,19 @@ export function server(core) {
 	const threads = defineTool({
 		name: 'threads',
 		description:
-			"Read a thread's latest entries, or those that contain `query`, or list every thread by leaving out both. " +
-			"With `agent`, read that agent's own work in the thread instead: what it was handed, the tool calls it made and what they printed, word for word. " +
-			'Answers from threads you started come to you; no need to read for them.',
+			"Read a thread's latest entries, or those containing `query`, or list every thread by leaving out both. " +
+			"With `agent`, read that agent's own work there instead: what it was handed, its tool calls and what they printed, word for word.",
 		parameters: obj({
 			thread: opt(
 				union([num(), str()], {
 					description:
-						'The thread id (number or digit string) or exact title. Duplicate titles fail and list matching ids. With `query` or `agent`, your own thread by default.',
+						"The thread's id or exact title; with `query` or `agent`, your own by default.",
 				}),
 			),
 			agent: opt(
 				str({
 					description:
-						"An agent in that thread: a bot by its name, or the thread's agent as model@runner or `agent`, or any unique part of either; or thread/name",
+						"An agent in that thread: a bot by its name, the thread's agent as model@runner or `agent`, any unique part of either, or thread/name",
 				}),
 			),
 			last: opt(num({ description: 'How many entries, 20 by default' })),
@@ -371,7 +373,7 @@ export function server(core) {
 		key: 'talk',
 		tag: false,
 		render: () =>
-			"Answers to your posts wake you, even mid-turn: while you wait for one, end your turn with no text, and don't sleep or poll.",
+			"Answers to your posts wake you, even mid-turn: while you wait, end your turn with no text; don't sleep, poll or read the thread to check.",
 	}
 
 	/**

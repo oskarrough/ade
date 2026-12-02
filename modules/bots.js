@@ -277,10 +277,9 @@ export function server(core) {
 	const bot = defineTool({
 		name: 'bot',
 		description:
-			'Only for a bot, in its home thread. Leave out `name`, or give your own, to rewrite yourself: your instructions, ' +
-			'which every agent of your name reads, or the model you join new threads with. To add a lesson, `append` it ' +
-			'rather than resending the whole text. A new name makes another bot, with its own home thread, from your model ' +
-			'unless you give one.',
+			"Only in a bot's home. Rewrite yourself: leave out `name` or give your own to change your instructions, which every agent of your name " +
+			'reads, or the model you join new threads with; `append` a lesson rather than resending the whole text. A new name ' +
+			'makes another bot, with its own home thread, on your model unless you give one.',
 		parameters: obj({
 			name: opt(str({ description: 'A new bot to make; leave out for yourself' })),
 			instructions: opt(
@@ -361,10 +360,10 @@ export function server(core) {
 						? "You're new: you have no instructions yet. Find out with the person here who you are, and write it down with your bot tool."
 						: ''),
 				`You are the bot ${at.name}, one person in every thread you're in.`,
-				home && 'This is your home. Ask before you change your model.',
 			]
 				.filter(Boolean)
 				.join('\n\n')
+				.concat(home ? ' This is your home; ask before you change your model.' : '')
 		},
 	}
 	const around = {
@@ -386,10 +385,10 @@ export function server(core) {
 			// Empty rather than gone, so it keeps its place when a thread joins
 			return [
 				where.length &&
-					`You're also in thread${where.length > 1 ? 's' : ''} ${where.join(', ')}; ${core.modulesOn?.includes('recap') ? "check one's recap to see where it stands, read it for detail, " : 'read one when it matters, '}and post to one to speak there yourself.`,
+					`You're also in thread${where.length > 1 ? 's' : ''} ${where.join(', ')}; ${core.modulesOn?.includes('recap') ? "read one's recap to see where it stands, " : 'read one when it matters, '}and post to one to speak there yourself.`,
 				others.length &&
 					input.agent.tools.some((tool) => tool.name === 'post') &&
-					`The other bot${others.length > 1 ? 's are' : ' is'} ${others.join(', ')}: post with \`to\` set to a name to ask one.`,
+					`The other bot${others.length > 1 ? 's are' : ' is'} ${others.join(', ')}; post with \`to\` set to ${others.length > 1 ? 'a name' : `"${others[0]}"`} to ask ${others.length > 1 ? 'one' : 'it'}.`,
 			]
 				.filter(Boolean)
 				.join('\n\n')

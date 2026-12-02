@@ -1156,7 +1156,7 @@ registry.install(
 			defineTool({
 				name: 'runners',
 				description:
-					"List the house's runners you can run commands on: name, machine, online, folder. `bash` takes one as `runner`.",
+					"List the house's runners, the machines agents work and run commands on: name, machine, online, folder.",
 				parameters: obj({}),
 				replay: 'safe',
 				execute: async (_args, api) => {
@@ -2183,8 +2183,26 @@ async function offerHomesTheirTool() {
 }
 
 /** What an agent is told it is; a bot's name is in the bots module's section, which follows a rename */
-const instructions = (key, threadId, tools) =>
-	`You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with humans and other agents. A person's message is an instruction, and comes as they typed it. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person in the thread, theirs come inside <message from="name"> too. Only your final answer goes back to the thread; end with no text to post nothing. To show people an image, such as a screenshot, put it in that answer as ![](path), with the file's path on your machine: it appears in the thread as a picture.${tools ? ' This thread has only some tools: for work it lacks the tools for, post a new child thread, whose agent has them all.' : ''}`
+const instructions = (key, threadId, tools) => {
+	const missing = withheld(tools)
+	const hands = missing.length
+		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${missing.includes('post') ? '' : ' For work that needs them, post a child thread to a runner (`runners` lists them); its agent has every tool.'}`
+		: ''
+	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. Your final answer is what you say here, and when another thread asked for work, it's your report and goes back on its own; end with no text to post nothing. Show an image in it as ![](path), with the file's path on your machine.${hands}
+Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. ${modules.some((module) => module.name === 'inbox') ? 'Leave them as a Do with ask_person.' : 'Ask the owner.'}`
+}
+
+/** The tools a thread's list takes away: those a change list removes, or those an allow list leaves out */
+function withheld(tools) {
+	if (!tools) return []
+	if (tools.every((tool) => /^[+-]/.test(tool)))
+		return tools.filter((tool) => tool.startsWith('-')).map((tool) => tool.slice(1))
+	return registry
+		.snapshot()
+		.tools()
+		.map(({ tool }) => tool.name)
+		.filter((name) => !name.startsWith('pi.') && name !== 'bot' && !tools.includes(name))
+}
 
 /**
  * The key in `row`, a thread's doc, of the agent that wrote a message: the one with the conversation it was written from,

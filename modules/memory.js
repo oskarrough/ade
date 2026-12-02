@@ -132,13 +132,9 @@ Use the space up to the limit, and give it by value:
 
 Avoid omissions. Name a minor item in a word or two rather than drop it: an absent item can never be found. Copy names, numbers, ids, paths and errors exactly. Tag each item with its author ("oskar: ...; echo/echo@laptop: ..."), and credit quoted text to its real author. Never make anything look further along than it was. If told the line is too long, shorten it. Non-ASCII characters cost 2-4 bytes.`
 
-const SECTION = `Your memory of this thread may come as <chat> lines \`id+n|text\`, each standing for n messages from position id. The lines form a binary tree: each message is compressed into a line (a short message is its own line), then adjacent lines are merged in pairs, again and again. So recent lines cover one message each, and older lines cover more. Consecutive messages not summarized yet share one line naming their range; zoom opens those messages directly.
+const SECTION = `Older parts of this thread may come as <chat> lines \`id+n|text\`, each standing for n messages from position id. Lines merge in pairs as they age, so recent ones hold one message and older ones more; messages not summarized yet share one line naming their range. zoom opens a line into the two it was made from, a range not summarized yet into its messages, or with n 1, the message whole.
 
-Tools:
-- zoom(id, n) opens line id+n into the two lines it was made from;
-- zoom(id, 1) gives message id whole, a long one in pages: zoom(id, 1, at) gives the page from character at.
-
-The memory is yours. A person's latest word on a thing is the truth; an agent's word, yours included, is a claim, so before you rely on one, zoom or search to what a person said. When you need something said earlier in this thread, find its latest mention and zoom until you have it whole, before you act on it, guess or ask. Zoom is your way into the tree; when you know words it used, a tool that searches this thread's messages, if you have one, finds them faster. Lines keep little of tool output, so say in your answer what you learned that will matter later.`
+A person's latest word on a thing is the truth; an agent's, yours included, is a claim: zoom or search to what a person said before you rely on it. When you need something said earlier, find its latest mention and zoom until you have it whole before you act, guess or ask. Lines keep little tool output, so say in your answer what you learned that will matter later.`
 
 export function server(core) {
 	const name = process.env.MEMORY_MODEL || core.config?.memory?.model

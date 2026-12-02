@@ -7,8 +7,7 @@ const url = process.env.SEARCH_URL || 'https://mcp.exa.ai/mcp?tools=web_search_e
 export function server() {
 	const search = defineTool({
 		name: 'web_search',
-		description:
-			"Search the web. Answers with each page's title, address and highlights; read a page whole with curl.",
+		description: "Search the web. Answers with each page's title, address and highlights.",
 		parameters: obj({
 			query: str(),
 			results: opt(num({ description: 'How many pages, 5 by default, at most 10' })),

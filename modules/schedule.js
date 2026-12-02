@@ -935,7 +935,7 @@ export function server(core) {
 
 	const schedule = defineTool({
 		name: 'schedule',
-		description: `Come back to this thread later: your instructions arrive here as a message to you after \`in\` or \`at\` a date and time, every \`every\` (from \`at\` if given), at clock \`times\` on \`days\` (${ZONE}), once thread \`after\` has finished its work, or \`when\` something happens in arbe${hooks ? ', or on each outside event `on` names until you cancel it' : ''}. One that repeats can stop by itself, \`until\` a time or after \`count\` runs. Returns at once. Or cancel one by its id.`,
+		description: `Come back to this thread later: your instructions arrive here as a message to you, once, repeating, at clock times, after another thread's work, on an event in arbe${hooks ? ' or on each outside event `on` names' : ''}; give one of those. Returns at once. This tool can't edit a task: cancel it by its id and make it again.`,
 		parameters: obj({
 			instructions: opt(
 				str({
@@ -945,18 +945,18 @@ export function server(core) {
 			in: opt(str({ description: 'How long until it runs once: 90s, 5m, 1h30m, 2d' })),
 			at: opt(
 				str({
-					description: `A date and time, like 2026-11-24T09:00 on the clock in ${ZONE}: once then, or with every its first run`,
+					description: `A date and time, like 2026-11-24T09:00 (${ZONE}): once then, or the first run of every`,
 				}),
 			),
 			every: opt(
 				str({
 					description:
-						'Run again this often, at least 1m; first after `in`, at `at`, or after one `every`',
+						'Run again this often, at least 1m; first after `in`, at `at`, or after one interval',
 				}),
 			),
 			times: opt(
 				arr(str(), {
-					description: `Clock times in ${ZONE}, like ["09:00", "17:30"]; it keeps to the clock across its changes`,
+					description: `Clock times in ${ZONE}, like ["09:00", "17:30"]`,
 				}),
 			),
 			days: opt(
@@ -966,32 +966,31 @@ export function server(core) {
 			),
 			after: opt(
 				num({
-					description:
-						"Another thread's id: run once its work ends (now, if it's idle), instead of at a time",
+					description: "Another thread's id: run once its work ends (now, if it's idle)",
 				}),
 			),
 			when: opt(
 				obj(
 					{
-						online: opt(str({ description: 'A runner, when it comes online' })),
-						offline: opt(str({ description: 'A runner, when it goes offline' })),
-						failed: opt(num({ description: 'A thread, when a run there fails' })),
-						answered: opt(num({ description: 'A thread, when an agent there answers' })),
+						online: opt(str()),
+						offline: opt(str()),
+						failed: opt(num()),
+						answered: opt(num()),
 					},
 					{
 						description:
-							'Run once when one thing happens in arbe, instead of at a time: {online: "vps"} when runner vps comes online, {offline: "vps"}, {failed: 12} when a run in thread 12 fails, {answered: 12} when an agent there answers. A runner already online, or offline, runs it at once.',
+							'One event: {online: "vps"} or {offline: "vps"} for a runner, {failed: 12} when a run in thread 12 fails, {answered: 12} when an agent there answers. A runner already in that state runs it at once.',
 					},
 				),
 			),
 			until: opt(
 				str({
-					description: `With every, times or on: stop after this, a date and time like 2026-11-24T18:00 (${ZONE}) or a duration from now like 2h`,
+					description: `With every or times${hooks ? ' or on' : ''}: stop after this, a date and time in ${ZONE} or a duration from now like 2h`,
 				}),
 			),
 			count: opt(
 				num({
-					description: 'With every, times or on: stop after this many runs',
+					description: `With every or times${hooks ? ' or on' : ''}: stop after this many runs`,
 				}),
 			),
 			...(hooks

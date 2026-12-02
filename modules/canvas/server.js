@@ -264,7 +264,7 @@ export function server(core) {
 	const canvasLook = defineTool({
 		name: 'canvas_look',
 		description:
-			"Look at your thread's canvas, where people in the thread draw with you: the whole drawing, or only what's in `bounds`. Answers its shapes as {shapeId, type, x, y, w, h, text, by}, `by` naming who drew or changed it last, and sizes as stored, so a long text's may be off; and, while people have it open, `people` as {name, selected, view}: the shapeIds each has selected (\"this box\" means one of those) and the area they have in view. Look before you change what's there.",
+			"Look at your thread's canvas, where people draw with you: all of it, or what's in `bounds`. Answers its shapes as {shapeId, type, x, y, w, h, text, by}, `by` who changed it last, a text's size a guess; and while people have it open, `people` as {name, selected, view}: \"this box\" is a shape they've selected. Look before you change what's there.",
 		parameters: obj({
 			bounds: opt(obj({ x: num(), y: num(), w: num(), h: num() })),
 		}),
@@ -282,7 +282,7 @@ export function server(core) {
 	const canvasAct = defineTool({
 		name: 'canvas_act',
 		description:
-			"Change your thread's canvas with tldraw's agent actions, in order: create, update, delete, move and label. Refer to shapes by the shapeId canvas_look gives; an arrow created with fromId and toId stays joined to them when they move. Give a shape room for its label: one too small grows to fit when someone opens the canvas. Answers what each action did and the shapes it touched as they landed.",
+			"Change your thread's canvas, in order: create, update, delete, move and label. Refer to shapes by the shapeId canvas_look gives; an arrow made with fromId and toId stays joined to them. Give labels room: a shape too small grows when someone opens the canvas. Answers what each action did and the shapes as they landed.",
 		parameters: obj({ actions: arr(ACTIONS) }),
 		replay: 'unsafe',
 		execute: async ({ actions }, api) => {
