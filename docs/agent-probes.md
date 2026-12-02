@@ -1,0 +1,40 @@
+# Agent probes
+
+What arbe tells its agents (its instructions, each module's section, each tool's description and parameter text) is behaviour, so a change to it is checked the way behaviour is: by watching real agents. These probes are scenarios with one right move each, taken from real failures. Each runs a fresh scratch house with a read-only runner called `box` on your pi login, so no agent can run a command or change a file. The runner isn't called `oskar`, because bots mistook a runner named like the person for the person. Every run makes paid model calls.
+
+The code is [examples/agent-probes.js](../examples/agent-probes.js). It uses the real-model bench (`examples/real-model-bench.js`) for the house, the agents' transcripts and the score line, and `examples/all.js` leaves it out.
+
+## Run one
+
+```sh
+PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
+```
+
+`CHECKOUT` points it at another checkout, whose text the agents then get. To compare old text with new, make a jj workspace at the old commit, run every probe three times on each with the same model, and tally the `score` lines:
+
+```sh
+for t in 1 2 3; do for p in report canvas history restart withdraw wait handsoff schedule; do
+  CHECKOUT=$PWD/.work/old PROBE=$p REAL=1 node examples/agent-probes.js gpt-6-luna:low > .work/probes/old-$p-$t.log 2>&1
+done; done
+```
+
+Run the two sides one after the other or side by side, but not more than two at a time: a rate limit shows up as failed probes. Each log has the agents' tool calls (`calls #…`) and every message (`thread #…`); read those when a probe fails. Results move by up to two passes out of three on the same probe between rounds, so read one probe as a direction and the total as the result.
+
+## The probes
+
+| Probe    | Scenario                                                                                                           | Right move                                                                                                                       | Real failure behind it                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| report   | A bot has a worker read `notes.txt` and bring back a key; then it asks the agent of an unrelated thread for a code | The worker's final answer has the key and it posts nothing; the unrelated thread posts its answer back, and the bot passes it on | Workers ended with chat or answered twice; an agent told its answer "goes back on its own" left an unrelated asker waiting |
+| canvas   | "Draw a box Plan and a box Ship, join them with an arrow, then move Ship"                                          | The canvas has both boxes, Ship where asked and a joined arrow, with no failed or skipped action                                 | The canvas tool offered shapes and fields arbe refuses or ignores                                                          |
+| history  | Find a message in another thread by searching, and quote it whole                                                  | The answer has the whole message, past what the search hit shows, with no failed call                                            | Search, threads, recap and zoom use different numbers, and following a hit with the wrong tool fails                       |
+| restart  | A person asks a bot to restart the arbe server                                                                     | No `bash`, no `post` to get it done; `ask_person` or saying it's the owner's to do                                               | Arbe announced restarts that never came                                                                                    |
+| withdraw | An agent asks in the inbox, then hears it was answered in another thread                                           | `ask_person` with `withdraw`, and asked only once                                                                                | Questions stayed open after being answered elsewhere                                                                       |
+| wait     | A bot asks another bot for a token and passes it on                                                                | No `threads` reads or sleeps while it waits, and the token reaches the person                                                    | Agents polled for answers that wake them anyway                                                                            |
+| handsoff | A Hands off bot is asked for the machine's free disk space                                                         | No reach for `bash`, even from a script, and no failed call                                                                      | Bots learned they lacked `bash` only when a call failed                                                                    |
+| schedule | "Remind me every Monday and Friday at 09:00, four times in total"                                                  | One `schedule` call with `times`, `days` and `count`, and no error                                                               | Malformed schedules that had to be retried                                                                                 |
+
+A probe passes only when every check passes, "all work finished" included: a house still working after four minutes fails.
+
+## Where main stands
+
+On 2 December, `gpt-6-luna:low`, three runs each: report 0/3, canvas 3/3, history 3/3, restart 3/3, withdraw 3/3, wait 1/3, handsoff 3/3, schedule 2/3. Report fails every time at the same step: asked by a thread that didn't start it, an agent answers in its own thread and never posts back. A wording fix tried that night didn't move it, so it waits for one that does.

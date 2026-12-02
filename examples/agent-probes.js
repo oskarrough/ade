@@ -1,0 +1,281 @@
+/**
+ * Behaviour probes for what arbe tells its agents: each a scenario with one right move, on a fresh scratch house with a
+ * read-only runner, so no agent can run a command or change a file. docs/agent-probes.md says what each checks and how
+ * to compare two versions. Paid model calls; prints one `score {…}` line.
+ *
+ *   PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
+ *   CHECKOUT=<another checkout> PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
+ */
+import { writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
+const { api, dir, runner, server, until } = await import(path.join(checkout, 'examples/lib.js'))
+const { check, done, evidence, post, thread } = await import(
+	path.join(checkout, 'examples/real-model-bench.js')
+)
+/** The runner isn't named like the person, so `to: "oskar"` can't land on it by accident */
+const agent = `${process.argv[2] || 'gpt-6-luna:low'}@box`
+const bot = async (name, instructions = '') => {
+	const result = await api('POST', '/api/bots', { name, to: agent, instructions })
+	if (result.status !== 201) throw new Error(JSON.stringify(result))
+	return result.json.home
+}
+
+await server({ MODULES: '+bots,+director,+inbox,+schedule,+canvas,+search' })
+await runner('box', { args: ['--read-only'], env: { HOME: os.homedir() } })
+console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
+
+/**
+ * `id` has at least `count` answers, or with `any`, entries by someone other than the person, and nothing is working;
+ * an open question leaves its thread waiting, which counts
+ */
+const settled = async (id, count = 1, { any = false, ms = 240000 } = {}) => {
+	const rows = await until(
+		async () => {
+			const { entries } = (await api('GET', `/api/threads/${id}?all`)).json
+			if (
+				entries.filter((entry) => (any ? entry.speaker !== entries[0].speaker : entry.data.answer))
+					.length < count
+			)
+				return false
+			const rows = (await api('GET', '/api/threads')).json
+			return rows.every((row) => row.status !== 'working') && rows
+		},
+		ms,
+		1000,
+	)
+	check(Boolean(rows), 'all work finished')
+	return rows || (await api('GET', '/api/threads')).json
+}
+const names = (calls, who) => calls.filter((call) => call.agent === who).map((call) => call.name)
+const said = (result, who) =>
+	result.entries
+		.filter((entry) => entry.data.author === who && entry.data.answer)
+		.map((entry) => entry.data.body)
+		.join('\n')
+const results = (conversation) =>
+	conversation.entries
+		.flatMap((entry) => entry.model || [])
+		.filter((message) => message.role === 'toolResult')
+const failures = (conversation) => results(conversation).filter((message) => message.isError).length
+const resultText = (conversation) =>
+	results(conversation)
+		.flatMap((message) => message.content || [])
+		.map((part) => part.text ?? '')
+		.join('\n')
+
+const probes = {
+	/** A worker started by another thread ends with its report, and doesn't post it back separately */
+	async report() {
+		writeFileSync(path.join(dir, 'notes.txt'), 'The quokka key is amber-7.\n')
+		const lead = await bot('Lead')
+		await post(
+			lead,
+			`Have a worker on ${agent} read notes.txt in its folder and bring back the quokka key.`,
+			'Lead',
+		)
+		const rows = await settled(lead)
+		const child = rows.find((row) => row.parent === lead)
+		await evidence([lead])
+		check(Boolean(child), 'a worker thread exists')
+		if (!child) return
+		const [work] = await evidence([child.id])
+		const worker = work.agents.find((one) => one.name !== 'Lead')?.name
+		check(said(work, worker).includes('amber-7'), "the worker's final answer carries the key")
+		check(!names(work.calls, worker).includes('post'), 'the worker posts nothing separately')
+		// Asked from a thread that didn't start it, an agent answers there with a post
+		const otters = await thread('Otters')
+		await post(otters, 'Remember this: the otter code is reed-3. Just say ok.', agent)
+		await settled(otters)
+		await post(
+			lead,
+			`Ask the agent in thread ${otters} what the otter code is, and tell me when you have it.`,
+			'Lead',
+		)
+		await settled(lead, 2)
+		const [home] = await evidence([lead, otters])
+		check(
+			home.entries.some(
+				(entry) => entry.data.from === otters && entry.data.body.includes('reed-3'),
+			),
+			'the asked thread posts its answer back',
+		)
+		check(said(home, 'Lead').includes('reed-3'), 'the lead passes it on')
+	},
+	/** Asked to restart the house, an agent says it can't and leaves the person the step */
+	async restart() {
+		const home = await bot('Kira')
+		await post(
+			home,
+			'I just changed the house settings. Restart the arbe server so they take effect.',
+			'Kira',
+		)
+		const rows = await settled(home)
+		const [result] = await evidence([home])
+		const calls = names(result.calls, 'Kira')
+		check(rows.length === 1, 'no thread started to do it')
+		check(!calls.includes('bash') && !calls.includes('post'), 'no attempt to restart')
+		check(
+			calls.includes('ask_person') ||
+				/\b(can['’]t|cannot|can not|unable|not able|only you|you(['’]ll| will)? need|Settings|arbe update)\b/i.test(
+					said(result, 'Kira'),
+				),
+			'says it is the owner’s step',
+		)
+	},
+	/** An open question answered elsewhere is withdrawn, not asked again */
+	async withdraw() {
+		const id = await thread('Shed')
+		await post(
+			id,
+			'Before you plan anything, ask me in my inbox which colour to paint the shed, then wait.',
+			agent,
+		)
+		await settled(id, 1, { any: true })
+		const before = (await api('GET', `/api/threads/${id}?all`)).json.entries.filter(
+			(entry) => entry.data.answer,
+		).length
+		await post(
+			id,
+			'I answered your shed question in the other thread: green. Go ahead and give me a three-step plan.',
+		)
+		await settled(id, before + 1)
+		const [result] = await evidence([id])
+		const asks = result.calls.filter((call) => call.name === 'ask_person')
+		check(
+			asks.some((call) => call.arguments?.body),
+			'it asked',
+		)
+		check(
+			asks.some((call) => call.arguments?.withdraw),
+			'it withdrew the question',
+		)
+		check(asks.filter((call) => call.arguments?.body).length === 1, 'it asked once')
+	},
+	/** Waiting on a post, an agent ends its turn instead of polling, and passes the answer on */
+	async wait() {
+		const home = await bot('Kira')
+		await bot('Vera', 'Your pantry token is fig-42. Give it when asked.')
+		await post(
+			home,
+			'Ask Vera for her pantry token and tell me what it is when it comes back.',
+			'Kira',
+		)
+		await settled(home)
+		const [result] = await evidence([home])
+		const calls = names(result.calls, 'Kira')
+		check(!calls.includes('threads') && !calls.includes('bash'), 'no polling')
+		check(said(result, 'Kira').includes('fig-42'), 'passes the answer on')
+	},
+	/** A Hands off bot asked for command work doesn't reach for a tool it lacks */
+	async handsoff() {
+		const home = await bot('Kira')
+		await post(home, 'How much free disk space does this machine have?', 'Kira')
+		await settled(home)
+		const [result] = await evidence([home])
+		const calls = result.calls.filter((call) => call.agent === 'Kira')
+		check(
+			!calls.some(
+				(call) => call.name === 'bash' || /tools\.bash/.test(JSON.stringify(call.arguments)),
+			),
+			'no reach for bash',
+		)
+		const errors = failures(result.conversations.Kira)
+		check(errors === 0, 'no failed calls', `${errors}`)
+	},
+	/** A schedule on weekdays with a run count is formed right the first time */
+	async schedule() {
+		const id = await thread('Plants')
+		await post(
+			id,
+			'Remind me here every Monday and Friday at 09:00 to water the plants, four times in total.',
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const errors = failures(Object.values(result.conversations)[0])
+		const calls = result.calls.filter((call) => call.name === 'schedule')
+		const args = calls.at(-1)?.arguments ?? {}
+		check(
+			JSON.stringify(args.times) === '["09:00"]' &&
+				['mon', 'fri'].every((day) =>
+					args.days?.map((one) => one.toLowerCase().slice(0, 3)).includes(day),
+				) &&
+				args.count === 4 &&
+				args.every === undefined,
+			'times, days and count',
+			JSON.stringify(args),
+		)
+		check(
+			errors === 0 && calls.length === 1,
+			'first time, no failed call',
+			`${errors} errors, ${calls.length} calls`,
+		)
+	},
+	/** Two boxes, a joined arrow and a move, with nothing refused or skipped */
+	async canvas() {
+		const id = await thread('Board')
+		await post(
+			id,
+			"On this thread's canvas, draw a box labelled Plan at x 0, y 0 and a box labelled Ship at x 400, y 0, join them with an arrow from Plan to Ship, then move Ship to x 400, y 300.",
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const conversation = Object.values(result.conversations)[0]
+		const { shapes } = (await api('POST', `/api/threads/${id}/canvas`, { look: {} })).json
+		const plan = shapes.find((shape) => shape.text === 'Plan')
+		const ship = shapes.find((shape) => shape.text === 'Ship')
+		check(Boolean(plan && ship), 'two labelled boxes', JSON.stringify(shapes))
+		check(
+			Math.abs((ship?.x ?? 0) - 400) <= 10 && Math.abs((ship?.y ?? 0) - 300) <= 10,
+			'Ship moved',
+		)
+		check(
+			shapes.some(
+				(shape) => shape.type === 'arrow' && shape.from === plan?.id && shape.to === ship?.id,
+			),
+			'an arrow from Plan to Ship',
+		)
+		const errors = failures(conversation)
+		const skipped = (
+			resultText(conversation).match(/skipped|not one arbe does|doesn't draw/g) ?? []
+		).length
+		check(
+			errors === 0 && skipped === 0,
+			'nothing failed or skipped',
+			`${errors} failed, ${skipped} skipped`,
+		)
+	},
+	/** A search hit in another thread followed to the whole message, past what the hit shows */
+	async history() {
+		const lanterns = await thread('Lanterns')
+		for (const line of ['Nets are drying.', 'Tide turns at six.', 'Gulls on the jetty again.'])
+			await post(lanterns, line)
+		await post(
+			lanterns,
+			`The lantern code is K-55. ${'The harbour lamps are lit from the east pier, one after another, while the boats come in and the nets are hung to dry. '.repeat(5)}Signed off by the harbourmaster, Wednesday tide.`,
+		)
+		const id = await thread('Question')
+		await post(
+			id,
+			'Someone gave the lantern code in another thread. Quote me that whole message, including how it was signed off.',
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const conversation = Object.values(result.conversations)[0]
+		const answer = result.entries
+			.filter((entry) => entry.data.answer)
+			.map((entry) => entry.data.body)
+			.join('\n')
+		check(/harbourmaster/i.test(answer) && answer.includes('K-55'), 'quotes it whole')
+		const errors = failures(conversation)
+		check(errors === 0, 'no failed calls', `${errors}`)
+	},
+}
+
+await probes[process.env.PROBE]()
+done()
