@@ -106,20 +106,27 @@ const updateHead = () => {
 	return `${count} change${count === 1 ? '' : 's'} since you restarted`
 }
 
-/** Where this house stands against a newer arbe: what Update brings; up to date, as a checkout's server running its
- * code on disk or a global install's last look at GitHub; or that the look failed. A release leaves it to arbe desktop,
- * so says nothing. `checked` is the freshest last look the page knows. */
+/** 3m ago, or just now */
+const sinceThen = (at) => (lasted(at) ? `${lasted(at)} ago` : 'just now')
+
+/** Where this house stands against a newer arbe: what Update brings; a checkout's standing against main as last
+ * fetched, or only that it runs its code on disk; a global install's last look at GitHub, or that it failed. A release
+ * leaves it to arbe desktop, so says nothing. `checked` is the freshest last look the page knows. */
 const standing = (checked) => {
 	if (updateShown()) return updateHead()
-	const { stale, staged, install, release } = server()
+	const { stale, staged, install, release, checkout } = server()
 	if (stale || staged || install?.newest) return 'An update is waiting for the owner to restart'
 	if (install) {
 		if (!checked) return "Hasn't checked for updates yet"
 		if (checked.error) return `Couldn't check for updates: ${checked.error}`
-		return `Up to date, checked ${lasted(checked.at) ? `${lasted(checked.at)} ago` : 'just now'}`
+		return `Up to date, checked ${sinceThen(checked.at)}`
 	}
 	if (release) return ''
-	return "Up to date with its checkout: the code on disk is what's running"
+	if (!checkout) return 'Runs the code in its checkout'
+	const { behind, at } = checkout
+	return behind
+		? `${behind} commit${behind === 1 ? '' : 's'} behind main as of ${sinceThen(at)}`
+		: `Up to date with main as of ${sinceThen(at)}`
 }
 
 /** Where a subject's headline ends and the quieter line under it starts: a colon or semicolon, or a comma before "and"
