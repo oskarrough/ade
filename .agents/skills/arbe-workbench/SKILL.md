@@ -27,6 +27,8 @@ Start `node scripts/try.js &` from `.work/<your-name>/`, since it writes files w
 
 `MODULES=+web-search node scripts/try.js` layers module changes on its own list; try.js locks module switches, so the settings panel's Save can only be exercised through memory's compact-at field. A shell started from a server's runner inherits `SERVE_PORT` and `MODULES`: start a scratch server with `env -u SERVE_PORT -u MODULES …` or it takes the real one's. try.js drops every provider key (`*_API_KEY`, `*_TOKEN`, `ANTHROPIC_*`, `AWS_*` and the like) from what its server and runner see, so a scratch run never reaches a paid model; a real model goes through the runner under "Real data" below.
 
+Every runner or server you start by hand, outside try.js, `pnpm perf` and the examples, runs with `XDG_CONFIG_HOME` and `XDG_DATA_HOME` in a scratch folder under your `.work/`: otherwise its key, log and settings land in Oskar's real `~/.config/arbe` and `~/.local/share/arbe`, and a key under a name he uses replaces his. The commands below already do.
+
 To take a runner offline mid-work, kill its node process (`pgrep -f "^node [^ ]*runner/runner.js --server <url> --name <name> "`), not the wrapper shell.
 
 What a message to `echo/try@bot` makes it do:
@@ -58,7 +60,7 @@ A change to how transcript rows, sidebar dots or reply labels render gets checke
 ## Real data, a real model, measuring
 
 - Real data: copy it with SQLite's `.backup`, never a plain file copy (`sqlite3 ${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite ".backup <copy>"`), one at a time (each is most of a gigabyte), and delete it once the check is done, and run `PORT=<free> DB_PATH=<copy> node bin.js --no-runner` (without the flag it starts a runner called "oskar" that competes with the real one). `DB_PATH` doesn't move settings; point `XDG_CONFIG_HOME` at a scratch folder for that. For a UI check, default to a fresh try.js house instead; reach for real data only when the check needs its scale or shape.
-- A real model: `POST /api/runners {"name":"oskar"}` for a key, then `ARBE_KEY=<key> node bin.js runner --server <url> --name oskar --dir <folder>`, and use `gpt-6-luna:low@oskar`.
+- A real model: `POST /api/runners {"name":"oskar"}` for a key, then `ARBE_KEY=<key> XDG_CONFIG_HOME=$PWD/.work/<your-name>/rcfg XDG_DATA_HOME=$PWD/.work/<your-name>/rcfg node bin.js runner --server <url> --name oskar --dir <folder>`, and use `gpt-6-luna:low@oskar`.
 - A run's tool calls and token usage: `GET /api/conversations/:id`, the agent's `conversation` from `GET /api/threads/N`.
 - An agent's first request: on try.js, with the real runner above in the folder you compare, `node bin.js post --to claude-code/claude-haiku-5-5@oskar "Say ok."`. Its size is `input + cacheRead + cacheWrite` in that conversation's `docs["pi.usage"].models`, and its exact prompt and tools are the `pi.system` entry. The baseline is the same message, model and folder in plain pi: `pi -p --no-session --mode json --model claude-code/claude-haiku-5-5 "Say ok."`, the same three from the last assistant `message_end`. A figure from another route, model or folder isn't a baseline: on Dec 1 this gave 13,655 against pi's 15,062 here, and `claude-code` adds a prefix OpenRouter doesn't.
 - `pnpm perf` copies the real store into `.work/perf/` and times the lists, the biggest thread, the socket and page load; `--why` names the costly statements. Its `typing in N meanwhile` line is the one for drafts and typing.
@@ -86,17 +88,17 @@ Check `arbe runner --docker`'s box with plain `docker` commands, never a pty har
   K=$(docker exec arbe-scratch-house curl -s -XPOST localhost:27400/api/runners -H 'content-type: application/json' -d '{"name":"boxy"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).key')
   docker run --rm --network none --entrypoint settle -v arbe-runner-boxy:$HOME $A arbe-runner   # a fresh volume is root's until settled
   docker run --rm --entrypoint sh -u $(id -u) -e HOME=$HOME -v arbe-runner-boxy:$HOME arbe-runner -c 'mkdir -p ~/.pi/agent && echo "{\"fake\":1}" > ~/.pi/agent/auth.json'   # passes the login check
-  ARBE_KEY=$K XDG_CONFIG_HOME=$S/rcfg timeout 90 node bin.js runner --docker --server http://$IP:27400 --name boxy --dir $S/proj
+  ARBE_KEY=$K XDG_CONFIG_HOME=$S/rcfg XDG_DATA_HOME=$S/rcfg timeout 90 node bin.js runner --docker --server http://$IP:27400 --name boxy --dir $S/proj
   ```
   Clean up with `docker rm -f arbe-scratch-house; docker volume rm arbe-runner-boxy`, the same `iptables` line with `-D` for `-A`, and `rm -rf $S`.
 - A change to how any runner connects or keeps its keys also runs one name on two houses, with a fresh explicit key, then a switch, then the saved one; each `up` must print `twin is online`:
   ```sh
   S=$(realpath ..)/<your-name>-twin; for p in 27410 27420; do mkdir -p $S/h$p; PORT=$p DB_PATH=$S/h$p/arbe.sqlite XDG_CONFIG_HOME=$S/h$p XDG_DATA_HOME=$S/h$p env -u SERVE_PORT -u MODULES node bin.js --no-runner > $S/h$p/log 2>&1 & done; sleep 5
   key() { curl -s -XPOST localhost:$1/api/runners -H 'content-type: application/json' -d '{"name":"twin"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).key'; }
-  up() { XDG_CONFIG_HOME=$S/rcfg timeout 20 node bin.js runner --name twin "$@" 2>&1 | grep -m1 .; }
+  up() { XDG_CONFIG_HOME=$S/rcfg XDG_DATA_HOME=$S/rcfg timeout 20 node bin.js runner --name twin "$@" 2>&1 | grep -m1 .; }
   ARBE_KEY=$(key 27410) up --server http://127.0.0.1:27410 --dir $S; ARBE_KEY=$(key 27420) up --server http://127.0.0.1:27420; up
   ```
-  Then stop both houses by the pids on their ports.
+  Then stop both houses by the pids on their ports, and `rm -rf $S`.
 - A model sign-in needs a human, and it's the only step left to Oskar: hand him the exact line, `arbe runner --docker --name <name> --login`, then `pi` and `/login`, and wait for him.
 - A change to the box's home also runs those checks on a copy of a real runner's volume (`cp -a` between two mounts), with `--network none` for the four model CLIs so a token refresh can't rotate the real volume's login away.
 - Done: `docker volume rm arbe-runner-scratch`.

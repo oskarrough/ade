@@ -120,6 +120,7 @@ async function measure() {
 		...inherited,
 		DB_PATH: copy,
 		XDG_CONFIG_HOME: config,
+		XDG_DATA_HOME: config,
 		PORT: '0',
 		HOST: '127.0.0.1',
 		MODULES: '+inbox,+bots,+search,-web-search',
