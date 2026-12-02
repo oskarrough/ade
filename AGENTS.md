@@ -23,6 +23,7 @@
 - Don't over-fix. A rare failure that would need a new store, task layer or journal stays a known gap, written on its issue.
 - Apple restraint, Bret Victor directness: show the thing itself, make the invisible visible, keep people in control. New UI reuses its siblings' markup and styles.
 - The README and client.html say what the code does, and read like a person talking.
+- Before wording a UI string, ask whether it should exist: cut captions that repeat a label, hints that plant a worry nobody had, and notes left from a fixed bug; keep only what someone can't act without.
 
 ## Words and names
 
