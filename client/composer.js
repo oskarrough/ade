@@ -356,7 +356,7 @@ export function Composer(props) {
 	}
 	return html`
 		<form
-			class=${() => ({ compose: open(), elsewhere: !active() })}
+			class=${() => ({ compose: !props.inbox, elsewhere: !active() })}
 			onSubmit=${submit}
 			onDragOver=${(event) => {
 				if ([...event.dataTransfer.types].includes('Files')) event.preventDefault()
