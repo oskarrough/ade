@@ -259,10 +259,7 @@ export function VersionRows(props) {
 		</li>
 		<li data-find="changes">
 			<button type="button" class="row" onClick=${(_e) => props.onChanges()}>
-				<div>
-					<span>What changed</span>
-					<small>The newest changes, newest first.</small>
-				</div>
+				<span>What changed</span>
 				<${Icon} name="next" />
 			</button>
 		</li>`
