@@ -137,9 +137,9 @@ function Client() {
 										threadMenu(current(), { open: false }),
 								)}
 							>
-								<${Dot}
-									state=${() => (page().kind === 'threads' ? threadOf(current())?.status : '')}
-								/>
+								<${Show} when=${() => page().kind === 'threads' && current()}>
+									<${Dot} state=${() => threadOf(current())?.status} />
+								<//>
 								<span
 									>${() => {
 										const here = page()

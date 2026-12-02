@@ -863,8 +863,8 @@ export function Thread(props) {
 						onClick=${titleClick}
 						ref=${withMenu(() => props.id && pillMenu())}
 					>
-						<span>${() => (props.id ? thread()?.title : 'a new thread')}</span>
-						<${Dot} state=${() => thread()?.status} />
+						<span>${() => (props.id ? thread()?.title : 'New thread')}</span>
+						<${Show} when=${() => props.id}><${Dot} state=${() => thread()?.status} /><//>
 					</button>
 					<${Show} when=${() => props.id}>
 						<${MoreButton} items=${pillMenu} />
