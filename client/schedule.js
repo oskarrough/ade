@@ -261,7 +261,7 @@ function Controls(props) {
 				<button
 					type="button"
 					class="ghost small"
-					title="Run it once now, outside its schedule"
+					title="Run it once now"
 					disabled=${() => run.state() === 'busy'}
 					onClick=${(event) => {
 						stop(event)
@@ -430,12 +430,7 @@ export function ThreadTasks(props) {
 		</ul>
 		<ul class="thread-family">
 			<li class="new">
-				<button
-					type="button"
-					class="row"
-					title="Instructions that arrive here later, once or on a schedule"
-					onClick=${(_event) => openTaskForm(props.thread)}
-				>
+				<button type="button" class="row" onClick=${(_event) => openTaskForm(props.thread)}>
 					<span class="plus" aria-hidden="true"><${Icon} name="plus" /></span>
 					<span>New task</span>
 				</button>
@@ -495,7 +490,7 @@ export function ScheduledTaskList() {
 					class="ghost small"
 					type="button"
 					aria-label="Scheduled tasks"
-					title="Every scheduled task in the house"
+					title="Scheduled tasks"
 				>
 					<span>Scheduled</span>
 				</button>`}

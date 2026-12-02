@@ -116,7 +116,6 @@ export function BotSettings(props) {
 			<${EditInPlace}
 				class="bot-name"
 				aria-label="Bot name"
-				title="How anyone asks it, in any thread"
 				autocomplete="off"
 				autocapitalize="none"
 				spellcheck="false"
@@ -148,7 +147,7 @@ export function BotSettings(props) {
 			<div class="hands">
 				<${Switch}
 					on=${() => props.bot.projectContext !== false}
-					title="Its agents read the AGENTS.md files in their folder; off leaves them out, and skills stay"
+					title="Its agents read the AGENTS.md files in their folder"
 					onToggle=${(on) => saveBot(props.bot.name, { projectContext: on })}
 					><span>AGENTS.md</span><//
 				>
@@ -159,7 +158,6 @@ export function BotSettings(props) {
 					type="button"
 					class="ghost small"
 					aria-pressed=${() => String(!props.bot.customColor)}
-					title="The colour it gets by the order bots were made"
 					onClick=${() => setColor(null)}
 				>
 					<span class="dot" style=${() => `color: ${paint(props.bot.defaultColor)}`}></span>
@@ -189,7 +187,6 @@ export function ForgetBot(props) {
 	return html`
 		<${Sure}
 			class="forget"
-			title="Its home is archived and every other thread stays; agents of its name stop reading its instructions"
 			ask=${() => `Forget ${props.bot.name}?`}
 			why="Its instructions go and its home is archived; every other thread stays."
 			disabled=${() => forget.state() === 'busy'}

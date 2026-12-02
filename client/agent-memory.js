@@ -103,11 +103,7 @@ export function Memory() {
 		>
 			<${Show}
 				when=${() => server().modules.includes('memory')}
-				fallback=${html`
-					<p class="mute">
-						This server runs without memory. Switch it on in settings beside the runners.
-					</p>
-				`}
+				fallback=${html` <p class="mute">Memory is off. Switch it on in Settings.</p> `}
 			>
 				<${Show} when=${() => current()} keyed>
 					${(id) => html`

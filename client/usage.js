@@ -169,7 +169,7 @@ export function Usage() {
 		<article class="thread current inbox usage" aria-label="Usage">
 			<header>
 				<h2 class="title">
-					<button type="button" class="ghost thread-name" title="Tokens and cost across the house">
+					<button type="button" class="ghost thread-name">
 						<span>Usage</span>
 					</button>
 				</h2>

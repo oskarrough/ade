@@ -77,7 +77,7 @@ function QR(props) {
 	return html`<${Popover}
 		class="qr"
 		end=${true}
-		button=${html`<button type="button" class="small" title="Show it as a QR code to scan">QR</button>`}
+		button=${html`<button type="button" class="small">QR</button>`}
 		onToggle=${(event) => {
 			code.innerHTML =
 				event.newState === 'open' ? renderSVG(props.link, { border: 2, pixelSize: 4 }) : ''

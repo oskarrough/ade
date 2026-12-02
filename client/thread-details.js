@@ -260,7 +260,6 @@ export function DetailsPage(props) {
 								<button
 									type="button"
 									class="thread-model"
-									title="Who the next message asks, and how hard it thinks"
 									onClick=${(event) => openPicker(event.currentTarget)}
 								>
 									${() => (agent(id()) ? formatAgent(agent(id())) : 'Pick a model')}
@@ -268,7 +267,7 @@ export function DetailsPage(props) {
 							>${(found) => html`<${BotSettings} bot=${() => found} />`}<//
 						>
 						<h3>Folder</h3>
-						<p class="folder" title="Where its agent works; the model picker moves it">
+						<p class="folder" title="The model picker moves it">
 							${() => folderOf(id()) ?? 'Its runner’s own'}
 						</p>
 						<${Show} when=${() => server().modules.includes('checkouts')}>
@@ -350,7 +349,7 @@ function Tools(props) {
 		<div class="hands">
 			<${Switch}
 				on=${() => !!tools()}
-				title="Its agents can look things up, but every change has to go through a thread"
+				title="Its agents read and ask, but can’t edit files or run commands"
 				onToggle=${(on) => apply(on ? HANDS_OFF : null)}
 				><span>Hands off</span><//
 			>
@@ -376,10 +375,7 @@ function Tools(props) {
 		<//>
 		<${Show} when=${() => typeof here()?.memory === 'boolean'}>
 			<div class="hands">
-				<${Switch}
-					on=${() => here().memory}
-					title="Memory writes a line for each message, so its agents remember the whole thread"
-					onToggle=${(on) => save('memory', { on })}
+				<${Switch} on=${() => here().memory} onToggle=${(on) => save('memory', { on })}
 					><span>Memory</span><//
 				>
 			</div>

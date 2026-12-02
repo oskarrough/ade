@@ -62,7 +62,7 @@ export function Feedback() {
 
 	return html`<form class="feedback-pane" onSubmit=${submit}>
 		<p class="mute">
-			Report a bug, rough edge, or idea. It goes straight to the devs’ inbox — no account needed.
+			Report a bug, a rough edge or an idea. It goes straight to arbe’s developers.
 		</p>
 		<textarea
 			ref=${(el) => (field = el)}

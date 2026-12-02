@@ -132,11 +132,7 @@ export function Inbox() {
 		<article class="thread current inbox" aria-label="Inbox">
 			<header>
 				<h2 class="title">
-					<button
-						type="button"
-						class="ghost thread-name"
-						title="What needs you: questions and failures, then answers you haven't read"
-					>
+					<button type="button" class="ghost thread-name">
 						<span>${() => (waiting().length ? `Inbox ${waiting().length}` : 'Inbox')}</span>
 					</button>
 				</h2>

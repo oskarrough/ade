@@ -110,11 +110,7 @@ export function Search() {
 		<article class="thread current inbox search" aria-label="Search">
 			<header>
 				<h2 class="title">
-					<button
-						type="button"
-						class="ghost thread-name"
-						title="Every thread's messages, best match first"
-					>
+					<button type="button" class="ghost thread-name">
 						<span>${() => `Search: ${searchQuery() ?? ''}`}</span>
 					</button>
 				</h2>

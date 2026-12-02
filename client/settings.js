@@ -196,7 +196,7 @@ export function Settings() {
 		picksOff()
 			? 'Not used: director.picks is false in arbe.json, so nothing decides who answers.'
 			: typesafe()
-				? 'TypeSafe’s Jev decides who answers, better than a model does. You can use it because the server has TYPESAFE_API_KEY.'
+				? 'TypeSafe’s Jev decides who answers, better than a model does.'
 				: 'TypeSafe’s Jev decides who answers, better than a model does. To use it, put TYPESAFE_API_KEY in ~/.config/arbe/.env and restart.'
 	const ABOUT = {
 		bots: 'Agents with a name and a home thread, called into any thread with @.',
@@ -353,16 +353,12 @@ export function Settings() {
 								onToggle=${(_on) => setDraft((store) => void (store.director.jev = !jevOn()))}
 							/>
 						</li>
-						${modelRow(
-							'director',
-							'Model',
-							'Decides who answers. A small, quick model does it best.',
-							() =>
-								picksOff()
-									? 'Not used: director.picks is false in arbe.json.'
-									: jevOn()
-										? 'Not used while Jev is on.'
-										: '',
+						${modelRow('director', 'Model', 'A small, quick model does it best.', () =>
+							picksOff()
+								? 'Not used: director.picks is false in arbe.json.'
+								: jevOn()
+									? 'Not used while Jev is on.'
+									: '',
 						)}
 						${directorRow('context', 'Reads the last', 'How many recent messages it reads before deciding.', 'messages', 1)}
 						${directorRow('timeout', 'Gives up after', 'If it hasn’t decided by then, the thread’s agent answers.', 'seconds', 1)}

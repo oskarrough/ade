@@ -844,7 +844,7 @@ export function Thread(props) {
 					<button
 						type="button"
 						class="close"
-						title="Close here; the thread details still list it"
+						title="Close"
 						aria-label="Close"
 						onClick=${() => closeColumn(props.id)}
 					>
@@ -1115,9 +1115,7 @@ function Message(props) {
 					</ol>
 				<//>
 				<${Match} when=${() => row().voice === 'stopped'}>
-					<div class="links mute" title="Stop ended the thread's work">
-						${() => `stopped by ${shortLabel(data().author)}`}
-					</div>
+					<div class="links mute">${() => `stopped by ${shortLabel(data().author)}`}</div>
 				<//>
 			<//>
 			<${Show} when=${() => row().picked && !row().pickedNobody}>
@@ -1144,7 +1142,7 @@ function Message(props) {
 				<button
 					class="ghost small fork withdraw"
 					aria-label="Take back this message"
-					title="Take it back: no agent has read it yet"
+					title="Take it back"
 					disabled=${() => withdraw.state() === 'busy'}
 					onClick=${(_e) => withdraw()}
 				>

@@ -105,7 +105,6 @@ export function ThreadList() {
 								<button
 									type="button"
 									class="row"
-									title="Show what needs your attention"
 									aria-current=${() => (page().kind === 'inbox' ? 'page' : undefined)}
 									aria-pressed=${() => String(page().kind === 'inbox')}
 									aria-label=${() => (waiting().length ? `Inbox, ${waiting().length} waiting` : 'Inbox')}

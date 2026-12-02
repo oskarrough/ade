@@ -56,13 +56,7 @@ export function Trail(props) {
 					</p>
 				<//>
 				<${Loading} fallback=${html`<p class="mute">Reading the trail…</p>`}>
-					<${Show}
-						when=${() => shown().length}
-						fallback=${html`<p class="mute">
-							Nothing yet. Each step shows here as it happens: a message posted, the director's
-							pick, a run started or failed.
-						</p>`}
-					>
+					<${Show} when=${() => shown().length} fallback=${html`<p class="mute">Nothing yet.</p>`}>
 						<ul class="rows">
 							<${For} each=${shown} keyed=${(step) => step.id}
 								>${(step) => html`

@@ -226,7 +226,7 @@ function RunnerItem(props) {
 				<${Show} when=${() => props.runner.updating || props.runner.outdated}>
 					<small
 						class="outdated"
-						title="The server runs a newer runner. One its updater started updates once it's idle; one started by hand updates when you start it again."
+						title="The server has a newer runner. It updates once idle, or, if you started it by hand, when you start it again."
 						>${() => (props.runner.updating ? 'Updating' : 'Outdated')}</small
 					>
 				<//>
@@ -236,7 +236,7 @@ function RunnerItem(props) {
 				<${Show} when=${() => !props.runner.online && !props.runner.own}>
 					<${Sure}
 						class="small"
-						title="A new key and the command that connects it, for a machine that lost its key or was set up again. The old key stops working."
+						title="A new key and command, for a machine that lost its key. The old key stops working."
 						ask="replace its key?"
 						disabled=${() => renew.state() === 'busy'}
 						onConfirm=${(_event) => renew()}
