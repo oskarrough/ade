@@ -5520,7 +5520,7 @@ async function upgrade(req, raw, head, serve = false) {
 /**
  * Writes arbe.json and restarts to take it up: in place where the runtime can (same terminal, same process),
  * else it stops and says so. `modules` maps a name to on or off; memory's `model` empty means each thread's agent, and
- * the director's a small model on each thread's runner. `bots.voice` empty means no shared instruction; equal to
+ * the director's a small model on each thread's runner; the director's `jev` is kept only as false. `bots.voice` empty means no shared instruction; equal to
  * DEFAULT_VOICE it's left out of arbe.json, since that's what every bot reads without one.
  */
 async function saveSettings({ modules: wanted = {}, memory, director, bots, owner: name }) {
@@ -5569,6 +5569,7 @@ async function saveSettings({ modules: wanted = {}, memory, director, bots, owne
 			throw new Error('memory compacts past at least 10000 tokens')
 		put('memory', 'compactAt', tokens, tokens === 100000)
 	}
+	if (director?.jev !== undefined) put('director', 'jev', false, director.jev !== false)
 	if (director?.model !== undefined)
 		put('director', 'model', trimmed(director.model), !trimmed(director.model))
 	/** Each number as given, checked as the director reads it; a default is left out of arbe.json */

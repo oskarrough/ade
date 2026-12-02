@@ -74,20 +74,23 @@ export function Settings() {
 			</div>
 			${moduleSwitch(name)}
 		</li>`
-	const modelRow = (section, label, about) => {
+	/** A section's model; `idle`, when it says why, has the row stand aside, as the director's does while Jev picks */
+	const modelRow = (section, label, about, idle = () => '') => {
 		const model = () => setting(section, 'model')
 		const locked = () => overridden(`${section.toUpperCase()}_MODEL`)
 		return html`<li data-find=${`${section}-model`}>
 			<div>
 				<span>${label}</span>
 				<small
-					>${() => (locked() ? `${about} ${lockNote(`${section.toUpperCase()}_MODEL`)}` : about)}</small
+					>${() =>
+						idle() ||
+						(locked() ? `${about} ${lockNote(`${section.toUpperCase()}_MODEL`)}` : about)}</small
 				>
 			</div>
 			<button
 				type="button"
 				class="small"
-				disabled=${() => !editable() || locked()}
+				disabled=${() => !editable() || locked() || Boolean(idle())}
 				title=${() => model() || 'Haiku or Luna on each thread’s runner'}
 				onClick=${() => setOpen(`${section}-model`)}
 			>
@@ -185,13 +188,16 @@ export function Settings() {
 				onChoose=${choose}
 				onConfigure=${choose}
 			/>`
-	/** Whether TypeSafe's Jev picks, as the server runs: model picks off, the key set, or the model below instead */
+	const picksOff = () => running('director', 'picks') === false
+	const typesafe = () => Boolean(running('director', 'typesafe'))
+	/** Jev picks as saving would leave it: the server has its key and it isn't switched off */
+	const jevOn = () => !picksOff() && typesafe() && setting('director', 'jev') !== false
 	const jevNote = () =>
-		running('director', 'picks') === false
-			? 'Model picks are off: director.picks is false in arbe.json. Set it to true and restart to turn them on.'
-			: running('director', 'jev')
-				? 'TypeSafe’s Jev picks who answers, so the model below isn’t used.'
-				: 'Not set up, so the model below picks instead. The director works better with Jev: put TYPESAFE_API_KEY in ~/.config/arbe/.env and restart.'
+		picksOff()
+			? 'Not used: director.picks is false in arbe.json, so nothing decides who answers.'
+			: typesafe()
+				? 'TypeSafe’s Jev decides who answers, better than a model does. You can use it because the server has TYPESAFE_API_KEY.'
+				: 'TypeSafe’s Jev decides who answers, better than a model does. To use it, put TYPESAFE_API_KEY in ~/.config/arbe/.env and restart.'
 	const ABOUT = {
 		bots: 'Agents with a name and a home thread, called into any thread with @.',
 		memory: 'One short line per message, so an agent reads the lines instead of every word.',
@@ -313,7 +319,7 @@ export function Settings() {
 			label: 'Director',
 			find: () => [
 				{ id: 'director', label: 'Director', text: ABOUT.director },
-				{ id: 'director-jev', label: 'Jev', text: 'typesafe jev picks key' },
+				{ id: 'director-jev', label: 'Jev', text: 'typesafe jev chooser key switch' },
 				{ id: 'director-model', label: 'Model', text: 'director picks with' },
 				{
 					id: 'director-context',
@@ -340,11 +346,27 @@ export function Settings() {
 								<span>Jev</span>
 								<small>${jevNote}</small>
 							</div>
+							<${Switch}
+								on=${jevOn}
+								title=${() => `Jev: ${jevOn() ? 'on' : 'off'}`}
+								disabled=${() => !editable() || picksOff() || !typesafe()}
+								onToggle=${(_on) => setDraft((store) => void (store.director.jev = !jevOn()))}
+							/>
 						</li>
-						${modelRow('director', 'Model', 'Picks who answers. A small, quick model does it best.')}
-						${directorRow('context', 'Reads the last', 'How much of the thread it weighs.', 'messages', 1)}
-						${directorRow('timeout', 'Gives up after', 'Then nobody is picked.', 'seconds', 1)}
-						${directorRow('burst', 'Waits for more', 'A quick run of messages is read as one.', 'seconds', 0)}
+						${modelRow(
+							'director',
+							'Model',
+							'Decides who answers. A small, quick model does it best.',
+							() =>
+								picksOff()
+									? 'Not used: director.picks is false in arbe.json.'
+									: jevOn()
+										? 'Not used while Jev is on.'
+										: '',
+						)}
+						${directorRow('context', 'Reads the last', 'How many recent messages it reads before deciding.', 'messages', 1)}
+						${directorRow('timeout', 'Gives up after', 'If it hasn’t decided by then, the thread’s agent answers.', 'seconds', 1)}
+						${directorRow('burst', 'Waits for more', 'Messages sent in a quick run are read together.', 'seconds', 0)}
 					<//>
 				</ul>`,
 		},

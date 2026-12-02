@@ -2127,6 +2127,11 @@ svg.ring {
 	padding: 0;
 	overflow: hidden;
 
+	/* A setting that doesn't apply now, like the director's model while Jev picks, reads as set aside */
+	.rows > li > button.small:disabled {
+		color: var(--mute);
+	}
+
 	/* A pi session's folder takes a whole path; a session is one line of its name or first message, the rest on hover */
 	.pi-sessions {
 		input {

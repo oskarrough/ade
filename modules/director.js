@@ -9,8 +9,8 @@
  * route. Each person has their own pending pick: their next message takes it over and covers both, while someone
  * else's message gets a pick of its own. A pick waits `director.burst` seconds of quiet, then holds while anyone in the
  * thread is typing (a heartbeat lasts 6 s, a hold at most 20 s, sending or clearing ends it), then one model call
- * picks one candidate or nobody, with a confidence: TypeSafe's Jev when TYPESAFE_API_KEY is set, else the chooser
- * model. How it chose (`chose`: model, choice, confidence, the wait, the call's time, the candidates and the ids of
+ * picks one candidate or nobody, with a confidence: TypeSafe's Jev when TYPESAFE_API_KEY is set and `director.jev` isn't
+ * false, else the chooser model. How it chose (`chose`: model, choice, confidence, the wait, the call's time, the candidates and the ids of
  * the messages it read) is a step in the thread's trail, written with the route.
  *
  * The chooser is `director.model` in arbe.json, `provider/model:thinking`, optionally @runner (else the thread's), with
@@ -97,6 +97,9 @@ export function server(core) {
 	const own = core.config?.director ?? {}
 	const name = process.env.DIRECTOR_MODEL || own.model
 	const picks = own.picks !== false || Boolean(process.env.DIRECTOR_MODEL)
+	const typesafe = Boolean(process.env.TYPESAFE_API_KEY)
+	/** Jev picks when the server has its key and arbe.json doesn't turn it off */
+	const jev = typesafe && own.jev !== false
 	const { context, timeoutMs, burstMs } = directorTimes(own)
 
 	/**
@@ -118,7 +121,7 @@ export function server(core) {
 				throw new Error(`the chooser returned no valid choice (${choice})`)
 			return { choice: name === 'nobody' ? undefined : name, confidence, reason }
 		}
-		if (process.env.TYPESAFE_API_KEY) {
+		if (jev) {
 			// Its errors can echo the key or a raw body, and a failed pick's error shows in the trail: only the status leaves
 			const response = await fetch(TYPESAFE, {
 				method: 'POST',
@@ -274,7 +277,7 @@ export function server(core) {
 		const timeout = AbortSignal.timeout(timeoutMs)
 		const signal = AbortSignal.any([timeout, stopped])
 		const started = Date.now()
-		const model = process.env.TYPESAFE_API_KEY ? `typesafe/${JEV}` : writtenTo(chooser)
+		const model = jev ? `typesafe/${JEV}` : writtenTo(chooser)
 		const chose = (outcome, more = {}) => ({
 			model,
 			waited: Math.max(0, started - (since ?? started)),
@@ -287,10 +290,10 @@ export function server(core) {
 		})
 		let decided
 		try {
-			if (!process.env.TYPESAFE_API_KEY) await core.runners.online(chooser.runner, signal)
+			if (!jev) await core.runners.online(chooser.runner, signal)
 			decided = await decide(
 				{ thread: threadId, said, fresh, candidates },
-				process.env.TYPESAFE_API_KEY ? undefined : await core.address(chooser, false, signal),
+				jev ? undefined : await core.address(chooser, false, signal),
 				signal,
 			)
 		} catch (error) {
@@ -555,10 +558,11 @@ export function server(core) {
 		/** A pick keeps its thread working, so Stop shows */
 		work: [Pick.definition.name],
 		turns: true,
-		/** The model it picks with as written (DIRECTOR_MODEL's when set), empty for Haiku or Luna on each thread's runner; `jev` whether TypeSafe's Jev picks instead, never the key */
+		/** The model it picks with as written (DIRECTOR_MODEL's when set), empty for Haiku or Luna on each thread's runner; `jev` false when arbe.json turns Jev off, `typesafe` whether the server has its key, never the key itself */
 		settings: {
 			picks,
-			jev: Boolean(process.env.TYPESAFE_API_KEY),
+			jev: own.jev !== false,
+			typesafe,
 			model: name ?? '',
 			context,
 			timeout: timeoutMs / 1000,
