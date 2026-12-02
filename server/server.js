@@ -11,6 +11,7 @@ import {
 	readdirSync,
 	readFileSync,
 	readlinkSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	watch as watchFiles,
@@ -3985,6 +3986,8 @@ async function serverInfo(viewer) {
 		stale: version.stale,
 		/** The commit a global install or the server's checkout is on; null for a release */
 		commit: install?.commit ?? ((await git('rev-parse', 'HEAD')) || null),
+		/** A checkout on main's line: how many commits origin/main had that it lacks, as of `at`, when that ref last moved */
+		checkout: !install && !release ? await mainStanding() : null,
 		/** The release an installed server runs */
 		release: release?.tag ?? null,
 		/** The newer release or commit its next restart runs */
@@ -4279,6 +4282,23 @@ const git = (...args) =>
 	)
 
 /**
+ * How a checkout stands against origin/main as last fetched, from local files only: the commits it lacks, and when the
+ * ref last moved, which a fetch that brings nothing leaves as it was. Null unless the server's folder is the checkout
+ * itself, not a workspace inside another, and has nothing of its own past main.
+ */
+async function mainStanding() {
+	const [top, counts, moved] = await Promise.all([
+		git('rev-parse', '--show-toplevel'),
+		git('rev-list', '--left-right', '--count', 'HEAD...refs/remotes/origin/main'),
+		git('reflog', '-1', '--date=unix', '--format=%gd', 'refs/remotes/origin/main'),
+	])
+	const [ahead, behind] = counts.split(/\s+/).map(Number)
+	const at = Number(/@\{(\d+)\}$/.exec(moved)?.[1]) * 1000
+	if (top !== realpathSync(root) || ahead !== 0 || !Number.isInteger(behind) || !at) return null
+	return { behind, at }
+}
+
+/**
  * An installed arbe, as arbe desktop keeps one, runs a release: a tag, named with its commit and notes in `.release`
  * beside bin.js. A newer one staged in the folder beside it, `<folder>.next`, takes over at the next restart, and the
  * one it replaced waits in `<folder>.old` until this one listens, for arbe desktop to go back to if it never does. A
@@ -4381,6 +4401,17 @@ if (install) {
 		)
 	look()
 	setInterval(look, 60_000).unref()
+}
+/** A checkout's pages hear when HEAD or origin/main moves, a pull or a fetch, since About counts one against the other;
+ * git appends to their logs each time */
+if (!install && !release && (await git('rev-parse', '--show-toplevel')) === realpathSync(root)) {
+	const logs = path.resolve(root, await git('rev-parse', '--git-dir'), 'logs')
+	let settling
+	if (existsSync(logs))
+		watchFiles(logs, { recursive: true }, () => {
+			clearTimeout(settling)
+			settling = setTimeout(() => feed.touch('server'), 150)
+		}).unref()
 }
 
 /** The client: client/client.html at /, and every module and stylesheet beside it */
