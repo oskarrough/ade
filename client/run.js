@@ -125,7 +125,7 @@ export function Turn(props) {
 /**
  * A conversation with another thread, as one row: a post this thread's agent sent and its answer, or a question another
  * thread asked here and the bot's reply. Closed, who was asked and how it stands, then what was said last; open, both
- * sides as a transcript.
+ * sides as a transcript, each name above its words as in the thread.
  */
 export function Exchange(props) {
 	const row = () => props.row
@@ -158,6 +158,7 @@ export function Exchange(props) {
 	/** The asker and the answerer, in the order they spoke */
 	const asker = () => (sent() ? [here(), hereTint()] : [row().otherAuthor, otherTint()])
 	const answerer = () => (sent() ? [row().otherAuthor, otherTint()] : [here(), hereTint()])
+	/** Who spoke last and what they said; closed, the name goes unsaid when the line above already gave it */
 	const last = () => (answer() ? [answerer(), answer()] : [asker(), questions().at(-1)])
 	const Who = (who) =>
 		html`<span class="who" style=${() => who()[1]}>${() => shortLabel(who()[0])}</span>`
@@ -181,7 +182,8 @@ export function Exchange(props) {
 					><${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//><//
 				>
 				<span class="last"
-					>${Who(() => last()[0])} ${() => (last()[1].body ?? '').replace(/\s+/g, ' ')}</span
+					><${Show} when=${() => shortLabel(last()[0][0]) !== other()}>${Who(() => last()[0])} <//
+					>${() => (last()[1].body ?? '').replace(/\s+/g, ' ')}</span
 				>
 			</summary>
 			<div class="talk">

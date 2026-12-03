@@ -657,6 +657,11 @@ button.list-toggle {
 				margin-top: var(--space-3);
 			}
 
+			/* What an agent did between messages, its turns and the changes they made, reads as one quiet block */
+			&:is(.turn, .elsewhere) + li:is(.turn.same, .elsewhere) {
+				margin-top: var(--space-1);
+			}
+
 			&:is(.same, .mine) > small {
 				display: none;
 			}
@@ -1009,15 +1014,14 @@ button.list-toggle {
 					display: none;
 				}
 
+				/* Open, each side's name sits above its words, as a message's does, so the text stays on the edge it had closed */
 				.talk {
-					display: grid;
-					grid-template-columns: 7rem minmax(0, 1fr);
-					column-gap: var(--space-3);
-					row-gap: var(--space-2);
-					margin-top: var(--space-2);
+					margin-top: 2px;
 					color: var(--mute);
 
 					> .who {
+						display: block;
+						margin-top: var(--space-2);
 						color: var(--ink);
 						overflow: hidden;
 						text-overflow: ellipsis;
