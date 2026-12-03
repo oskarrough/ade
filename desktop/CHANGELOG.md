@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.18
+
+- On Linux, Arbe keeps its settings in ~/.config/arbe, the folder the CLI uses, and brings over what it kept in ~/.config/Arbe. A file already in arbe is never overwritten, and arbe.json, .env and your keys stay as they are. A folder named Arbe.before-move is yours to look through and delete.
+- It's clearer how to start a house or join one.
+- The waiting page shows the app's version when it can't reach the house, and can start the house even with automatic start off.
+
 ## 0.1.17
 
 - The app is called Arbe: its window, installer, Start menu and Dock entry, and the sender of its notifications. Your settings come along. An install of arbe desktop doesn't update into it by itself: uninstall it and install Arbe once.
