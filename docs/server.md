@@ -35,15 +35,15 @@ On a server, install arbe as a command, `npm i -g --allow-git=all 'github:oskarr
 
 ## Several houses on one machine
 
-One machine can host several houses side by side, say one for each team you lend a machine to. Each has its own threads, settings, owner key, invites and runners, and none of them sees another. The house plain `arbe` starts is the machine's first; the others have names.
+One machine can host several houses side by side, say one for each team you lend a machine to. Each has its own threads, settings, owner key, invites and runners, and none of them sees another. The house `arbe start` starts is the machine's first; the others have names.
 
 ```sh
 arbe house create team-a                 # its folder, and two ports it keeps
-arbe house start team-a --no-runner      # in the background; `arbe --house team-a` keeps it in this terminal
+arbe start --house team-a -d --no-runner # in the background; without -d, in this terminal
 arbe house ls                            # which are up, where, and their folders
 arbe link --house team-a                 # you, into it as its owner
 arbe invite sam --house team-a           # and anyone else
-arbe house stop team-a
+arbe stop --house team-a
 ```
 
 Every arbe command takes `--house <name>`, or `ARBE_HOUSE` from the environment: the server, the CLI and `arbe runner` alike. A named house keeps everything in `~/.local/share/arbe/houses/<name>` (under `$XDG_DATA_HOME`), its `arbe.json` and `.env` included, and listens on the ports `create` picked, by tens from 3100. To share one, `create` prints its line, `tailscale serve --bg --https=3101 3101`: it gets an address of its own, `https://<machine>.<tailnet>.ts.net:3101`, and leaves the first house's alone. Settings' Sharing and `arbe link` suggest the same line, and the tab says which house it is.

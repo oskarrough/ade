@@ -22,7 +22,7 @@ Whoever uses the box spends that login. A subscription works, but it's yours the
 
 - Docker running on the box's machine. Docker Desktop works, and so does plain Docker on Linux.
 - The house's tailnet address, not `localhost`. The box comes in over the network with its runner key, like any other machine. On the house's machine, `localhost` would make it the owner, so `--docker` refuses it.
-- The house started with `arbe --no-runner`, if it shares a machine you're protecting. Then the house lends no runner there.
+- The house started with `arbe start --no-runner`, if it shares a machine you're protecting. Then the house lends no runner there.
 
 Ctrl+C stops the box and removes its container. The volume, with its logins, stays.
 

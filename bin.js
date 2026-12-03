@@ -9,30 +9,6 @@ async function main() {
 	const { parseArgs } = await import('node:util')
 
 	const args = process.argv.slice(2)
-	if (args[0] === '--help' || args[0] === '-h') {
-		console.log(`arbe                   start the server, with this folder as its runner
-arbe --dir a --dir b   agents work in these folders instead; threads start in the first
-arbe --no-runner       start the server without lending this machine as a runner
-arbe link              on the house's machine: the link that opens it on your other devices,
-                       or the one command to run first if nothing else can reach it yet
-arbe runner …          connect this machine to a server (runner --help)
-arbe house …           more houses on this machine, each its own: create, ls, start, stop (house --help)
-arbe --house name …    any of these for that house rather than the machine's first; or ARBE_HOUSE
-arbe <command> …       talk to a server: post, threads, read, update and the rest (post --help)
-arbe --version         show the version and where this copy came from
-
-Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe).
-Settings and runner keys live in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe).
-A named house keeps both in its own folder, $XDG_DATA_HOME/arbe/houses/<name>.
-PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
-		return
-	}
-	if (args[0] === '--version' || args[0] === '-v') {
-		const { copyAt, versionOf } = await import('./server/install.js')
-		const copy = copyAt(import.meta.dirname)
-		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
-		return
-	}
 	// --house <name> means that house for the server, the CLI and a runner alike: its folder, its port. Given here, it
 	// wins over an ARBE_SERVER the shell inherited, as an agent's does from its runner.
 	const at = args.findIndex((arg) => arg === '--house' || arg.startsWith('--house='))
@@ -46,6 +22,35 @@ PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
 			delete process.env.ARBE_HOUSE
 			throw new Error('--house needs a name: arbe house ls lists them')
 		}
+	}
+	if (!args.length || args[0] === '--help' || args[0] === '-h' || args[0] === 'help') {
+		const { houseUrl } = await import('./server/modules.js')
+		console.log(`arbe start             start the house in this terminal, lending this folder as its runner
+                       --dir a --dir b   agents work in these folders instead; threads start in the first
+                       --no-runner       lend no runner from this machine
+                       -d                in the background; what it prints goes to arbe.log beside its store
+arbe stop              stop it, as Ctrl-C would
+arbe link              the link that opens the house on your other devices, or the one command to run
+                       first if nothing else can reach it yet
+arbe runner …          connect this machine to a house (runner --help)
+arbe house …           more houses on this machine, each its own: create, ls (house --help)
+arbe <command> …       talk to the house: post, threads, read, invite, update and the rest (post --help)
+arbe --version         show the version and where this copy came from
+
+Any of these takes --house <name>, or ARBE_HOUSE, for that house rather than the machine's first.
+Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe); settings and runner
+keys in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe). A named house keeps both in its own folder,
+$XDG_DATA_HOME/arbe/houses/<name>. PORT, HOST, DB_PATH and MODULES set the server; docs/server.md
+has the rest.
+
+House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : `${process.env.ARBE_HOUSE || "this machine's first"}, ${houseUrl()}`}`)
+		return
+	}
+	if (args[0] === '--version' || args[0] === '-v') {
+		const { copyAt, versionOf } = await import('./server/install.js')
+		const copy = copyAt(import.meta.dirname)
+		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
+		return
 	}
 	if (process.env.ARBE_HOUSE && args[0] !== 'house') {
 		const { existsSync } = await import('node:fs')
@@ -63,8 +68,28 @@ PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
 	const { installed } = await import('./server/install.js')
 	const failed = await installed(import.meta.dirname, 'start')
 	if (failed) throw new Error(`arbe didn't start, since ${failed}`)
-	if (args[0] === 'house') await import('./cli/house.js')
-	else if (args[0] === 'runner' && args[1] !== 'rename') {
+	if (args[0] === 'house' || args[0] === 'stop') await import('./cli/house.js')
+	else if (args[0] === 'start') {
+		// Only the server's own flags, as its parser reads them: anything else is a typo or a newer arbe's, never a
+		// reason to start a house
+		let detach
+		try {
+			detach = parseArgs({
+				args: args.slice(1),
+				options: {
+					dir: { type: 'string', multiple: true },
+					'no-runner': { type: 'boolean' },
+					detach: { type: 'boolean', short: 'd' },
+				},
+			}).values.detach
+		} catch (error) {
+			console.error(`${error.message.split('. To specify')[0]}. See arbe --help.`)
+			process.exitCode = 1
+			return
+		}
+		// The server reads its flags after `start`, which stays, so a restart starts it again the same way
+		await import(detach ? './cli/house.js' : './server/server.js')
+	} else if (args[0] === 'runner' && args[1] !== 'rename') {
 		process.argv.splice(2, 1)
 		await import('./runner/runner.js')
 	} else {
@@ -82,21 +107,12 @@ PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
 				]),
 			),
 		})
-		// The server takes no command, so any command is the CLI's, which says when it doesn't know one
 		if (command) return void (await import('./cli/cli.js'))
-		// and only its own flags, as its parser reads them: anything else is a typo or a newer arbe's, never a reason
-		// to start a house
-		try {
-			parseArgs({
-				args,
-				options: { dir: { type: 'string', multiple: true }, 'no-runner': { type: 'boolean' } },
-			})
-		} catch (error) {
-			console.error(`${error.message.split('. To specify')[0]}. See arbe --help.`)
-			process.exitCode = 1
-			return
-		}
-		await import('./server/server.js')
+		// Flags alone used to start a house
+		console.error(
+			`arbe ${args.join(' ')} starts nothing: \`arbe start ${args.join(' ')}\` starts a house. See arbe --help.`,
+		)
+		process.exitCode = 1
 	}
 }
 await main().catch(async (error) => {

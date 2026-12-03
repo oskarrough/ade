@@ -59,7 +59,7 @@ A change to how transcript rows, sidebar dots or reply labels render gets checke
 
 ## Real data, a real model, measuring
 
-- Real data: copy it with SQLite's `.backup`, never a plain file copy (`sqlite3 ${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite ".backup <copy>"`), one at a time (each is most of a gigabyte), and delete it once the check is done, and run `PORT=<free> DB_PATH=<copy> node bin.js --no-runner` (without the flag it starts a runner called "oskar" that competes with the real one). `DB_PATH` doesn't move settings; point `XDG_CONFIG_HOME` at a scratch folder for that. For a UI check, default to a fresh try.js house instead; reach for real data only when the check needs its scale or shape.
+- Real data: copy it with SQLite's `.backup`, never a plain file copy (`sqlite3 ${XDG_DATA_HOME:-~/.local/share}/arbe/arbe.sqlite ".backup <copy>"`), one at a time (each is most of a gigabyte), and delete it once the check is done, and run `PORT=<free> DB_PATH=<copy> node bin.js start --no-runner` (without the flag it starts a runner called "oskar" that competes with the real one). `DB_PATH` doesn't move settings; point `XDG_CONFIG_HOME` at a scratch folder for that. For a UI check, default to a fresh try.js house instead; reach for real data only when the check needs its scale or shape.
 - A real model: `POST /api/runners {"name":"oskar"}` for a key, then `ARBE_KEY=<key> XDG_CONFIG_HOME=$PWD/.work/<your-name>/rcfg XDG_DATA_HOME=$PWD/.work/<your-name>/rcfg node bin.js runner --server <url> --name oskar --dir <folder>`, and use `gpt-6-luna:low@oskar`.
 - A run's tool calls and token usage: `GET /api/conversations/:id`, the agent's `conversation` from `GET /api/threads/N`.
 - An agent's first request: on try.js, with the real runner above in the folder you compare, `node bin.js post --to claude-code/claude-haiku-5-5@oskar "Say ok."`. Its size is `input + cacheRead + cacheWrite` in that conversation's `docs["pi.usage"].models`, and its exact prompt and tools are the `pi.system` entry. The baseline is the same message, model and folder in plain pi: `pi -p --no-session --mode json --model claude-code/claude-haiku-5-5 "Say ok."`, the same three from the last assistant `message_end`. A figure from another route, model or folder isn't a baseline: on Dec 1 this gave 13,655 against pi's 15,062 here, and `claude-code` adds a prefix OpenRouter doesn't.
@@ -83,7 +83,7 @@ Check `arbe runner --docker`'s box with plain `docker` commands, never a pty har
 - Then the start command itself, until it prints `online in a box`. A box can't reach a house on this machine, so the scratch house runs in a container, and its address is pointed back at the published port (`10.255.255.254` is this WSL's loopback; `127.0.0.1` doesn't take). From your workspace:
   ```sh
   S=$(realpath ..)/<your-name>-box; mkdir -p $S/data $S/proj
-  docker run -d --name arbe-scratch-house -p 27400:27400 --entrypoint sh -u $(id -u) -v $PWD:$PWD -v $S:$S -w $PWD -e HOME=$S -e HOST=0.0.0.0 -e PORT=27400 -e DB_PATH=$S/data/arbe.sqlite -e XDG_CONFIG_HOME=$S -e XDG_DATA_HOME=$S/data arbe-runner -c 'node bin.js --no-runner'; sleep 6
+  docker run -d --name arbe-scratch-house -p 27400:27400 --entrypoint sh -u $(id -u) -v $PWD:$PWD -v $S:$S -w $PWD -e HOME=$S -e HOST=0.0.0.0 -e PORT=27400 -e DB_PATH=$S/data/arbe.sqlite -e XDG_CONFIG_HOME=$S -e XDG_DATA_HOME=$S/data arbe-runner -c 'node bin.js start --no-runner'; sleep 6
   IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' arbe-scratch-house); sudo -n iptables -t nat -A OUTPUT -d $IP -p tcp --dport 27400 -j DNAT --to-destination 10.255.255.254:27400
   K=$(docker exec arbe-scratch-house curl -s -XPOST localhost:27400/api/runners -H 'content-type: application/json' -d '{"name":"boxy"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).key')
   docker run --rm --network none --entrypoint settle -v arbe-runner-boxy:$HOME $A arbe-runner   # a fresh volume is root's until settled
@@ -93,7 +93,7 @@ Check `arbe runner --docker`'s box with plain `docker` commands, never a pty har
   Clean up with `docker rm -f arbe-scratch-house; docker volume rm arbe-runner-boxy`, the same `iptables` line with `-D` for `-A`, and `rm -rf $S`.
 - A change to how any runner connects or keeps its keys also runs one name on two houses, with a fresh explicit key, then a switch, then the saved one; each `up` must print `twin is online`:
   ```sh
-  S=$(realpath ..)/<your-name>-twin; for p in 27410 27420; do mkdir -p $S/h$p; PORT=$p DB_PATH=$S/h$p/arbe.sqlite XDG_CONFIG_HOME=$S/h$p XDG_DATA_HOME=$S/h$p env -u SERVE_PORT -u MODULES node bin.js --no-runner > $S/h$p/log 2>&1 & done; sleep 5
+  S=$(realpath ..)/<your-name>-twin; for p in 27410 27420; do mkdir -p $S/h$p; PORT=$p DB_PATH=$S/h$p/arbe.sqlite XDG_CONFIG_HOME=$S/h$p XDG_DATA_HOME=$S/h$p env -u SERVE_PORT -u MODULES node bin.js start --no-runner > $S/h$p/log 2>&1 & done; sleep 5
   key() { curl -s -XPOST localhost:$1/api/runners -H 'content-type: application/json' -d '{"name":"twin"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).key'; }
   up() { XDG_CONFIG_HOME=$S/rcfg XDG_DATA_HOME=$S/rcfg timeout 20 node bin.js runner --name twin "$@" 2>&1 | grep -m1 .; }
   ARBE_KEY=$(key 27410) up --server http://127.0.0.1:27410 --dir $S; ARBE_KEY=$(key 27420) up --server http://127.0.0.1:27420; up

@@ -9,7 +9,7 @@
 		"arbe": "bin.js"
 	},
 	"scripts": {
-		"start": "node bin.js",
+		"start": "node bin.js start",
 		"runner": "node bin.js runner",
 		"examples": "node examples/all.js",
 		"perf": "node scripts/perf.js",
@@ -20,7 +20,7 @@
 	},
 	"engines": {
 		"node": ">=24",
-		"arbe-desktop": ">=0.1.13"
+		"arbe-desktop": ">=0.1.21"
 	},
 	"files": [
 		"bin.js",

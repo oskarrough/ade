@@ -321,7 +321,7 @@ run)
 	fi
 	if checkout; then
 		node_on_path || exit 1
-		exec node "$HOUSE_DIR/bin.js"
+		exec node "$HOUSE_DIR/bin.js" start
 	fi
 	own_arbe || exec sh -c "$HOUSE_COMMAND"
 	if [ ! -f "$release/bin.js" ]; then
@@ -337,7 +337,7 @@ run)
 	# A release that stops before it comes up, with the one before it still in arbe.old, makes way for that one again,
 	# and fetch_arbe passes it over; the server's restart into a staged release counts too.
 	while :; do
-		node "$release/bin.js"
+		node "$release/bin.js" start
 		code=$?
 		[ -f "$release.old/bin.js" ] || exit $code
 		bad="$(release_of "$release")"

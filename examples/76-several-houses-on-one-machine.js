@@ -1,7 +1,7 @@
 /**
  * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
- * reaches the one `--house` names: `arbe house create` makes one, `start` and `stop` run it in the background, `ls`
- * says which are up
+ * reaches the one `--house` names: `arbe house create` makes one, `arbe start -d` runs it in the background and
+ * `arbe stop` stops it, `arbe house ls` says which are up. Plain `arbe` starts nothing: it prints its help.
  */
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
@@ -37,6 +37,19 @@ const arbe = async (...args) => {
 const where = (name) =>
 	JSON.parse(readFileSync(path.join(tmp, 'arbe', 'houses', name, 'ports.json'), 'utf8'))
 
+const help = await arbe()
+check(
+	help.includes('arbe start') && !(await arbe('house', 'ls')).includes(' up '),
+	'plain arbe prints its help and starts no house',
+	help,
+)
+const flagsAlone = await arbe('--no-runner').catch((error) => error)
+check(
+	flagsAlone.code === 1 && flagsAlone.stderr.includes('arbe start --no-runner'),
+	'flags alone start nothing, and say which line does',
+	flagsAlone.stderr,
+)
+
 await arbe('house', 'create', 'north')
 await arbe('house', 'create', 'south')
 const refused = await arbe('house', 'create', 'north').catch((error) => error)
@@ -44,7 +57,7 @@ check(refused.code === 1, 'a name is one house: creating it again is refused', r
 check(where('north').port !== where('south').port, 'each house keeps a port of its own')
 
 for (const name of ['north', 'south']) {
-	const said = await arbe('house', 'start', name, '--no-runner')
+	const said = await arbe('start', '--house', name, '-d', '--no-runner')
 	started.add(where(name).pid)
 	check(
 		said.includes(`${name} is up at http://127.0.0.1:${where(name).port}`),
@@ -91,7 +104,7 @@ check(
 )
 
 const before = await arbe('house', 'ls')
-await arbe('house', 'stop', 'north')
+await arbe('stop', '--house', 'north')
 const after = await arbe('house', 'ls')
 const row = (list, name) => list.split('\n').find((line) => line.startsWith(`${name} `)) ?? ''
 check(
@@ -101,13 +114,13 @@ check(
 	'ls says which are up, and stopping one leaves the other running',
 	`${before}\n${after}`,
 )
-await arbe('house', 'stop', 'south')
+await arbe('stop', '--house', 'south')
 
-await arbe('house', 'start', 'north', '--no-runner')
+await arbe('start', '-d', '--no-runner', '--house', 'north')
 started.add(where('north').pid)
 check(
 	(await arbe('threads', '--house', 'north')).includes('about the north'),
 	'a house started again has its threads, on the port it kept',
 )
-await arbe('house', 'stop', 'north')
+await arbe('stop', '--house', 'north')
 done()

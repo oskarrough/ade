@@ -9,7 +9,7 @@
 //      Its `access_token` is MATRIX_TOKEN.
 //   2. Invite it to a room without end-to-end encryption, which the bridge can't read.
 //   3. MODULES=+matrix MATRIX_TOKEN=… MATRIX_ROOMS='#room:matrix.org' MATRIX_USERS='@you:matrix.org' \
-//        MATRIX_AGENT=sonnet@laptop MATRIX_BRIEF='File it with `gh issue create`; answer with the link.' node bin.js
+//        MATRIX_AGENT=sonnet@laptop MATRIX_BRIEF='File it with `gh issue create`; answer with the link.' node bin.js start
 //      ROOMS and USERS take several, comma-separated. AGENT is model@runner, or a runner for its default model.
 //   4. Write `@BOT …` in the room. Its thread shows up in the client, titled `matrix #room:matrix.org: …`.
 import { defineDoc, defineExtension, defineTask } from '@earendil-works/pi-durable'

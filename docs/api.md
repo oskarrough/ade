@@ -359,15 +359,15 @@ arbe wait "${thread#thread }"
 The server's address and data path are set in the environment, not in `arbe.json`:
 
 ```sh
-PORT=3001 npx --allow-git=all github:oskarrough/arbe2     # a fixed port; otherwise the first free one from 3000
-DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2
+PORT=3001 npx --allow-git=all github:oskarrough/arbe2 start     # a fixed port; otherwise the first free one from 3000
+DB_PATH=other.sqlite npx --allow-git=all github:oskarrough/arbe2 start
 ```
 
 These win over the file; leave them unset to choose from the page. Only the owner changes settings: `POST /api/settings` from anyone else is refused with 403, since settings name the owner. Saving answers `{saved, restarts}` and restarts the server or stops it.
 
 ```sh
-MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/arbe2
-MEMORY_MODEL=sonnet@laptop npx --allow-git=all github:oskarrough/arbe2
+MODULES=+web-search,-talk npx --allow-git=all github:oskarrough/arbe2 start
+MEMORY_MODEL=sonnet@laptop npx --allow-git=all github:oskarrough/arbe2 start
 ```
 
 From a clone, use `node bin.js` in place of `npx --allow-git=all github:oskarrough/arbe2`.

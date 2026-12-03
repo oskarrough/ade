@@ -38,8 +38,9 @@ type house struct {
 	Start *bool `json:"start,omitempty"`
 	// Dir is the folder it starts in, the runner's folder; "~" by default.
 	Dir string `json:"dir,omitempty"`
-	// Command starts it, as you would in a terminal there. "arbe", the default,
-	// is the arbe checkout in Dir or the app's own copy, by path (house.sh).
+	// Command starts it, as you would in a terminal there, like "arbe start".
+	// "arbe", the default, is the arbe checkout in Dir or the app's own copy,
+	// by path, started with `start` (house.sh).
 	Command string `json:"command,omitempty"`
 }
 

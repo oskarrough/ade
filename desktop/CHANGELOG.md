@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21
+
+- Arbe starts your house with `arbe start`, as plain `arbe` now prints its help. A house command you set yourself needs `start` after `arbe`.
+
 ## 0.1.20
 
 - Opening or updating Arbe on Linux and macOS gives you the `arbe` command, without replacing one you already have. The Linux one-liner adds it right away.

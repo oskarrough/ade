@@ -3,7 +3,7 @@
 Where things live, so you open the right file first. The README says what each thing is; this says where it is.
 
 ```
-bin.js                   the `arbe` executable: server, CLI commands or runner, each after `installed` when the lockfile moved
+bin.js                   the `arbe` executable: help when bare, `start` the server, CLI commands or runner, each after `installed` when the lockfile moved
 server/
   server.js              the server: Pi Durable store, tasks, HTTP API, /ws, runners, settings
     Thread, Runners, Keys, Receipts   its docs (defineDoc); sessionDoc, shared session defaults
@@ -86,7 +86,7 @@ runner/
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli/
-  house.js               `arbe house create|ls|start|stop`: the houses on this machine, each a folder under houses/
+  house.js               `arbe house create|ls`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
   cli.js                 the API from a terminal; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,

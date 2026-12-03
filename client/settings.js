@@ -270,7 +270,7 @@ export function Settings() {
 								<small
 									>${() =>
 										restarting() === 'stopped'
-											? 'The server stopped: it can’t restart itself here. Start it again with node bin.js.'
+											? 'The server stopped: it can’t restart itself here. Start it again with arbe start.'
 											: 'Stops the server and starts it again. Threads pick up where they were.'}</small
 								>
 							</div>
@@ -638,7 +638,7 @@ export function Settings() {
 					<span
 						>${() =>
 							restarting() === 'stopped'
-								? 'The server stopped: start it again with node bin.js.'
+								? 'The server stopped: start it again with arbe start.'
 								: restarting()
 									? 'Restarting…'
 									: `${changes()} unsaved ${changes() === 1 ? 'change' : 'changes'}`}</span

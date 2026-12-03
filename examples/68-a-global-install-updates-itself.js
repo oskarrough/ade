@@ -57,7 +57,7 @@ writeFileSync(
 writeFileSync(path.join(global, 'bun.lock'), '{}')
 manager(path.join(bunHome, 'bin', 'bun'), viaBun)
 
-let srv = await server({}, { file: path.join(viaBun, 'bin.js') })
+let srv = await server({}, { file: path.join(viaBun, 'bin.js'), args: ['start', '--no-runner'] })
 const info = (await api('GET', '/api/server')).json
 check(
 	info.commit === before &&
@@ -93,7 +93,7 @@ const bin = path.join(tmp, 'bin')
 manager(path.join(bin, 'npm'), viaNpm)
 srv = await server(
 	{ PATH: `${bin}${path.delimiter}${process.env.PATH}` },
-	{ file: path.join(viaNpm, 'bin.js') },
+	{ file: path.join(viaNpm, 'bin.js'), args: ['start', '--no-runner'] },
 )
 const { commit, install: npm } = (await api('GET', '/api/server')).json
 check(
