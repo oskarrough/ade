@@ -637,7 +637,14 @@ button.list-toggle {
 		font-size: var(--text);
 		line-height: var(--text-line);
 
-		> li {
+		.activity-log {
+			list-style: none;
+			margin: 0;
+			padding-left: var(--fold);
+		}
+
+		> li,
+		> .activity > details > .activity-log > li {
 			margin: var(--space-5) 0 0;
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;

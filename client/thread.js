@@ -56,9 +56,9 @@ import {
 } from './server.js'
 import { authorLabel, doing, setDoing, shortLabel, unmarked } from './agent.js'
 import {
+	Activity,
 	answersIn,
 	askedThread,
-	Changed,
 	conversations,
 	cutOf,
 	Exchange,
@@ -84,13 +84,25 @@ import { imageKey, imageUrl } from './images.js'
 import { markdown, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, sideOf, toggleSide } from './side.js'
-import { CanvasRow } from '../modules/canvas/client.js'
 import { NotesRow } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
  * array it last returned, instead of a fresh-but-equal one that reruns every reader of it. */
 const sameItems = (a, b) => a.length === b.length && a.every((item, i) => item === b[i])
+
+/** A plain turn keeps its own disclosure. A stretch of housekeeping gets one above its original rows. */
+function activityRow(activity) {
+	const first = activity[0]
+	if (activity.length === 1 && first.turn) return first
+	return {
+		key: `activity:${first.key}`,
+		at: first.at,
+		time: first.time,
+		agent: activity.every((row) => row.agent === first.agent) ? first.agent : undefined,
+		activity,
+	}
+}
 
 /** A folded summary's text, without the literal <summary> wrapper tags some memories still carry */
 const stripSummaryTag = (text) =>
@@ -450,7 +462,7 @@ export function Thread(props) {
 			// Only what lies among the messages on screen; older rows come with their page
 			const shows = (row) => row.at >= start() && !(folded && row.at < folded.at)
 			const lines = folded ? folded.lines.map((line) => ({ ...line, line: true })) : []
-			const rows = [
+			const sorted = [
 				...said.filter(shows),
 				...turns.filter(shows),
 				...lasting.filter(shows),
@@ -458,6 +470,18 @@ export function Thread(props) {
 				...lines,
 				...(newest ? [newest] : []),
 			].sort((one, other) => one.at - other.at)
+			// Fold adjacent housekeeping without moving it past a message or hiding a running turn.
+			const rows = []
+			let activity = []
+			for (const row of sorted) {
+				if (row.drew || row.changed || (row.turn && !row.live)) activity.push(row)
+				else {
+					if (activity.length) rows.push(activityRow(activity))
+					activity = []
+					rows.push(row)
+				}
+			}
+			if (activity.length) rows.push(activityRow(activity))
 			// Local day/hour breaks, plus hoisting a message's break/name onto the agent turn right above it
 			let before, lastSpeaker
 			for (const [index, row] of rows.entries()) {
@@ -466,7 +490,11 @@ export function Thread(props) {
 					before = row
 					if (row.break && row.voice === 'said' && row.speaker) row.name = row.speaker
 					const prev = rows[index - 1]
-					if ((prev?.turn || prev?.live) && prev.agent?.name === row.speaker) {
+					if (
+						(prev?.turn || prev?.live || prev?.activity) &&
+						prev.agent &&
+						prev.agent.name === row.speaker
+					) {
 						if (row.break) [prev.break, row.break] = [row.break, undefined]
 						if (row.name) [prev.name, row.name] = [row.name, undefined]
 					}
@@ -475,7 +503,7 @@ export function Thread(props) {
 						: row.voice === 'mine'
 							? lastSpeaker
 							: row.speaker
-				} else if (row.turn || row.live) {
+				} else if (row.turn || row.live || row.activity) {
 					const next = rows[index + 1]
 					if (!(next?.entry && next.speaker === row.agent?.name)) {
 						if (row.agent?.name && row.agent.name !== lastSpeaker) row.name = row.agent.name
@@ -485,8 +513,13 @@ export function Thread(props) {
 			}
 			// A row that didn't change is handed back as the same object, so the diff skips it and an update costs the rows it touched
 			const next = new Map()
-			const reused = rows.map((row) => {
+			const keep = (row) => {
 				const before = built.get(row.key)
+				if (row.activity) {
+					row.activity = row.activity.map(keep)
+					if (before?.activity && sameItems(row.activity, before.activity))
+						row.activity = before.activity
+				}
 				const same =
 					before &&
 					Object.keys(row).length === Object.keys(before).length &&
@@ -494,7 +527,8 @@ export function Thread(props) {
 				const kept = same ? before : row
 				next.set(row.key, kept)
 				return kept
-			})
+			}
+			const reused = rows.map(keep)
 			built = next
 			return reused
 		},
@@ -1012,13 +1046,6 @@ export function Thread(props) {
 										</details>
 									</li>
 								<//>
-								<${Match} when=${() => row().drew}>
-									<${CanvasRow}
-										step=${() => row().drew}
-										agent=${() => row().agent}
-										thread=${() => props.id}
-									/>
-								<//>
 								<${Match} when=${() => row().noted}>
 									<${NotesRow}
 										step=${() => row().noted}
@@ -1032,8 +1059,13 @@ export function Thread(props) {
 								<${Match} when=${() => row().scheduled}>
 									<${ScheduledTaskSet} step=${() => row().scheduled} agent=${() => row().agent} />
 								<//>
-								<${Match} when=${() => row().changed}>
-									<${Changed} step=${() => row().changed} agent=${() => row().agent} />
+								<${Match} when=${() => row().activity}>
+									<${Activity}
+										thread=${() => props.id}
+										rows=${() => row().activity}
+										name=${() => row().name}
+										agent=${() => row().agent}
+									/>
 								<//>
 								<${Match} when=${() => row().ask || row().asked}>
 									<li

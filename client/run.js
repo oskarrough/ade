@@ -9,11 +9,14 @@ import {
 	onSettled,
 	reconcile,
 	Show,
+	Switch,
+	Match,
 } from 'solid-js'
 import { entries, homeOf, threadOf, tintOf, titleOf } from './server.js'
 import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
 import { doing, messageText, setDoing, shortLabel, touched } from './agent.js'
 import { Icon } from './icons.js'
+import { CanvasRow } from '../modules/canvas/client.js'
 
 /**
  * A turn's line. While its agent works, the step it's in now, and below it the last few steps and the words coming in;
@@ -115,6 +118,73 @@ export function Turn(props) {
 						<${Show} when=${said}
 							><li class="said"><${MessageMarkdown} text=${said} live=${true} /></li
 						><//>
+					</ol>
+				<//>
+			</details>
+		</li>
+	`
+}
+
+/** Several housekeeping rows folded to one line, with the original steps and diffs inside. */
+export function Activity(props) {
+	const [open, setOpen] = createSignal(false)
+	const line = () => {
+		let steps = 0
+		let drawings = 0
+		let elapsed = 0
+		const changed = new Set()
+		for (const row of props.rows) {
+			if (row.turn) {
+				steps += row.turn.steps.filter((step) => step.name).length
+				const duration = row.turn.end - row.turn.start
+				if (duration > 0) elapsed += duration
+			}
+			if (row.drew) drawings++
+			if (row.changed) for (const key of changedOf(row.changed)) changed.add(key)
+		}
+		const words =
+			[
+				steps && plural(steps, 'step'),
+				drawings && plural(drawings, 'canvas edit'),
+				...Array.from(changed, (key) => `${key} updated`),
+			]
+				.filter(Boolean)
+				.join(', ') || 'thought'
+		return elapsed >= 1000 ? `${words} · ${seconds(elapsed)}` : words
+	}
+	return html`
+		<li class=${() => ({ turn: true, activity: true, same: !props.name })}>
+			<${Show} when=${() => props.name}>
+				<${Name} author=${() => props.name} home=${() => props.agent?.to?.home} />
+			<//>
+			<details onToggle=${(event) => setOpen(event.currentTarget.open)}>
+				<summary><small>${line}</small></summary>
+				<${Show} when=${open}>
+					<ol class="activity-log">
+						<${For} each=${() => props.rows} keyed=${(row) => row.key}>
+							${(row) => html`
+								<${Switch}>
+									<${Match} when=${() => row().turn}>
+										<${Turn}
+											thread=${() => props.thread}
+											agent=${() => row().agent}
+											turn=${() => row().turn}
+											name=${() => (props.agent ? undefined : row().agent?.name)}
+										/>
+									<//>
+									<${Match} when=${() => row().drew}>
+										<${CanvasRow}
+											thread=${() => props.thread}
+											step=${() => row().drew}
+											agent=${() => row().agent}
+										/>
+									<//>
+									<${Match} when=${() => row().changed}>
+										<${Changed} step=${() => row().changed} agent=${() => row().agent} />
+									<//>
+								<//>
+							`}<//
+						>
 					</ol>
 				<//>
 			</details>
@@ -489,7 +559,7 @@ export const newestCut = (cuts) =>
 
 /**
  * The tool calls that change something lasting beyond the run, by name, each with whether a finished call did: these get
- * their own row in the thread instead of folding into their turn. A post that asks another thread; a bot rewriting itself;
+ * a detail row outside the turn. A post that asks another thread; a bot rewriting itself;
  * a batch of canvas actions; a change to the notes; a task scheduled or cancelled.
  */
 const LASTING = {
@@ -571,7 +641,7 @@ function Fold(props) {
  * A bot rewriting itself, on its own row, one line: its name, what it updated; opened, each one as a word diff of old
  * against new.
  */
-export function Changed(props) {
+function Changed(props) {
 	const [diffWords, setDiffWords] = createSignal()
 	const [failed, setFailed] = createSignal()
 	const changes = () =>

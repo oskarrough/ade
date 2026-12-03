@@ -147,7 +147,7 @@ client/                  the web client, Solid 2, no build (README.md there)
                          actions (`archiveThread`, `renameThread`, `dismiss`, `forgetBot`, `revokeRunner`), threadOf, familyOf, forksIn, current, page, openThread, fork, earlier, loadEarlier, sending, me
   thread.js              one thread on screen
     Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold
-    rows                 server-shaped messages laid out with agent turns, lasting calls, cuts and memory lines
+    rows                 server-shaped messages laid out with agent turns, grouped housekeeping, lasting calls, cuts and memory lines
     Message              one message: author, pick, fork link, waiting, an agent's question (asks you, answered by), Body, Images; `Exchange` for one that crossed threads
     Body, threadLink     a message's markdown; thread titles as links
     Images               a message's images; a click opens its thread's Lightbox
@@ -156,7 +156,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     heardAgents, conversations   each agent's entries, cut and live work from `agents/<id>`
     turnsOf, cutOf       turns, and the newest compaction cut
     timesOf              when deliveries went out and entries were written
-    summary              a closed turn's one line
+    summary, Activity    a closed turn's one line; consecutive closed turns, canvas edits and bot changes folded together
     Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply; placed where the answer landed
     answersIn            a post's answer from the thread it asked
     LASTING, lastingOf   tool calls shown as their own rows
