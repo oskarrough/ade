@@ -38,7 +38,7 @@ const usage = `arbe [--server url | --house name] <command>
                    runner version and models. An outdated runner updates itself once it's idle
   update           the owner: fetch the newest release, or on a global install the newest of
                    what it was installed from, restart into it and say which one came up.
-                   A checkout updates with a pull
+                   A checkout updates with a pull. A separate terminal copy stays as it is
   key <name>       a new key for the runner of that name, replacing its old one, and the line that
                    connects it; the name is yours to pick, and threads address that machine by it
   revoke <runner>  take its key away: it goes offline and leaves the list
@@ -360,7 +360,7 @@ const commands = {
 				: Boolean(mine.commit && commit && mine.commit !== commit)
 		if (differs)
 			console.log(
-				`this terminal's arbe is ${mine.what}, on ${versionOf(mine)}, and the house's on ${versionOf(house)}; to bring this one up: ${mine.update}`,
+				`This terminal runs ${mine.what}, on ${versionOf(mine)}. The house is on ${versionOf(house)}.\narbe update leaves this terminal copy alone. To update it:\n  ${mine.update}`,
 			)
 		if (!release && !install)
 			return console.log(

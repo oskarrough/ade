@@ -31,7 +31,19 @@ On a server, install arbe as a command, `npm i -g --allow-git=all 'github:oskarr
 
 ## Who gets in
 
-[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. When a Tailscale Service serves the house as well, the owner's links and runner commands use the Service's name, while invites keep the machine's, since a friend on another tailnet can't reach a Service; with only a Service, Sharing says to serve the machine too. The server prints the owner link as it starts, marked `open`, and until another machine can reach it, the one command that fixes that, marked `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
+[SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. The server prints the owner link as it starts, marked `open`, and until another machine can reach it, the one command that fixes that, marked `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
+
+### Give the house a Tailscale Service name
+
+In the Tailscale admin console, define a Service (say `arbe`) on `tcp:443` and give the people who need it access to `svc:arbe` on that port. On the tagged device hosting the house, run the line below, replacing `3001` with the port arbe prints as `serve`. Never use the owner port.
+
+```sh
+tailscale serve --service=svc:arbe --https=443 http://127.0.0.1:3001
+```
+
+Under Services, approve the host unless your policy approves it automatically. `tailscale serve status --json` shows what it's serving. See [Tailscale's Service setup](https://tailscale.com/docs/features/tailscale-services#get-started) for prerequisites and permissions.
+
+An owner link or runner command can use the Service name. A friend on another tailnet can't reach it: serve the machine's address too and use that for their invite. For a team who are members of your tailnet, [A house for a team](team-house.md) shows how to use the Service address for invites as well.
 
 ## Several houses on one machine
 
@@ -140,7 +152,7 @@ order by answer.id desc;
 
 ## Updates
 
-If `arbe --version` says your Bun copy came from `#stable`, run `bun add -g oskarrough/arbe2#main` once. `bun update -g arbe` keeps the ref it was installed from, so it won't switch branches for you. If that copy runs your house, start it again to run the new code.
+If `arbe --version` says your Bun copy came from `oskarrough/arbe2#stable`, run `bun add -g oskarrough/arbe2#main` once. `bun update -g arbe` keeps the ref it was installed from, so it won't switch branches for you. If that copy runs your house, start it again to run the new code.
 
 A global install updates itself: Update, in the list's foot, shows when it finds something newer (on main for the Bun install above, or a release for npm and the pnpm install above). It fetches it with the package manager that installed it, then restarts into it; `arbe update` does the same from a terminal and says which commit came up. npm doesn't note what it installed from, so its updates always follow releases. An install from before global updates needs its install line run once more. The server's own runner comes back with it, and runners on other machines started with the `curl … connect-runner` line follow on their own. A runner started with `arbe runner` from a global install of its own doesn't: it says when the server is newer. Update that machine's copy (`bun update -g arbe` for Bun, or rerun the npm or pnpm install line), then start the runner again. The README's `npx …#semver:*` line fetches the newest release each time it starts arbe. The desktop app checks every ten minutes and gets a newer one ready beside the running one; Update, in the list's foot, restarts into it. From a terminal, the owner's `arbe update` does the same. A house running from a checkout updates from its own files; there, `arbe update` only tells you how. The `arbe` in your terminal can be another copy than the house's, say a bun install beside a house run from a checkout: `arbe update` then says so, with both versions and the line that updates the terminal's copy, which it leaves for you to run; `arbe --version` says which copy and commit it is, and a command it doesn't know names both and that line.
 
