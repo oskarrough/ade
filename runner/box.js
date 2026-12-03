@@ -323,9 +323,8 @@ export function boxLogin(name) {
 			`This is ${name}'s box, with its own home. Sign in to any of these, skip the rest:`,
 			'',
 			'  claude                     Claude Code, with your subscription',
-			'  codex login --device-auth  Codex, with your ChatGPT plan',
 			'  agy                        Antigravity, with your Google account',
-			'  pi                         then /login, to connect pi to them or to another provider',
+			'  pi                         then /login, for ChatGPT (OpenAI Codex) or another provider',
 			'',
 			'To push to GitHub, best with a fine-grained token for just the repo (github.com/settings/personal-access-tokens):',
 			'',
@@ -351,7 +350,7 @@ export async function box({ server, name, key, dirs, flags, loginLine }) {
 	if (!ready(name, dirs)) return 1
 	const logins = peek(
 		name,
-		"grep -q '\"' ~/.pi/agent/auth.json 2>/dev/null || test -s ~/.claude/.credentials.json || test -s ~/.codex/auth.json",
+		"grep -q '\"' ~/.pi/agent/auth.json 2>/dev/null || test -s ~/.claude/.credentials.json",
 	)
 	if (logins.status !== 0) {
 		console.log(
