@@ -115,7 +115,9 @@ const again = (...more) => {
 		if (![...more, '--key'].includes(flag)) kept.push(argv[index])
 		else if (value === undefined) index++
 	}
-	return ['arbe runner', ...[...kept, ...more].map(quoted)].join(' ')
+	// bin.js took --house out of the arguments; the line names it again, or it would reach the default house
+	const house = process.env.ARBE_HOUSE ? ['--house', process.env.ARBE_HOUSE] : []
+	return ['arbe runner', ...[...house, ...kept, ...more].map(quoted)].join(' ')
 }
 const stop = (message) => {
 	console.log(message.replace(/\n\s*/g, ' '))
