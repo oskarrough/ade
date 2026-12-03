@@ -97,6 +97,26 @@ export function houseDir(name = process.env.ARBE_HOUSE) {
 	return path.join(housesDir(), name)
 }
 
+/** Start and remove take turns changing a named house's folder, even when remove deletes the store's lock. */
+export function withHouseFolder(dir, action) {
+	if (!dir) return action()
+	const lock = `${dir}.lock`
+	try {
+		mkdirSync(lock, { mode: 0o700 })
+	} catch (error) {
+		if (error.code !== 'EEXIST') throw error
+		throw new Error(
+			`Another start or removal holds ${lock}. If it crashed, remove that empty lock directory and try again.`,
+			{ cause: error },
+		)
+	}
+	try {
+		return action()
+	} finally {
+		rmdirSync(lock)
+	}
+}
+
 let selectedHouse = false
 /** A house named on the command line wins over a saved runner address or another house's shell. */
 export function selectHouse(name) {

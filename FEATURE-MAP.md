@@ -79,7 +79,7 @@ server/
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          moveFromAde, moveBack: a machine's ade folders and files moved to arbe's once, and back
                          leftovers: an off module's `off(core)` settles the tasks it left
-                         selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
+                         selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, withHouseFolder, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
                          its folder, and where it listens (ports.json beside the store, which server.js writes as it listens)
 runner/
   runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine; kept/remembered, the key file with how it started (server, folders, --docker) so `--name` alone starts it again, a key saved for another server never tried
@@ -87,7 +87,7 @@ runner/
   runner-updater.js      what `curl <server>/connect-runner | sh` starts; keeps the runner up to date
   protocol.js            the runner protocol: createRunners (server), serveRunner (runner), runnerProvider, remoteEnv
 cli/
-  house.js               `arbe house create|ls`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
+  house.js               `arbe house create|ls|remove`: the houses on this machine, each a folder under houses/; `arbe start -d` and `arbe stop`
   cli.js                 the API from a terminal; `thread` (start), a thread working in this shell's folder on a runner on this machine, its link printed; `link`, the owner's browser link (POST /api/link), --qr as a QR code (qr); `update` (POST /api/update); `runners`
 lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,

@@ -83,6 +83,7 @@ import {
 	houseDir,
 	houseStore,
 	whereHouse,
+	withHouseFolder,
 	dockerBridge,
 } from './modules.js'
 import { DEFAULT_VOICE } from '../modules/bots.js'
@@ -184,14 +185,18 @@ const alive = (pid) => {
 		return error.code === 'EPERM'
 	}
 }
-const holder = Number(existsSync(lock) && readFileSync(lock, 'utf8'))
-if (holder && holder !== process.pid && alive(holder)) {
+const holder = withHouseFolder(houseDir(), () => {
+	const pid = Number(existsSync(lock) && readFileSync(lock, 'utf8'))
+	if (pid && pid !== process.pid && alive(pid)) return pid
+	writeFileSync(lock, String(process.pid))
+	return 0
+})
+if (holder) {
 	console.error(
 		`${file} is served by process ${holder}; stop it, or DB_PATH=other.sqlite for another store`,
 	)
 	process.exit(1)
 }
-writeFileSync(lock, String(process.pid))
 
 /** Everything the server prints, with the time, plus how it ended, next to its store: arbe.sqlite logs to arbe.log */
 const logFile = `${file.replace(/\.sqlite$/, '')}.log`

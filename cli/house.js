@@ -1,10 +1,26 @@
 /** `arbe house`: the houses on this machine, each its own server, store, settings and keys in a folder of its own */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { dataDir, houseDir, houseName, housesDir, whereHouse } from '../server/modules.js'
+import { createInterface } from 'node:readline'
+import {
+	dataDir,
+	houseDir,
+	houseName,
+	housesDir,
+	whereHouse,
+	withHouseFolder,
+} from '../server/modules.js'
 import { errorLine } from '../lib/util.js'
 
 const usage = `arbe house <command>
@@ -15,6 +31,7 @@ const usage = `arbe house <command>
   in the background, \`arbe link --house team-a\` brings you in, \`arbe stop --house team-a\` stops it.
 
   create <name>   a new house: its folder, and the two ports it keeps (lowercase, digits, dashes)
+  remove <name>   permanently delete a stopped named house, after confirming
   ls              every house here: whether it's up, where, and its folder`
 
 const [verb, command, name] = process.argv.slice(2)
@@ -84,6 +101,45 @@ const houses = {
   start    arbe start --house ${name} --no-runner, with -d for the background
   then     arbe link --house ${name} brings you in
   share    give it its own Tailscale machine: https://github.com/oskarrough/arbe2/blob/main/docs/team-house.md`)
+	},
+	async remove() {
+		if (!name || process.argv.length !== 5) throw new Error('arbe house remove <name>')
+		if (name === 'default') throw new Error("You can't remove this machine's first house")
+		const { dir, store } = house(name)
+		const folder = lstatSync(dir, { throwIfNoEntry: false })
+		if (!folder?.isDirectory()) throw new Error(`there's no house called ${name} here`)
+		const checkRemoval = () => {
+			const { port, servePort } = whereHouse(store)
+			if (
+				![port, servePort].every(
+					(value) => Number.isInteger(value) && value > 0 && value <= 65535,
+				) ||
+				port === servePort
+			)
+				throw new Error(`${name} doesn't have a valid ports.json; nothing removed`)
+			if (serving(store))
+				throw new Error(`${name} is running; stop it with arbe stop --house ${name}`)
+		}
+		checkRemoval()
+		console.log(`Removing ${name} permanently deletes ${tilde(dir)}, including its threads, settings, owner key, runner keys and log. This can't be undone.
+Type ${name} to remove it:`)
+		const lines = createInterface({ input: process.stdin })
+		try {
+			for await (const answer of lines) {
+				if (answer !== name) break
+				withHouseFolder(dir, () => {
+					const current = lstatSync(dir, { throwIfNoEntry: false })
+					if (!current?.isDirectory() || current.dev !== folder.dev || current.ino !== folder.ino)
+						throw new Error(`${name}'s folder changed; nothing removed`)
+					checkRemoval()
+					rmSync(dir, { recursive: true })
+				})
+				return console.log(`${name} removed`)
+			}
+		} finally {
+			lines.close()
+		}
+		console.log(`${name} not removed`)
 	},
 	async ls() {
 		for (const one of all()) {

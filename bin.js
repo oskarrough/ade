@@ -34,7 +34,7 @@ arbe stop              stop it, as Ctrl-C would
 arbe link              the link that opens the house on your other devices, or the one command to run
                        first if nothing else can reach it yet
 arbe runner …          connect this machine to a house (runner --help)
-arbe house …           more houses on this machine, each its own: create, ls (house --help)
+arbe house …           more houses on this machine, each its own: create, ls, remove (house --help)
 arbe <command> …       talk to the house: post, threads, read, invite, update and the rest (post --help)
 arbe --version         show the version and where this copy came from
 

@@ -1,10 +1,11 @@
 /**
  * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
  * reaches the one `--house` names: `arbe house create` makes one, `arbe start -d` runs it in the background and
- * `arbe stop` stops it, `arbe house ls` says which are up. Plain `arbe` starts nothing: it prints its help.
+ * `arbe stop` stops it, `arbe house ls` says which are up, and `arbe house remove` deletes a stopped named house.
+ * Plain `arbe` starts nothing: it prints its help.
  */
 import { execFile } from 'node:child_process'
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -23,18 +24,19 @@ process.on('exit', () => {
 	rmSync(tmp, { recursive: true, force: true })
 })
 
-const arbe = async (...args) => {
-	const { stdout } = await promisify(execFile)(
-		process.execPath,
-		[path.join(repo, 'bin.js'), ...args],
-		{
-			cwd: tmp,
-			env,
-			timeout: 40_000,
-		},
-	)
-	return stdout
+const runArbe = async (args, answer = undefined) => {
+	const run = promisify(execFile)(process.execPath, [path.join(repo, 'bin.js'), ...args], {
+		cwd: tmp,
+		env,
+		timeout: 40_000,
+	})
+	if (answer !== undefined)
+		run.child.stdin?.end(`${answer}
+`)
+	return (await run).stdout
 }
+const arbe = (...args) => runArbe(args)
+const remove = (name, answer = undefined) => runArbe(['house', 'remove', name], answer)
 const where = (name) =>
 	JSON.parse(readFileSync(path.join(tmp, 'arbe', 'houses', name, 'ports.json'), 'utf8'))
 
@@ -143,8 +145,6 @@ check(
 	'ls says which are up, and stopping one leaves the other running',
 	`${before}\n${after}`,
 )
-await arbe('stop', '--house', 'south')
-
 await arbe('start', '-d', '--no-runner', '--house', 'north')
 started.add(where('north').pid)
 check(
@@ -152,4 +152,37 @@ check(
 	'a house started again has its threads, on the port it kept',
 )
 await arbe('stop', '--house', 'north')
+
+const running = await remove('south', 'south').catch((error) => error)
+check(
+	running.code === 1 && running.stderr.includes('arbe stop --house south'),
+	'a running house cannot be removed',
+	running.stderr,
+)
+const first = await remove('default', 'default').catch((error) => error)
+check(
+	first.code === 1 && first.stderr.includes('first house'),
+	'the first house cannot be removed',
+	first.stderr,
+)
+const otherFolder = path.join(tmp, 'arbe', 'houses', 'backup')
+mkdirSync(otherFolder)
+const unknown = await remove('backup', 'backup').catch((error) => error)
+check(unknown.code === 1 && existsSync(otherFolder), 'removal leaves unrelated folders alone')
+const declined = await remove('north', 'no')
+check(
+	declined.includes('owner key') && key('north').trim(),
+	'removal names what it deletes and leaves the house alone without confirmation',
+	declined,
+)
+await remove('north', 'north')
+const remaining = await arbe('house', 'ls')
+check(
+	!row(remaining, 'north') &&
+		!existsSync(path.join(tmp, 'arbe', 'houses', 'north')) &&
+		/ up /.test(row(remaining, 'south')),
+	'confirming removes the whole named house and leaves the other running',
+	remaining,
+)
+await arbe('stop', '--house', 'south')
 done()
