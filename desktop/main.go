@@ -667,47 +667,156 @@ func untilReady(home bool) (waited bool) {
 	return true
 }
 
-// moveFromArbeDesktop moves what the app kept while it was called arbe
-// desktop to Arbe's folders, once, before anything reads them: its settings,
-// the webview's storage and window places, its cache, and on macOS its logs.
-// One Arbe already has with settings in it stays; one without, made by a
-// start before the move could happen, goes aside as "Arbe.before-move". A
-// move that fails, as on Windows while arbe desktop still runs, is tried
-// again at the next start.
-func moveFromArbeDesktop() {
-	const was = "arbe desktop"
-	name := mygo.App.Name()
-	if name == was {
-		return
+// folder is the lowercase name of the app's folders, the CLI's too: on Linux
+// the app keeps its files in ~/.config/arbe beside arbe.json, .env and the
+// runner keys, rather than in a second ~/.config/Arbe.
+const folder = "arbe"
+
+// useArbeFolders points the app's settings and logs at "arbe" folders, before
+// anything reads them. Linux's webview keeps its cookies, the keys of the
+// houses you joined, in ~/.config/<the name MyGo starts with>, which no path
+// setting reaches, so there it starts as "arbe" and is "Arbe" again once
+// ready, for the menus and update windows; only the notifications' sender
+// stays lowercase.
+func useArbeFolders() {
+	// SetPath skips the folder making Path does
+	use := func(name mygo.PathName, dir string) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			log.Printf("couldn't make %s: %v", dir, err)
+		}
+		mygo.App.SetPath(name, dir)
 	}
-	var parents []string
 	if dir, err := os.UserConfigDir(); err == nil {
-		parents = append(parents, dir)
-	}
-	if dir, err := os.UserCacheDir(); err == nil {
-		parents = append(parents, dir)
+		use(mygo.PathUserData, filepath.Join(dir, folder))
+		if runtime.GOOS != "darwin" {
+			use(mygo.PathLogs, filepath.Join(dir, folder, "logs"))
+		}
 	}
 	if home, err := os.UserHomeDir(); err == nil && runtime.GOOS == "darwin" {
-		parents = append(parents, filepath.Join(home, "Library", "Logs"))
+		use(mygo.PathLogs, filepath.Join(home, "Library", "Logs", folder))
 	}
-	for _, parent := range parents {
-		old, now := filepath.Join(parent, was), filepath.Join(parent, name)
-		if _, err := os.Stat(old); err != nil {
+	if runtime.GOOS == "linux" {
+		name := mygo.App.Name()
+		mygo.App.SetName(folder)
+		mygo.App.WhenReady(func() { mygo.App.SetName(name) })
+	}
+}
+
+// moveIntoArbe brings what the app kept in its earlier folders, "Arbe" and
+// before that "arbe desktop", into the "arbe" ones, once, before anything
+// reads them: its settings, house.json, window places, the webview's cookies,
+// and the logs. It moves file by file and never overwrites: on a clash the
+// one in "arbe" stays and the other stays where it was, so the old folder
+// keeps only what didn't move, and goes once it's empty. The webview's cookie
+// database moves with its journal files or not at all. The CLI's own files
+// (arbe.json, .env, key.*) and links are never moved, and a linked "arbe"
+// is left alone. Where the names are one folder, as on macOS and Windows,
+// there's nothing to do. A move that fails, as on
+// Windows while arbe desktop still runs, is tried again at the next start;
+// so is the rest of one cut short. "Arbe.before-move", which an earlier
+// version set aside, is left as it is.
+func moveIntoArbe() {
+	type move struct{ from, to string }
+	var moves []move
+	if data, err := mygo.App.Path(mygo.PathUserData); err == nil {
+		parent := filepath.Dir(data)
+		moves = append(moves, move{filepath.Join(parent, "Arbe"), data}, move{filepath.Join(parent, "arbe desktop"), data})
+	}
+	if logs, err := mygo.App.Path(mygo.PathLogs); err == nil && runtime.GOOS == "darwin" {
+		parent := filepath.Dir(logs)
+		moves = append(moves, move{filepath.Join(parent, "Arbe"), logs}, move{filepath.Join(parent, "arbe desktop"), logs})
+	}
+	for _, m := range moves {
+		from, err := os.Lstat(m.from)
+		if err != nil || !from.IsDir() {
 			continue
 		}
-		if _, err := os.Stat(now); err == nil {
-			if _, err := os.Stat(filepath.Join(now, "settings.json")); err == nil || parent != parents[0] {
-				continue
-			}
-			if err := os.Rename(now, now+".before-move"); err != nil {
-				log.Printf("couldn't move %s aside: %v", now, err)
-				continue
-			}
+		if to, err := os.Lstat(m.to); err != nil || !to.IsDir() {
+			log.Printf("%s isn't a folder; left %s as it is", m.to, m.from)
+			continue
+		} else if os.SameFile(from, to) {
+			continue
 		}
-		if err := os.Rename(old, now); err != nil {
-			log.Printf("couldn't move %s to %s: %v", old, now, err)
+		merge(m.from, m.to)
+	}
+	// The cache, on Windows the webview's whole profile, moves as one folder
+	// and only into none, as it did when the app became Arbe
+	if cache, err := os.UserCacheDir(); err == nil {
+		old, now := filepath.Join(cache, "arbe desktop"), filepath.Join(cache, mygo.App.Name())
+		if _, err := os.Lstat(old); err == nil {
+			if _, err := os.Lstat(now); os.IsNotExist(err) {
+				if err := os.Rename(old, now); err != nil {
+					log.Printf("couldn't move %s to %s: %v", old, now, err)
+				}
+			}
 		}
 	}
+}
+
+// cliOwns names the CLI's files, which only ever live in "arbe"
+func cliOwns(name string) bool {
+	name = strings.ToLower(name)
+	return name == "arbe.json" || name == ".env" || strings.HasPrefix(name, "key.")
+}
+
+// moveCookies moves the webview's cookie database with its journal files,
+// the database last, so a move cut short is finished at the next start
+func moveCookies(from, to string) {
+	db := "cookies.sqlite"
+	if _, err := os.Lstat(filepath.Join(to, db)); err == nil {
+		log.Printf("kept %s; %s stays where it was", filepath.Join(to, db), filepath.Join(from, db))
+		return
+	}
+	for _, file := range []string{db + "-wal", db + "-shm", db + "-journal", db} {
+		src, dst := filepath.Join(from, file), filepath.Join(to, file)
+		if _, err := os.Lstat(src); err != nil {
+			continue
+		}
+		if _, err := os.Lstat(dst); err == nil {
+			log.Printf("kept %s; %s stays where it was", dst, src)
+			return
+		}
+		if err := os.Rename(src, dst); err != nil {
+			log.Printf("couldn't move %s to %s: %v", src, dst, err)
+			return
+		}
+	}
+}
+
+// merge moves each entry of from into to that to doesn't have, going into
+// folders both have, and removes from once it's empty
+func merge(from, to string) {
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		log.Printf("couldn't read %s: %v", from, err)
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if cliOwns(name) || e.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		src, dst := filepath.Join(from, name), filepath.Join(to, name)
+		if strings.HasPrefix(name, "cookies.sqlite") {
+			if name == "cookies.sqlite" {
+				moveCookies(from, to)
+			}
+			continue
+		}
+		there, err := os.Lstat(dst)
+		if os.IsNotExist(err) {
+			if err := os.Rename(src, dst); err != nil {
+				log.Printf("couldn't move %s to %s: %v", src, dst, err)
+			}
+			continue
+		}
+		if err == nil && e.IsDir() && there.IsDir() {
+			merge(src, dst)
+			continue
+		}
+		log.Printf("kept %s; %s stays where it was", dst, src)
+	}
+	_ = os.Remove(from)
 }
 
 func main() {
@@ -715,15 +824,16 @@ func main() {
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "arbe")`)
 	flagURL := flag.String("url", "", "house address, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
 	flag.Parse()
-	firstLaunch = *flagURL == "" && loadSettings().URL == ""
 
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
 	// A build from source keeps its settings apart from the installed app's
 	if !mygo.IsDev() {
-		moveFromArbeDesktop()
+		useArbeFolders()
+		moveIntoArbe()
 	}
+	firstLaunch = *flagURL == "" && loadSettings().URL == ""
 	key := takeKey()
 	mygo.Bind(Desktop{})
 	mygo.App.OnQuit(func() { stopWaking() })
