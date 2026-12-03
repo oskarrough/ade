@@ -4620,7 +4620,7 @@ async function servePackage(res, pathname, head = false) {
 			/\.m?js$/.test(file.pathname) &&
 			(await readFile(file).catch(() => null))
 		if (!body) break
-		res.writeHead(200, { 'Content-Type': types['.js'] })
+		res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-cache' })
 		return res.end(head ? undefined : body)
 	}
 	return send(res, 404, { error: 'Not found' })
@@ -4677,6 +4677,11 @@ async function handleRequest(req, res, serve = false) {
 		res.end(head ? undefined : body)
 	}
 	if (['GET', 'HEAD'].includes(req.method)) {
+		if (
+			url.pathname === '/' ||
+			(/\.(js|css)$/.test(url.pathname) && url.pathname !== '/runner/updater.js')
+		)
+			res.setHeader('Cache-Control', 'no-cache')
 		if (url.pathname === '/')
 			return answer(
 				'text/html; charset=utf-8',
