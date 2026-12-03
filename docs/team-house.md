@@ -4,7 +4,9 @@ One machine, a house per team, each with its own runner in a Docker box and its 
 
 ## Once
 
-In the admin console's Access controls, add the tag the houses' machines wear, and let people you share one with reach it over HTTPS:
+Start the Docker engine before creating a house. `docker version --format '{{.Server.Version}}'` should print a server version, not an error.
+
+As the tailnet admin, open the admin console's Access controls, add the tag the houses' machines wear, and let people you share one with reach it over HTTPS:
 
 ```json
 "tagOwners": { "tag:arbe": ["you@github"] },
@@ -19,7 +21,7 @@ echo '{ "address": "https://acme.<tailnet>.ts.net" }' > ~/.local/share/arbe/hous
 arbe start --house acme -d --no-runner
 ```
 
-Then its machine, a Tailscale node in a container, named after the house. Open the link `up` prints, and point it at the Serve port `house create` printed:
+Then its machine, a Tailscale node in a container, named after the house. Run the commands below, using the Serve port `house create` printed. The tailnet admin opens the sign-in link that `tailscale up` prints:
 
 ```sh
 docker run -d --name arbe-acme --restart unless-stopped --network host -v arbe-acme-tailscale:/var/lib/tailscale \
@@ -53,4 +55,4 @@ Then `exit`, and run the same line without `--login`. `arbe link --house acme` b
 
 ## What the team can and can't reach
 
-Their agents work in the folder you named and can change anything in it, git hooks included. They spend the login you signed the box in with. They reach the internet, and services on this machine that listen on every address. They can't reach your home, your keys, your other houses, or any house as its owner. [Sharing a runner in a Docker box](sandboxes.md) has the details.
+Their agents work in the folder you named and can change anything in it, git hooks included. They spend the login you signed the box in with. The box can reach the internet, your LAN and your tailnet, including services you expose on this machine's network addresses. Don't invite guests if those services rely on being reachable only from your network. The box doesn't get your home folder or your keys, and reaching another house's guest address doesn't sign anyone into it. [Sharing a runner in a Docker box](sandboxes.md) has the details.

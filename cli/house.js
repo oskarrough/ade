@@ -5,7 +5,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { dataDir, houseDir, houseName, housesDir, whereHouse } from '../server/modules.js'
-import { errorLine, serveLine } from '../lib/util.js'
+import { errorLine } from '../lib/util.js'
 
 const usage = `arbe house <command>
 
@@ -82,7 +82,8 @@ const houses = {
 		console.log(`${name}  http://127.0.0.1:${port}  (serve ${port + 1})
   folder   ${tilde(dir)}
   start    arbe start --house ${name} --no-runner, with -d for the background
-  then     arbe link --house ${name} brings you in; ${serveLine(port + 1, name)} shares it`)
+  then     arbe link --house ${name} brings you in
+  share    give it its own Tailscale machine: https://github.com/oskarrough/arbe2/blob/main/docs/team-house.md`)
 	},
 	async ls() {
 		for (const one of all()) {
