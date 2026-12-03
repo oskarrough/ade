@@ -5313,8 +5313,10 @@ const serveFix = () =>
 /** The address someone on another machine opens this house at, for the links that bring them in: Serve's, else the one
  * this request came by unless only this machine reaches it, and why nobody else can when that's null. A friend on
  * another tailnet reaches only the machine, never a Tailscale Service, so a Service comes first only for `own`, the
- * owner's own devices, and alone it gives others the fix 'service' */
+ * owner's own devices, and alone it gives others the fix 'service'. `address` in arbe.json wins over all of it, for a
+ * Serve this machine's tailscale doesn't see, like a Service hosted by another node here */
 const reachableAt = async (req, { own = false } = {}) => {
+	if (settings.config.address) return { address: settings.config.address, fix: null }
 	const { machine, service } = await servedAt()
 	const served = own ? (service ?? machine) : machine
 	if (served) return { address: served, fix: null }
@@ -5325,7 +5327,7 @@ const reachableAt = async (req, { own = false } = {}) => {
 /** The owner link as the house's own machine prints it: at the address another machine opens, else how to make one */
 const ownerLink = async (here) => {
 	const { machine, service } = await servedAt()
-	const address = service ?? machine ?? onNetwork(here)
+	const address = settings.config.address || (service ?? machine ?? onNetwork(here))
 	return address
 		? { link: `${address}/#key=${ownerKey}`, fix: null }
 		: { link: null, fix: await serveFix() }

@@ -1,14 +1,42 @@
 # A house for a team
 
-One machine, a house per team, each with its own runner in a Docker box. A team sees its own house and the folder you give its runner, nothing else of yours. Linux with Docker and Tailscale.
+One machine, a house per team, each with its own runner in a Docker box and its own address on your tailnet. A team reaches its own house and nothing else of yours. Linux with Docker and Tailscale; the teams join your tailnet as members.
+
+## Once
+
+In the admin console's Access controls, replace any grant that gives `autogroup:member` everything with one for you, since team members are members too, and add the tag that hosts the houses:
+
+```json
+"tagOwners": { "tag:arbe": ["you@github"] },
+"grants": [{ "src": ["you@github"], "dst": ["*"], "ip": ["*"] }]
+```
+
+Then start a small Tailscale node here that hosts every team's address, and open the link it prints:
+
+```sh
+docker run -d --name arbe-houses --restart unless-stopped --network host -v arbe-houses-tailscale:/var/lib/tailscale \
+  --entrypoint tailscaled tailscale/tailscale --statedir=/var/lib/tailscale --socket=/var/lib/tailscale/tailscaled.sock --tun=userspace-networking
+docker exec arbe-houses tailscale --socket=/var/lib/tailscale/tailscaled.sock up --hostname=arbe-houses --advertise-tags=tag:arbe --timeout=30m
+```
+
+## Per team
+
+In Access controls, add the team, its grant and its Service's approval:
+
+```json
+"groups": { "group:acme": ["alice@github"] },
+"grants": [{ "src": ["group:acme"], "dst": ["svc:acme"], "ip": ["tcp:443"] }],
+"autoApprovers": { "services": { "svc:acme": ["tag:arbe"] } }
+```
+
+Under Services, add `acme` on port 443. Then here, with the Serve port `house create` prints:
 
 ```sh
 arbe house create acme
+echo '{ "address": "https://acme.<tailnet>.ts.net" }' > ~/.local/share/arbe/houses/acme/arbe.json
 arbe start --house acme -d --no-runner
-tailscale serve --bg --https=3101 3101
+docker exec arbe-houses tailscale --socket=/var/lib/tailscale/tailscaled.sock serve --service=svc:acme --https=443 http://127.0.0.1:3101
 ```
-
-`house create` prints the ports; use its Serve port, the second one, in the `tailscale serve` line.
 
 The runner, in the folder the team works in:
 
@@ -17,15 +45,7 @@ cd ~/code/acme-app
 arbe runner --house acme --docker --name acme-box --dir . --login
 ```
 
-Sign in to a model in the box's shell, exit, and run the same line without `--login`.
-
-Then bring people in:
-
-```sh
-arbe invite alice --house acme
-```
-
-Send her the message it prints. `arbe link --house acme` brings you in.
+Sign in to a model in the box's shell, exit, and run the same line without `--login`. Then `arbe invite alice --house acme`, and send her the message it prints. `arbe link --house acme` brings you in.
 
 ## What the team can and can't reach
 
