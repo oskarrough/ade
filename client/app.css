@@ -386,7 +386,7 @@ button.list-toggle {
 
 		> .row,
 		> a ~ button:not(.fold) {
-			grid-area: 1 / 1;
+			grid-area: 1 / 1 / 2 / 2;
 		}
 
 		> button.fold {
