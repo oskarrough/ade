@@ -9,7 +9,7 @@ import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durab
 import { inline, threadMention } from '../../client/markdown.js'
 import { lineOf } from './lines.js'
 import { stateLabel } from './mentions.js'
-import { merge } from './merge.js'
+import { lineEdits, merge } from './merge.js'
 
 export const on = false
 
@@ -26,12 +26,19 @@ export function server(core) {
 		history: 'latest',
 		fork: 'current',
 		checkpointWhen: () => true,
+		/** @returns {{ text: string, by: string, at: string, rev: number, lineEdits?: import('./merge.js').LineEdit[] }} */
 		initial: () => ({ text: '', by: '', at: '', rev: 0 }),
 	})
 
 	const read = async (threadId) => {
 		const doc = await core.snapshot(Notes, threadId)
-		return { text: doc?.text ?? '', by: doc?.by ?? '', at: doc?.at ?? '', rev: doc?.rev ?? 0 }
+		return {
+			text: doc?.text ?? '',
+			by: doc?.by ?? '',
+			at: doc?.at ?? '',
+			rev: doc?.rev ?? 0,
+			lineEdits: doc?.lineEdits ?? [],
+		}
 	}
 
 	/** One write: `change` turns the text as it is now into the next, or throws to leave it be */
@@ -41,13 +48,18 @@ export function server(core) {
 			const doc = await tx.doc(Notes, threadId)
 			const next = change(doc.text)
 			if (next.length > MOST) throw new Error(`The notes hold at most ${MOST} characters`)
-			if (next !== doc.text)
-				Object.assign(doc, {
-					text: next,
-					by,
-					at: new Date().toISOString(),
-					rev: (doc.rev ?? 0) + 1,
-				})
+			if (next !== doc.text) {
+				const edit = { by, at: new Date().toISOString(), rev: doc.rev + 1 }
+				const edits = lineEdits(
+					doc.text,
+					next,
+					JSON.parse(JSON.stringify(doc.lineEdits ?? [])),
+					edit,
+				)
+				Object.assign(doc, { ...edit, text: next })
+				if (edits.length) doc.lineEdits = edits
+				else delete doc.lineEdits
+			}
 			return { text: doc.text, by: doc.by, at: doc.at, rev: doc.rev ?? 0 }
 		})
 	}
@@ -120,7 +132,7 @@ export function server(core) {
 			const { text, by, mentions } = await pad(home.thread)
 			// Empty rather than gone, so it keeps its place for when someone writes
 			if (!text.trim()) return ''
-			return `Your thread's notes, a scratchpad the people here and you keep together; last changed by ${by}. Keep to what they say, and when something on them gets done, by anyone, tick its line with your \`notes\` tool.\n\n${text}${mentions.length ? `\n\nMentioned threads now:\n${mentions.map(({ title, state }) => `${threadMention(title)}: ${stateLabel[state].toLowerCase()}`).join('\n')}` : ''}`
+			return `Your thread's notes, a scratchpad the people here and you keep together; last changed by ${by}. Keep to what they say, and when something on them gets done, by anyone, tick its line with your \`notes\` tool.\n\n${text}${mentions.length ? `\n\nMentioned threads now:\n${mentions.map(({ title, state }) => `${threadMention(title)}: ${state === 'waiting' ? 'waiting on a person' : stateLabel[state].toLowerCase()}`).join('\n')}` : ''}`
 		},
 	}
 

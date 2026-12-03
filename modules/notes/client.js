@@ -5,14 +5,14 @@
  * as you pause, merged the same way on the server, so nobody's words are lost. Its foot adds a line to tick.
  */
 import html from '@solidjs/html'
-import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from 'solid-js'
 import { shortLabel } from '#client/agent.js'
 import { inline } from '#client/markdown.js'
 import { report } from '#client/notice.js'
 import { Panes } from '#client/panes.js'
 import { PlainStep } from '#client/run.js'
 import { openSide, PageTabs, SideToggle } from '#client/side.js'
-import { api, colorOf, feedItem, followThread, hrefOf } from '#client/server.js'
+import { api, colorOf, feedItem, followThread, hrefOf, me } from '#client/server.js'
 import { agoNow } from '#client/time.js'
 import { lineOf, TICK } from './lines.js'
 import { stateLabel } from './mentions.js'
@@ -44,6 +44,46 @@ export function Notes(props) {
 		return row && { id: row.id, title, href: hrefOf(row.id), label: stateLabel[row.state] }
 	}
 	const [editing, setEditing] = createSignal(false)
+	const [looked, setLooked] = createSignal(null)
+	const [visible, setVisible] = createSignal(!document.hidden)
+	onSettled(() => {
+		const show = () => setVisible(!document.hidden)
+		document.addEventListener('visibilitychange', show)
+		return () => document.removeEventListener('visibilitychange', show)
+	})
+	let showing
+	// Keep the opening bookmark for this visit; the next visit starts from the latest revision actually shown.
+	createEffect(
+		() => [page()?.rev, me(), visible() && !editing()],
+		([rev, reader, shown]) => {
+			if (rev === undefined || !reader || !shown) return
+			const key = `notes-seen/${reader}/${id}`
+			const saved = localStorage.getItem(key)
+			const previous = saved === null ? rev : Number(saved)
+			if (showing !== key) {
+				showing = key
+				setLooked(Math.min(previous, rev))
+			}
+			if (saved !== String(rev)) localStorage.setItem(key, String(rev))
+		},
+	)
+	const changed = createMemo(() => {
+		const since = looked()
+		const reader = me()
+		const authors = new Map()
+		const lines = new Map()
+		if (since !== null) {
+			for (const edit of page()?.lineEdits ?? []) {
+				if (edit.rev <= since || edit.by === reader) continue
+				authors.set(edit.by, (authors.get(edit.by) ?? 0) + edit.lines.length)
+				for (const line of edit.lines) lines.set(line, edit.by)
+			}
+		}
+		const summary = [...authors]
+			.map(([by, count]) => `${shortLabel(by)} changed ${count} ${count === 1 ? 'line' : 'lines'}`)
+			.join(' · ')
+		return { lines, summary }
+	})
 	let box,
 		/** The text as the server last had it, which what's typed is an edit of, and its revision */
 		base = '',
@@ -195,12 +235,15 @@ export function Notes(props) {
 									edit(row ? Number(row.dataset.line) : undefined)
 								}}
 							>
+								<${Show} when=${() => changed().summary}>
+									<p class="line-edits" role="status">${() => changed().summary}</p>
+								<//>
 								<${Show}
 									when=${() => text().trim()}
 									fallback=${html`<p class="empty">Nothing yet. Jot down what not to forget.</p>`}
 								>
 									<${For} each=${() => text().split('\n')} keyed=${false}>
-										${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} threadLink=${threadLink} />`}
+										${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} threadLink=${threadLink} by=${() => changed().lines.get(at)} />`}
 									<//>
 								<//>
 							</div>
@@ -253,6 +296,9 @@ function Line(props) {
 	return html`
 		<div
 			data-line=${() => props.at}
+			data-changed=${() => (props.by ? '' : undefined)}
+			title=${() => (props.by ? `Changed by ${shortLabel(props.by)}` : undefined)}
+			style=${() => (props.by ? colorOf(props.by, '--note-author') : '')}
 			class=${() => ({ tick: seen().tick, done: seen().done, heading: seen().heading, blank: !seen().text.trim() })}
 		>
 			<${Show} when=${() => seen().tick}>

@@ -15,7 +15,7 @@ What arbe does beyond threads and runners. Each is a module; you can switch any 
 - Matrix rooms become threads (`matrix`, off by default)
 - a short recap per thread says where it stands (`recap`, off by default)
 - a canvas per thread that people and agents draw on together, with tldraw (`canvas`, off by default)
-- notes per thread, one scratchpad that people and agents keep together, for things not to forget or anything else: free text where a `- [ ]` line is one to tick; agents read it before every request and change it with their `notes` tool, and two edits made at once both land. A thread mentioned as `@"its title"` is a link with its current state, which agents see too (`notes`, off by default)
+- notes per thread, one scratchpad that people and agents keep together, for things not to forget or anything else: free text where a `- [ ]` line is one to tick; agents read it before every request and change it with their `notes` tool, and two edits made at once both land. A thread mentioned as `@"its title"` is a link with its current state, which agents see too. Lines others changed since you last looked are tinted by author; your browser remembers where you left off (`notes`, off by default)
 - Mermaid code blocks in messages become diagrams, with their source one click away (`mermaid`, off by default)
 - move threads to and from pi (`pi-sessions`, off by default)
 - a thread can work in a checkout of its own instead of its folder, so two threads edit one repo without seeing each other's changes (`checkouts`, off by default)

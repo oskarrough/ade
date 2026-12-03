@@ -87,7 +87,7 @@ check(
 	'the agent reads the notes before its request, unasked',
 	prompt.slice(-400),
 )
-await api('POST', notes, { add: ['- [ ] stamps'] })
+const looked = (await api('POST', notes, { add: ['- [ ] stamps'] })).json
 await postEntry(id, 'tick milk please', 'echo/echo@laptop')
 await answered(id, 2)
 now = (await api('GET', notes)).json
@@ -99,6 +99,38 @@ check(
 		now.by !== owner,
 	"the agent ticks and adds with its tool, has read the person's edit since, and is named as the one who touched them",
 	JSON.stringify(now),
+)
+
+// An edit started before the agent writes can shift its lines without taking credit for them.
+const agentEdit = now
+const later = await api('POST', notes, { text: `Errands\n${looked.text}`, base: looked.text })
+const padAfter = (await api('GET', notes)).json
+const linesBy = (pad, by) => {
+	const lines = pad.text.split('\n')
+	return pad.lineEdits
+		?.filter((edit) => edit.by === by && edit.rev > looked.rev)
+		.flatMap((edit) => edit.lines.map((line) => lines[line]))
+}
+check(
+	JSON.stringify(linesBy(padAfter, agentEdit.by)) ===
+		JSON.stringify(['- [x] milk', '- [ ] call the vet']),
+	'the ticked and added lines still name their agent after another editor inserts a line above',
+	padAfter.lineEdits,
+)
+check(
+	JSON.stringify(linesBy(padAfter, owner)) === JSON.stringify(['Errands']) &&
+		padAfter.lineEdits?.some(
+			({ by, rev, at }) => by === owner && rev === later.json.rev && at === later.json.at,
+		),
+	'only the new line counts toward the later editor’s changes',
+	padAfter.lineEdits,
+)
+await api('POST', notes, { remove: ['call the vet'] })
+const withoutVet = (await api('GET', notes)).json
+check(
+	JSON.stringify(linesBy(withoutVet, agentEdit.by)) === JSON.stringify(['- [x] milk']),
+	'deleted lines no longer appear in anyone’s changes',
+	withoutVet.lineEdits,
 )
 
 const delivery = await createThread('Delivery')
@@ -139,6 +171,12 @@ await answered(id, 3)
 check(prompt.includes(`${mention}: done`), 'the agent reads the mentioned thread’s current state')
 await postEntry(delivery, 'ask for a colour', 'echo/echo@laptop')
 check(await saw('waiting'), 'the same mention says when a question waits on a person', updates)
+await postEntry(id, 'check the question', 'echo/echo@laptop')
+await answered(id, 4)
+check(
+	prompt.includes(`${mention}: waiting on a person`),
+	'the agent knows who the linked thread is waiting for',
+)
 const question = (await view(delivery)).entries.find((entry) => entry.data.waitingOnPerson)
 if (question)
 	await api('POST', `/api/threads/${delivery}/entries`, {
@@ -163,10 +201,12 @@ now = (await references()).json
 
 await kill(srv)
 srv = await server(env)
+const restored = (await api('GET', notes)).json
 check(
-	(await api('GET', notes)).json.text === now.text,
-	'a restart keeps the notes',
-	JSON.stringify((await api('GET', notes)).json),
+	restored.text === now.text &&
+		JSON.stringify(restored.lineEdits) === JSON.stringify(now.lineEdits),
+	'a restart keeps the notes and who changed their lines',
+	restored,
 )
 
 await kill(srv)

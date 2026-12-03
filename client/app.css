@@ -3275,6 +3275,17 @@ body.resizing {
 		flex: 1;
 		cursor: text;
 
+		.line-edits {
+			margin: 0 0 var(--space-2);
+			color: color-mix(in srgb, currentColor 77%, transparent);
+			font-size: var(--text-small);
+		}
+
+		> div[data-changed] {
+			border-radius: var(--radius-small);
+			background: color-mix(in srgb, var(--note-author, #8b6940) 17%, transparent);
+		}
+
 		> div {
 			display: flex;
 			align-items: baseline;

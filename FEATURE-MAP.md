@@ -111,10 +111,10 @@ modules/                 one file each, or a folder with its server.js and clien
   notes/                 a thread's notes, one scratchpad people and agents share
     server.js            Notes doc, write, edited (the tool's add/tick/edit/remove), the `notes/` feed, the section, the
                          `notes` tool; serve, mentionsOf (server.js titledThreads, threadStates)
-    merge.js             merge: two edits of one text, line by line, both kept where they clash
+    merge.js             merge: two edits of one text, line by line, both kept where they clash; lineEdits keeps current provenance
     mentions.js          stateLabel, the words on a thread mention in the pad and prompt
     lines.js             lineOf, the text and tickbox of a line
-    client.js            Notes page (edit, save, replace, toggle, clear), Line, addNotes, NotesRow
+    client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow
   inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,

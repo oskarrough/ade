@@ -21,7 +21,7 @@ function changes(base, next) {
 	if (!middle.length && !into.length) return []
 	// Too big a middle to compare line by line is one change, which a clash keeps both sides of
 	if (middle.length * into.length > CELLS)
-		return [{ from: head, to: base.length - tail, lines: into }]
+		return [{ from: head, to: base.length - tail, lines: into, approximate: true }]
 	return table(middle, into).map((hunk) => ({
 		...hunk,
 		from: hunk.from + head,
@@ -66,6 +66,39 @@ function table(base, next) {
 	}
 	flush()
 	return hunks
+}
+
+/** @typedef {{by: string, at: string, rev: number}} Edit */
+/** @typedef {Edit & {lines: number[]}} LineEdit */
+
+/** Keep the last edit of each current line, not copies of earlier text or edits to lines that are gone. */
+export function lineEdits(text, next, edits, stamp) {
+	const base = text.split('\n')
+	const previous = new Map()
+	for (const edit of edits) for (const line of edit.lines) previous.set(line, edit)
+	/** @type {Map<Edit, LineEdit>} */
+	const current = new Map()
+	const mark = (line, edit) => {
+		if (!edit) return
+		if (!current.has(edit)) current.set(edit, { ...edit, lines: [] })
+		current.get(edit).lines.push(line)
+	}
+	let from = 0
+	let into = 0
+	const keepTo = (end) => {
+		while (from < end) mark(into++, previous.get(from++))
+	}
+	for (const hunk of changes(base, next.split('\n'))) {
+		keepTo(hunk.from)
+		from = hunk.to
+		for (const line of hunk.lines) {
+			// A large diff only knows the whole middle changed, not which lines did.
+			if (!hunk.approximate && line.trim()) mark(into, stamp)
+			into++
+		}
+	}
+	keepTo(base.length)
+	return [...current.values()]
 }
 
 const inserts = (hunk, at) => hunk.from === hunk.to && hunk.from === at
