@@ -281,7 +281,7 @@ export function Thread(props) {
 			const waiting = ({ id, sending, voice, data }) =>
 				working && !sending && id > handedUpTo && voice === 'mine'
 			// What a turn changed beyond itself, each on its own row after it: an ask, with its answer, or a bot rewriting itself
-			const lasting = turns
+			const asksAndChanges = turns
 				.filter((row) => row.turn)
 				.flatMap((row) =>
 					lastingOf(row.turn.steps).map((step, index) => {
@@ -332,6 +332,17 @@ export function Thread(props) {
 						}
 					}),
 				)
+			// Asks to one thread that one answer settled are one row, at the first ask, holding every ask in order
+			const settled = new Map()
+			const lasting = asksAndChanges.filter((row) => {
+				const first = row.ask && row.answer && settled.get(row.answer.id)
+				if (!first) {
+					if (row.ask && row.answer) settled.set(row.answer.id, row)
+					return true
+				}
+				first.asks = [...(first.asks ?? [first.ask]), row.ask]
+				return false
+			})
 			const forkMap = forks()
 			const byEntry = new Map(all.map((entry) => [entry.id, entry]))
 			/** The message that crossed threads: a received one itself, or for an answer sent back, the question it answers */

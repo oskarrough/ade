@@ -135,6 +135,10 @@ export function Exchange(props) {
 	const here = () => (sent() ? row().agent?.name : row().answer?.data.author)
 	const hereTint = () => tintOf(sent() ? row().agent?.to?.home : props.thread)
 	const question = () => (sent() ? row().ask.args : row().question.data)
+	/** Every ask one answer settled, in order; most rows have one */
+	const questions = () =>
+		sent() ? (row().asks ?? [row().ask]).map((ask) => ask.args) : [question()]
+	const times = () => (questions().length > 1 ? ` ${questions().length} times` : '')
 	const answer = () => row().answer?.data
 	const status = () => threadOf(row().otherThread)?.status
 	const working = () => !answer() && ['working', 'blocked'].includes(status())
@@ -145,11 +149,11 @@ export function Exchange(props) {
 		return start && end && end - start >= 1000 ? seconds(end - start) : ''
 	}
 	const how = () =>
-		answer() ? `, answered${took() ? ` in ${took()}` : ''}` : failed() ? ', failed' : ''
+		`${times()}${answer() ? `, answered${took() ? ` in ${took()}` : ''}` : failed() ? ', failed' : ''}`
 	/** The asker and the answerer, in the order they spoke */
 	const asker = () => (sent() ? [here(), hereTint()] : [row().otherAuthor, otherTint()])
 	const answerer = () => (sent() ? [row().otherAuthor, otherTint()] : [here(), hereTint()])
-	const last = () => (answer() ? [answerer(), answer()] : [asker(), question()])
+	const last = () => (answer() ? [answerer(), answer()] : [asker(), questions().at(-1)])
 	const Who = (who) =>
 		html`<span class="who" style=${() => who()[1]}>${() => shortLabel(who()[0])}</span>`
 	return html`
@@ -175,8 +179,12 @@ export function Exchange(props) {
 					>
 				</summary>
 				<div class="talk">
-					${Who(asker)}
-					<div><${Body} data=${question} /><${Images} images=${() => question().images} /></div>
+					<${For} each=${questions}
+						>${(asked) => html`
+							${Who(asker)}
+							<div><${Body} data=${() => asked} /><${Images} images=${() => asked.images} /></div>
+						`}<//
+					>
 					<${Show} when=${answer}>
 						${Who(answerer)}
 						<div><${Body} data=${answer} /><${Images} images=${() => answer().images} /></div>
