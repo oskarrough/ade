@@ -6,7 +6,13 @@ cd "$(dirname "$0")"
 repo=oskarrough/arbe2
 
 git fetch --quiet origin main
-version=$(git show origin/main:desktop/CHANGELOG.md | sed -n 's/^## \([0-9][^ ]*\).*/\1/p' | head -1)
+changelog=$(git show origin/main:desktop/CHANGELOG.md)
+version=$(sed -n '/^## /{s/^## \([0-9][^ ]*\).*/\1/p;q;}' <<< "$changelog")
+notes=$(awk '/^## / { if (++sections == 2) exit; next } sections == 1' <<< "$changelog")
+if [[ -z "$version" || ! "$notes" =~ [^[:space:]] ]]; then
+	echo "Add a version and its release notes to the top of desktop/CHANGELOG.md and push them to main before tagging." >&2
+	exit 1
+fi
 tag="desktop-v$version"
 
 if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then

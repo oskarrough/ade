@@ -12,7 +12,7 @@ arbe in its own window: the page an arbe server serves, in the system's webview 
 - On plain http over Tailscale, where the page gets no clipboard, copying goes through the app.
 - It updates itself: 10 seconds after launch, whenever you come back to the window (at most every 5 minutes) and every 10 minutes, it reads the repo's latest release, a `desktop-v*` one, and shows the update window when there's a version it hasn't shown yet. A version you put off with Later comes back an hour on. Neither this nor the look for arbe's releases below uses GitHub's API, which allows 60 requests an hour per address without a login; arbe's asks it once per new release.
 
-Changes to arbe itself need none of this: the window loads the client from the server, and arbe has releases of its own (`pnpm release`). A new desktop release is only for changes in this folder. The update window is the updater's own: it can't check quietly without installing unasked, so a newer app still opens it, and if you put it off, the page's Update opens it again.
+Changes to arbe itself need none of this: the window loads the client from the server, and the house has [releases of its own](../docs/releasing.md). A new desktop release is only for changes in this folder. The update window is the updater's own: it can't check quietly without installing unasked, so a newer app still opens it, and if you put it off, the page's Update opens it again.
 
 ## The house
 
@@ -66,10 +66,10 @@ GOTOOLCHAIN=auto go tool mygo build -platform windows/amd64   # dist/windows-amd
 
 ## Release a new version
 
-1. Add a section to the top of `CHANGELOG.md`, `## 0.1.7` with a few lines under it, and push it to main. Its version is the app's version, and its lines are the notes the update window shows.
+1. Follow the `arbe-changelog` skill to write the notes for the person using the app, one line per change they'll notice. Put them under a new version heading at the top of `CHANGELOG.md` and push to main. The update window shows those notes.
 2. Run `pnpm desktop:release`.
 
-That tags main `desktop-v0.1.7` and pushes the tag. GitHub Actions ([desktop-release.yml](../.github/workflows/desktop-release.yml)) checks the tag against `CHANGELOG.md`, builds Windows, Linux and macOS, signs the updates, uploads them and publishes the release as the repo's latest. Installed apps find it within 10 minutes, or as soon as you come back to their window. If a build fails, "Re-run failed jobs" builds it again into the same draft.
+That tags main with the new version, prefixed with `desktop-v`, and pushes the tag. GitHub Actions ([desktop-release.yml](../.github/workflows/desktop-release.yml)) checks the tag against `CHANGELOG.md`, builds Windows, Linux and macOS, signs the updates, uploads them and publishes the release as the repo's latest. Installed apps find it within 10 minutes, or as soon as you come back to their window. If a build fails, "Re-run failed jobs" builds it again into the same draft.
 
 Each release also carries copies under names without the version, so these links always get the newest:
 

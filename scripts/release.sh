@@ -1,17 +1,28 @@
 #!/usr/bin/env bash
-# Cuts a release of arbe: tags origin's main as the next v<major>.<minor>.<patch>, with the subjects of the commits since
-# the previous release as its message, pushes the tag, and moves the `stable` branch to it for installs that can't
-# read a tag range, like bun's. Installed houses, arbe desktop's and npx's, update only to these. `pnpm release` takes
-# the next patch; `pnpm release 0.3.0` names the version. The tag's last line signs its files with arbe desktop's update
-# key (desktop/README.md says where it lives), and installs take nothing unsigned.
+# Cuts a signed house release from origin's main and moves stable to it. See docs/releasing.md.
 set -euo pipefail
+
+notes_file="${1:-}"
+if [ "$#" -gt 2 ] || [ -z "$notes_file" ]; then
+	echo "Usage: pnpm release <notes-file> [version]" >&2
+	exit 1
+fi
+if [ ! -f "$notes_file" ] || ! notes=$(cat -- "$notes_file") || [[ ! "$notes" =~ [^[:space:]] ]]; then
+	echo "Write the release notes in $notes_file before tagging. See docs/releasing.md." >&2
+	exit 1
+fi
+if grep -Eq '^[[:space:]]*Signature:([[:space:]]|$)' <<< "$notes"; then
+	echo "Leave the Signature: line out of $notes_file; the release command adds it." >&2
+	exit 1
+fi
+
 cd "$(dirname "$0")/.."
 
 git fetch --quiet --tags origin main
 commit=$(git rev-parse origin/main)
 previous=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
-if [ -n "${1:-}" ]; then
-	version="${1#v}"
+if [ -n "${2:-}" ]; then
+	version="${2#v}"
 elif [ -n "$previous" ]; then
 	IFS=. read -r major minor patch <<< "${previous#v}"
 	version="$major.$minor.$((patch + 1))"
@@ -28,14 +39,9 @@ if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
 	echo "$tag is already a release" >&2
 	exit 1
 fi
-if [ -n "$previous" ]; then
-	notes=$(git log --format=%s "$previous..$commit")
-	[ -n "$notes" ] || {
-		echo "main hasn't changed since $previous" >&2
-		exit 1
-	}
-else
-	notes=$(git log --format=%s -n 20 "$commit")
+if [ -n "$previous" ] && [ -z "$(git rev-list -1 "$previous..$commit")" ]; then
+	echo "main hasn't changed since $previous" >&2
+	exit 1
 fi
 
 key="${MYGO_UPDATER_PRIVATE_KEY:-$(cat "${MYGO_UPDATER_KEY_FILE:-$HOME/.config/mygo/update-keys/mygo-update.key}")}" || {
