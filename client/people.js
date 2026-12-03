@@ -32,7 +32,7 @@ export const loadInvites = () =>
 			setMachine(got.machine)
 		})
 		.catch(report)
-/** The last invite made here, {name, link}, whose message step 2 copies */
+/** The last invite made here, {name, link}, whose message is ready to copy */
 const [shown, setShown] = createSignal(null)
 /** The asker's own link, shown until Settings closes */
 const [deviceLink, setDeviceLink] = createSignal('')
@@ -52,22 +52,27 @@ function Unreachable() {
 		>Tailscale’s DNS settings</a
 	>`
 	return html`<li data-find="reach">
-		${() => (reach().fix === 'service' ? '' : 'Nobody else can reach this house yet.')}
-		${() =>
-			({
-				service: html`Only a Tailscale Service serves this house, and friends on other tailnets
-					can’t reach a Service. Run <code>${serveCommand}</code> here so they reach it through this
-					machine.`,
-				tailscale: html`Tailscale isn’t running here: run <code>tailscale up</code>, then
-					<code>${serveCommand}</code>.`,
-				magicdns: html`MagicDNS is off for your tailnet: turn it on, with HTTPS, in ${admin}, then
-					run <code>${serveCommand}</code>.`,
-				https: html`HTTPS is off for your tailnet: turn it on in ${admin}, then run
-					<code>${serveCommand}</code>.`,
-				operator: html`Tailscale lets only root and its operator change Serve: run
-					<code>sudo tailscale set --operator=$USER</code> once, then
-					<code>${serveCommand}</code>.`,
-			})[reach().fix] ?? html`Run <code>${serveCommand}</code> here.`}
+		<div>
+			<span
+				>${() => (reach().fix === 'service' ? 'Other tailnets can’t reach this house' : 'Guests can’t reach this house yet')}</span
+			>
+			<small>
+				${() =>
+					({
+						service: html`Run <code>${serveCommand}</code> to share this machine instead of the
+							Tailscale Service.`,
+						tailscale: html`Tailscale isn’t running here: run <code>tailscale up</code>, then
+							<code>${serveCommand}</code>.`,
+						magicdns: html`MagicDNS is off for your tailnet: turn it on, with HTTPS, in ${admin},
+							then run <code>${serveCommand}</code>.`,
+						https: html`HTTPS is off for your tailnet: turn it on in ${admin}, then run
+							<code>${serveCommand}</code>.`,
+						operator: html`Tailscale lets only root and its operator change Serve: run
+							<code>sudo tailscale set --operator=$USER</code> once, then
+							<code>${serveCommand}</code>.`,
+					})[reach().fix] ?? html`Run <code>${serveCommand}</code> here.`}</small
+			>
+		</div>
 	</li>`
 }
 
@@ -140,9 +145,7 @@ function OwnLink() {
 			<${Busy} state=${ownLink.state}>Open on another device<//>
 		</button>`}
 	>
-		<p class="mute">
-			Open this on your own phone or laptop. It brings it in as you, so never send it to anyone.
-		</p>
+		<p class="mute">This link opens the house as you. Keep it on your own devices.</p>
 		<${Link} link=${deviceLink} qr=${deviceLink} />
 	<//>`
 }
@@ -180,15 +183,15 @@ export function Sharing() {
 	})
 	return html`
 		<ul class="rows">
-			<li class="connect-runner" data-find="person-owner">
+			<li data-find="person-owner">
 				<div>
 					<span>${() => server().settings?.owner}</span>
-					<small>${() => (owns() ? 'You, the owner' : 'The owner')}</small>
+					<small>${() => (owns() ? 'Owner · you' : 'Owner')}</small>
 				</div>
 				<${Show} when=${owns}><${OwnLink} /><//>
 			</li>
 			<${Show} when=${() => !owns()}>
-				<li class="connect-runner" data-find="person-me">
+				<li data-find="person-me">
 					<div>
 						<span>${() => unmarked(me())}</span>
 						<small>You, invited by ${() => server().settings?.owner}</small>
@@ -198,16 +201,12 @@ export function Sharing() {
 			<//>
 			<${Show} when=${owns}>
 				<${For} each=${invited}>${(person) => html`<${Person} person=${() => person} />`}<//>
-			<//>
-		</ul>
-		<${Show} when=${owns}>
-			<ul class="rows">
 				<li class="connect-runner" data-find="invite">
 					<div>
 						<span>Invite someone</span>
 						<small
-							>Invite only people you’d hand your computer to. They use every runner here, and their
-							agents run on yours as you.</small
+							>Guests can use every runner here. Their agents run on yours as you. Send each link
+							only to its guest.</small
 						>
 					</div>
 					<form
@@ -218,7 +217,7 @@ export function Sharing() {
 					>
 						<input
 							aria-label="Who to invite"
-							placeholder="a name, like sam"
+							placeholder="Name"
 							spellcheck="false"
 							autocomplete="off"
 							required
@@ -234,70 +233,68 @@ export function Sharing() {
 						</button>
 					</form>
 					<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
-					<ol class="invite-steps" start=${() => (unreachable() ? 0 : 1)}>
-						<${Show} when=${unreachable}><${Unreachable} /><//>
-						<${Show} when=${machine}>
-							<li data-find="share" aria-disabled=${() => String(unreachable())}>
-								Tailscale share link, so they can reach this machine
-								<form
-									onSubmit=${(event) => {
-										event.preventDefault()
-										keepShare(event.currentTarget.elements.share.value)
-									}}
-								>
-									<input
-										name="share"
-										aria-label="Tailscale share link"
-										placeholder="paste it here"
-										spellcheck="false"
-										autocomplete="off"
-										disabled=${unreachable}
-										value=${() => share()}
-										onChange=${(event) => keepShare(event.currentTarget.value)}
-									/>
-									<button
-										type="button"
-										class="small"
-										title="This machine in Tailscale: Share, then Copy share link, with Reusable on"
-										disabled=${unreachable}
-										onClick=${(_event) => window.open(machine(), '_blank', 'noopener')}
-									>
-										Open Tailscale
-									</button>
-								</form>
-							</li>
-						<//>
-						<li data-find="message" aria-disabled=${() => String(unreachable() || !message())}>
-							${() =>
-								message()
-									? `Send ${shown().name} this message`
-									: unreachable()
-										? 'The message to send them'
-										: 'Invite someone for the message to send them'}
-							<${Show} when=${() => !unreachable() && message()}>
-								<${Link} link=${message} label="Copy message" qr=${() => shown().link} />
-							<//>
-						</li>
-					</ol>
-					<p class="mute">Treat links like passwords: anyone holding one gets in as that person.</p>
 				</li>
+				<${Show} when=${unreachable}><${Unreachable} /><//>
+				<${Show} when=${machine}>
+					<li class="connect-runner" data-find="share" aria-disabled=${() => String(unreachable())}>
+						<div>
+							<span>Tailscale share link</span
+							><small>Lets people on other tailnets reach this machine.</small>
+						</div>
+						<form
+							onSubmit=${(event) => {
+								event.preventDefault()
+								keepShare(event.currentTarget.elements.share.value)
+							}}
+						>
+							<input
+								name="share"
+								aria-label="Tailscale share link"
+								placeholder="Paste share link"
+								spellcheck="false"
+								autocomplete="off"
+								disabled=${unreachable}
+								value=${() => share()}
+								onChange=${(event) => keepShare(event.currentTarget.value)}
+							/>
+							<button
+								type="button"
+								class="small"
+								title="This machine in Tailscale: Share, then Copy share link, with Reusable on"
+								disabled=${unreachable}
+								onClick=${(_event) => window.open(machine(), '_blank', 'noopener')}
+							>
+								Open Tailscale
+							</button>
+						</form>
+					</li>
+				<//>
+				<${Show} when=${() => !unreachable() && message()}>
+					<li data-find="message">
+						<div><span>Send to ${() => shown().name}</span></div>
+						<${Link} link=${message} label="Copy message" qr=${() => shown().link} />
+					</li>
+				<//>
 				<${Show} when=${() => invited().length}>
 					<li data-find="remove-others">
 						<div>
-							<span>Remove others</span>
-							<small>For a leaked link: everyone but you is out from their next request.</small>
+							<span>Guest access</span>
+							<small
+								>Removing all guests revokes their links. They lose access on their next
+								request.</small
+							>
 						</div>
 						<${Sure}
 							class="small"
-							ask="remove all?"
+							ask="Remove all?"
 							disabled=${() => removeOthers.state() === 'busy'}
 							onConfirm=${(_event) => removeOthers()}
 							><${Busy} state=${removeOthers.state}>Remove others<//><//
 						>
 					</li>
 				<//>
-			</ul>
-		<//>
+			<//>
+		</ul>
 	`
 }
 
@@ -328,6 +325,14 @@ function Person(props) {
 				>
 			</div>
 			<span class="actions">
+				<${Sure}
+					class="ghost small quiet-action"
+					title="Put them out: their link opens nothing from their next request, and their runners go offline"
+					ask="Remove?"
+					disabled=${() => remove.state() === 'busy'}
+					onConfirm=${(_event) => remove()}
+					><${Busy} state=${remove.state}>Remove<//><//
+				>
 				<${CopyLink}
 					label=${() => (props.person.link ? 'Copy link' : 'New link')}
 					title=${() =>
@@ -336,14 +341,6 @@ function Person(props) {
 							: `A new link for ${props.person.name}; their old one stops working`}
 					get=${(_e) => link()}
 				/>
-				<${Sure}
-					class="small"
-					title="Put them out: their link opens nothing from their next request, and their runners go offline"
-					ask="remove?"
-					disabled=${() => remove.state() === 'busy'}
-					onConfirm=${(_event) => remove()}
-					><${Busy} state=${remove.state}>Remove<//><//
-				>
 			</span>
 		</li>
 	`

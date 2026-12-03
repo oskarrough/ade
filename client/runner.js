@@ -148,28 +148,31 @@ export function Runners(props) {
 			),
 	)
 	return html`
-		<div class="runner-page">
-			<p class="mute">
-				A runner lends a machine to this house. Everyone here uses it, as whoever runs it there.
-				<${Show} when=${() => props.onSharing}>
-					To bring a person in instead, invite them from
-					<a
-						href="#sharing"
-						onClick=${(event) => {
-							event.preventDefault()
-							props.onSharing()
-						}}
-						>Sharing</a
-					>.
-				<//>
-			</p>
-			<ul class="rows">
-				<${For} each=${() => runners}
-					>${(runner) => html`<${RunnerItem} runner=${() => runner} active=${() => active()} />`}<//
-				>
-			</ul>
-			<div data-find="add-runner"><${ConnectRunner} inRows /></div>
-		</div>
+		<ul class="rows runner-page">
+			<${For} each=${() => runners}
+				>${(runner) => html`<${RunnerItem} runner=${() => runner} active=${() => active()} />`}<//
+			>
+			<li data-find="add-runner">
+				<div>
+					<span>Add a runner</span>
+					<small>
+						Everyone here can use this machine as the person running it.
+						<${Show} when=${() => props.onSharing}>
+							Invite people from
+							<a
+								href="#sharing"
+								onClick=${(event) => {
+									event.preventDefault()
+									props.onSharing()
+								}}
+								>Sharing</a
+							>.
+						<//>
+					</small>
+					<${ConnectRunner} inRows />
+				</div>
+			</li>
+		</ul>
 	`
 }
 
@@ -185,8 +188,19 @@ function RunnerItem(props) {
 		const count = countThreads(online ? 'working' : 'blocked')
 		const threads = count === 1 ? 'thread' : 'threads'
 		if (online) return count ? `${count} active ${threads}` : ''
-		return count ? `Offline, ${count} ${threads} waiting` : 'Offline'
+		return count ? `${count} ${threads} waiting` : ''
 	})
+	const details = () =>
+		[
+			props.runner.own
+				? 'House machine'
+				: props.runner.by && `${unmarked(props.runner.by)}’s machine`,
+			summary(),
+			props.runner.host && props.runner.host !== props.runner.name && props.runner.host,
+			props.runner.version && `runner ${props.runner.version}`,
+		]
+			.filter(Boolean)
+			.join(' · ')
 	const revoke = busy(async () => {
 		const { name } = props.runner
 		await revokeRunner(name)
@@ -198,31 +212,50 @@ function RunnerItem(props) {
 	)
 	return html`
 		<li data-find=${() => `runner-${props.runner.name}`}>
-			<${Dot} state=${() => dotOf(props.runner)} />
-			<div>
-				<${EditInPlace}
-					class="bare"
-					aria-label="Runner name"
-					title="Rename this runner: threads, bots and tasks that use it follow"
-					autocomplete="off"
-					autocapitalize="none"
-					spellcheck="false"
-					value=${() => props.runner.name}
-					onSave=${(next) =>
-						api(`/api/runners/${encodeURIComponent(props.runner.name)}/rename`, { name: next })}
-				/>
-				<small>${() => props.runner.dir ?? 'Never connected yet.'}</small>
-				<${Show} when=${() => props.runner.dir && summary()}>
-					<small class=${() => ({ doing: props.runner.online })}>${summary}</small>
-				<//>
-				<${Show} when=${() => props.runner.by}>
-					<small>${() => `${unmarked(props.runner.by)}'s machine`}</small>
-				<//>
-				<${Show} when=${() => props.runner.version}>
-					<small
-						>${() => `${props.runner.host ? `${props.runner.host}, ` : ''}runner ${props.runner.version}`}</small
+			<${Dot}
+				state=${() => dotOf(props.runner)}
+				title=${() => (props.runner.online ? 'Online' : 'Offline')}
+			/>
+			<${EditInPlace}
+				class="bare"
+				aria-label="Runner name"
+				title="Rename this runner: threads, bots and tasks that use it follow"
+				autocomplete="off"
+				autocapitalize="none"
+				spellcheck="false"
+				value=${() => props.runner.name}
+				onSave=${(next) =>
+					api(`/api/runners/${encodeURIComponent(props.runner.name)}/rename`, { name: next })}
+			/>
+			<${Show} when=${() => me() === server().settings.owner || props.runner.by === me()}>
+				<span class="actions">
+					<${Sure}
+						class="ghost small quiet-action"
+						title=${() =>
+							"Take its key away. It goes offline and can't dial back; threads that asked it wait for the name." +
+							(props.runner.own
+								? " It's the server's own runner, so it's back when the server restarts, unless it starts with --no-runner."
+								: '')}
+						ask="Revoke?"
+						disabled=${() => revoke.state() === 'busy'}
+						onConfirm=${(_event) => revoke()}
+						><${Busy} state=${revoke.state}>Revoke<//><//
 					>
-				<//>
+					<${Show} when=${() => !props.runner.online && !props.runner.own}>
+						<${Sure}
+							class="small"
+							title="A new key and command, for a machine that lost its key. The old key stops working."
+							ask="replace its key?"
+							disabled=${() => renew.state() === 'busy'}
+							onConfirm=${(_event) => renew()}
+							><${Busy} state=${renew.state}>New command<//><//
+						>
+					<//>
+				</span>
+			<//>
+			<div>
+				<small>${() => props.runner.dir ?? 'Not connected yet'}</small>
+				<${Show} when=${details}><small>${details}</small><//>
 				<${Show} when=${() => props.runner.updating || props.runner.outdated}>
 					<small
 						class="outdated"
@@ -232,30 +265,6 @@ function RunnerItem(props) {
 				<//>
 				<${Show} when=${() => minted()?.name === props.runner.name}><${Commands} /><//>
 			</div>
-			<${Show} when=${() => me() === server().settings.owner || props.runner.by === me()}>
-				<${Show} when=${() => !props.runner.online && !props.runner.own}>
-					<${Sure}
-						class="small"
-						title="A new key and command, for a machine that lost its key. The old key stops working."
-						ask="replace its key?"
-						disabled=${() => renew.state() === 'busy'}
-						onConfirm=${(_event) => renew()}
-						><${Busy} state=${renew.state}>New command<//><//
-					>
-				<//>
-				<${Sure}
-					class="small revoke"
-					title=${() =>
-						"Take its key away. It goes offline and can't dial back; threads that asked it wait for the name." +
-						(props.runner.own
-							? " It's the server's own runner, so it's back when the server restarts, unless it starts with --no-runner."
-							: '')}
-					ask="revoke?"
-					disabled=${() => revoke.state() === 'busy'}
-					onConfirm=${(_event) => revoke()}
-					><${Busy} state=${revoke.state}>revoke<//><//
-				>
-			<//>
 		</li>
 	`
 }
@@ -379,7 +388,7 @@ export function ConnectRunner(props) {
 			<form onSubmit=${submit}>
 				<input
 					aria-label="Runner name"
-					placeholder="machine name, like laptop"
+					placeholder="Machine name"
 					spellcheck="false"
 					autocomplete="off"
 					required
@@ -411,7 +420,7 @@ export function ConnectRunner(props) {
 					checked=${() => boxed()}
 					onChange=${(event) => setBoxed(event.currentTarget.checked)}
 				/>
-				<span>In a Docker box, so agents see only its folder</span>
+				<span>Use a Docker box so agents see only this folder</span>
 			</label>
 			<${Show} when=${cutting}>
 				<p class="mute">
