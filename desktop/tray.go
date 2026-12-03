@@ -90,7 +90,8 @@ type HouseState struct {
 	StartsWhenDown bool `json:"startsWhenDown"`
 	// Local is a window's server on this machine, whose house the app
 	// starts and whose log it opens.
-	Local bool `json:"local"`
+	Local       bool   `json:"local"`
+	CommandPath string `json:"commandPath,omitempty"`
 }
 
 var houseNow struct {

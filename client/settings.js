@@ -48,6 +48,11 @@ export function Settings() {
 		...(server().off ?? []).map((name) => ({ name, on: false })),
 	]
 	const owns = () => me() === server().settings?.owner
+	const commandPath = () => house()?.commandPath
+	const commandPathHint = () => {
+		const bin = (commandPath() ?? '').slice(0, -'/arbe'.length)
+		return `export PATH="${bin.endsWith('/.local/bin') ? '$HOME/.local/bin' : bin}:$PATH"`
+	}
 	const overridden = (name) => server().settings?.overrides.includes(name)
 	const editable = () => owns() && !restarting() && save.state() !== 'busy'
 	const on = (module) => draft.modules[module.name] ?? module.on
@@ -303,6 +308,17 @@ export function Settings() {
 							<button type="button" class="small" onClick=${(_event) => houseControls.openLog()}>
 								Open
 							</button>
+						</li>
+					<//>
+					<${Show} when=${commandPath}>
+						<li>
+							<div>
+								<span>arbe command</span>
+								<small
+									>Installed at <code>${commandPath}</code>. If <code>command -v arbe</code> finds
+									nothing in your terminal, run <code>${commandPathHint}</code>.</small
+								>
+							</div>
 						</li>
 					<//>
 					<li data-find="story">

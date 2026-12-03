@@ -27,6 +27,8 @@ Or one-liner for Linux and macOS, on a machine with a screen:
 curl -fsSL https://github.com/oskarrough/arbe2/releases/latest/download/install.sh | sh
 ```
 
+The Linux one-liner and the app on Linux and macOS add the `arbe` command if they find none. Let the app set up its own house before using it. For a local house, Settings → House shows where the command went.
+
 On a server or a headless box, install the `arbe` command instead:
 
 ```bash

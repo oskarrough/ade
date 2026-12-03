@@ -74,6 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MYGO_LDFLAGS: -X main.installCommandRelease=1
         run: go tool mygo build -platform "${{ matrix.platform }}" -upload
       # The versioned files stay, for updates and deltas; this adds a copy under a name without the version.
       - name: Upload under a stable name
@@ -89,6 +90,24 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+      # Linux and macOS both upload the same installer. Add the Linux command after the last build.
+      - name: Add the arbe command to the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" -D release -p install.sh -p SHA256SUMS
+          grep -Fxq 'main "$@"' release/install.sh
+          if ! grep -Fxq '# Install the arbe command on Linux after MyGo installs the app.' release/install.sh; then
+            cat desktop/install-command.sh >> release/install.sh
+          fi
+          (
+            cd release
+            sh -n install.sh
+            sed -i '/  install\.sh$/d' SHA256SUMS
+            sha256sum install.sh >> SHA256SUMS
+          )
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber release/install.sh release/SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

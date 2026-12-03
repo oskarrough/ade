@@ -824,6 +824,12 @@ func merge(from, to string) {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--install-command" {
+		if _, err := installCommand(true); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	flagHouse := flag.String("house", "", `folder for starting the house, e.g. ~/sites/arbe2 ("off" disables automatic startup)`)
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "arbe")`)
 	flagURL := flag.String("url", "", "house address, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
@@ -836,6 +842,10 @@ func main() {
 	if !mygo.IsDev() {
 		useArbeFolders()
 		moveIntoArbe()
+	}
+	commandPath, err := installCommand(false)
+	if err != nil {
+		log.Printf("couldn't install the arbe command: %v", err)
 	}
 	firstLaunch = *flagURL == "" && loadSettings().URL == ""
 	key := takeKey()
@@ -919,7 +929,12 @@ func main() {
 			closeToTray(e)
 		})
 		makeTray()
-		setHouse(func(s *HouseState) { s.StartsWhenDown, s.Local = loadHouse().starts(), local(origin) })
+		setHouse(func(s *HouseState) {
+			s.StartsWhenDown, s.Local = loadHouse().starts(), local(origin)
+			if s.Local {
+				s.CommandPath = commandPath
+			}
+		})
 		go watchHouse()
 
 		page := win.Page()

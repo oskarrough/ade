@@ -82,7 +82,7 @@ export const installShellUpdate = () => mygo.call('Desktop.InstallUpdate')
 /**
  * What the app's house controls offer now, as the tray shows them, `{ours, down, update, startsWhenDown, local}`: Restart
  * and Stop the house only for the house the app started on the window's port, Start the house while nothing listens
- * there; null in a browser, or in an app too old to say
+ * there; commandPath is where this app added the terminal launcher; null in a browser, or in an app too old to say
  */
 const [house, setHouse] = createSignal(null)
 mygo?.call('Desktop.HouseState').then(setHouse, () => {})
