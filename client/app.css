@@ -734,7 +734,7 @@ button.list-toggle {
 				}
 			}
 
-			/* A run's steps, and the messages that crossed threads, one line each; open, the whole of it. */
+			/* A run's steps, one line each; open, the whole of it. */
 			.steps {
 				tab-size: 2;
 				margin: var(--space-2) 0 0;
@@ -785,8 +785,7 @@ button.list-toggle {
 					}
 				}
 
-				> li.told.handed > details > summary::before,
-				> li.sent > details > summary::before {
+				> li.told.handed > details > summary::before {
 					content: '→';
 				}
 
@@ -802,10 +801,8 @@ button.list-toggle {
 					color: var(--danger);
 				}
 
-				/* A message that crossed threads is a step too: → sent or ← received, the other side in its bot's colour, the
-				   first line quieter than the name; opened, its words at the step's size, in ink, and any answer under them.
-				   A bot rewriting itself reads the same way: ✎, its name, what changed; opened, each as a word diff of old against new. */
-				> li:is(.sent, .received, .changed) {
+				/* A bot rewriting itself: its name, what changed, and the diff when opened. */
+				> li.changed {
 					> details > summary {
 						/* A long name gives way at three quarters of the row, so the first line always shows. */
 						.tool {
@@ -868,70 +865,6 @@ button.list-toggle {
 					> div.images {
 						padding-left: var(--fold);
 					}
-				}
-
-				/* A crossed row is two lines: the other side, its model and a post's mark; then, indented and grey, the
-				   message's first line. */
-				> li:is(.sent, .received) > details > summary {
-					display: grid;
-					grid-template-columns: 1rem minmax(0, 1fr) auto;
-
-					&::before {
-						grid-column: 1;
-						grid-row: 1;
-					}
-
-					/* Line 1: the other side, its model, a post's mark and the chevron; line 2, under it: the brief. A long
-					   title gives way with …, so the model and the mark stay in sight on a narrow screen. */
-					.tool {
-						grid-column: 2;
-						grid-row: 1;
-						display: flex;
-						align-items: baseline;
-						min-width: 0;
-						max-width: none;
-						font-weight: normal;
-						color: var(--ink);
-
-						.thread-link {
-							min-width: 0;
-							overflow: hidden;
-							text-overflow: ellipsis;
-							color: inherit;
-						}
-
-						> span {
-							flex: none;
-							white-space: pre;
-						}
-					}
-
-					.in {
-						grid-column: 2;
-						grid-row: 2;
-					}
-
-					&::after {
-						grid-column: 3;
-						grid-row: 1;
-						align-self: baseline;
-					}
-
-					.mark {
-						display: inline-block;
-						margin-left: 0.5ch;
-
-						/* On the baseline, a box sits high; down a little, the check centres on the name's capitals. */
-						> svg.icon {
-							width: var(--icon-small);
-							height: var(--icon-small);
-							translate: 0 0.15em;
-						}
-					}
-				}
-
-				> li.received > details > summary::before {
-					content: '←';
 				}
 
 				> li.changed > details > summary::before {
@@ -1012,6 +945,10 @@ button.list-toggle {
 
 					> .said {
 						white-space: nowrap;
+
+						.thread-link {
+							color: inherit;
+						}
 					}
 
 					.mark {
@@ -1098,8 +1035,8 @@ button.list-toggle {
 				}
 			}
 
-			/* Messages that crossed sit in the flow like a run's line, not indented under one. */
-			&:is(.exchange, .elsewhere) > .steps {
+			/* Standalone steps sit at the text edge. */
+			&.elsewhere > .steps {
 				margin: 0;
 				padding: 0;
 

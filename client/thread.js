@@ -330,8 +330,6 @@ export function Thread(props) {
 							otherHome,
 							otherThread,
 							otherLabel: titleOf(otherThread),
-							otherModel: shortLabel(otherAuthor),
-							fresh: step.args.thread === undefined,
 						}
 					}),
 				)
@@ -347,14 +345,21 @@ export function Thread(props) {
 				return false
 			})
 			const forkMap = forks()
-			const byEntry = new Map(all.map((entry) => [entry.id, entry]))
-			/** The message that crossed threads: a received one itself, or for an answer sent back, the question it answers */
-			const crossedOf = (entry) =>
-				entry.voice === 'sent'
-					? (entry.data.re ?? [])
-							.map((id) => byEntry.get(id))
-							.find((question) => question?.data.from)
-					: entry
+			const received = new Map(
+				shown.filter((entry) => entry.voice === 'received').map((entry) => [entry.id, entry]),
+			)
+			const replies = new Map()
+			const paired = new Set()
+			for (const entry of shown) {
+				if (entry.voice !== 'sent') continue
+				for (const id of entry.data.re ?? []) {
+					const question = received.get(id)
+					if (!question || question.otherThread !== entry.otherThread || paired.has(id)) continue
+					paired.add(id)
+					if (!replies.has(entry.id)) replies.set(entry.id, [])
+					replies.get(entry.id).push(question)
+				}
+			}
 			const shapeEntry = (entry, threadId) => ({
 				entry,
 				home: props.id,
@@ -366,7 +371,12 @@ export function Thread(props) {
 				name: entry.showName ? entry.speaker : undefined,
 				to: entry.to,
 				otherAuthor: entry.otherAuthor,
-				otherHome: entry.otherAuthor === undefined ? undefined : homeOf(crossedOf(entry)?.data),
+				otherHome:
+					entry.otherAuthor === undefined
+						? undefined
+						: (homeOf((replies.get(entry.id)?.[0] ?? entry).data) ??
+							homeBot(entry.otherThread)?.home),
+				incoming: replies.get(entry.id),
 				otherThread: entry.otherThread,
 				otherLabel: entry.otherLabel,
 				clamp: entry.clamp,
@@ -422,16 +432,18 @@ export function Thread(props) {
 							: { asks: dismissed.has(entry.id) ? 'asked' : 'open' },
 				)
 			}
-			const said = shown.map((entry) => ({
-				key: entry.sentAt != null ? `local:${entry.sentAt}` : entry.id,
-				...shapeEntry(entry, props.id),
-				...asks.get(entry.id),
-				waiting: waiting(entry),
-				// A person's answer names the questions it answers
-				answering: isReply(entry.data)
-					? (entry.data.re ?? []).map((id) => named.get(id)).filter(Boolean)
-					: undefined,
-			}))
+			const said = shown
+				.filter((entry) => !paired.has(entry.id))
+				.map((entry) => ({
+					key: entry.sentAt != null ? `local:${entry.sentAt}` : entry.id,
+					...shapeEntry(entry, props.id),
+					...asks.get(entry.id),
+					waiting: waiting(entry),
+					// A person's answer names the questions it answers
+					answering: isReply(entry.data)
+						? (entry.data.re ?? []).map((id) => named.get(id)).filter(Boolean)
+						: undefined,
+				}))
 			// One cut line, the newest compaction's; what the agent reads as lines folds into them, unless opened from it
 			const newest = cut()
 			const folded = newest && !unfolded() ? newest : null
@@ -538,7 +550,12 @@ export function Thread(props) {
 	)
 	const [viewing, setViewing] = createSignal(null)
 	/** A message's own row, if it has one here rather than inside an ask line or folded into memory */
-	const rowOf = (entry) => rows.find((row) => row.entry?.id === entry && !row.thread)
+	const rowOf = (entry) =>
+		rows.find(
+			(row) =>
+				!row.thread &&
+				(row.entry?.id === entry || row.incoming?.some((question) => question.id === entry)),
+		)
 	/** The thread's open questions, as the inbox has them, for the strip above the composer */
 	const asking = createMemo(
 		() => inbox.filter((item) => item.kind === 'question' && item.thread === props.id),
@@ -557,7 +574,7 @@ export function Thread(props) {
 		}
 		let frames = 0
 		const look = () => {
-			const element = list?.querySelector(`:scope > li[data-entry="${entry}"]`)
+			const element = list?.querySelector(`:scope > li[data-entry="${row.entry.id}"]`)
 			if (element) reveal(element)
 			else if (++frames < 60) requestAnimationFrame(look)
 		}
@@ -1019,7 +1036,12 @@ export function Thread(props) {
 									<${Changed} step=${() => row().changed} agent=${() => row().agent} />
 								<//>
 								<${Match} when=${() => row().ask || row().asked}>
-									<${Exchange} thread=${() => props.id} row=${() => row()} />
+									<li
+										class=${() => ({ exchange: true, handed: litIn(props.id, row().answer?.id) })}
+										data-entry=${() => row().answer?.id ?? row().question?.id}
+									>
+										<${Exchange} thread=${() => props.id} row=${() => row()} />
+									</li>
 								<//>
 								<${Match} when=${() => row().turn || row().live}>
 									<${Turn}
@@ -1134,7 +1156,7 @@ function Message(props) {
 			class=${() => ({
 				sending: arriving,
 				handed: litIn(props.thread, props.entry.id),
-				elsewhere: crossed(),
+				exchange: crossed(),
 				failed: row().failed,
 				mine: row().voice === 'mine',
 				person: row().voice === 'said' && isPerson(row().speaker),
@@ -1186,9 +1208,7 @@ function Message(props) {
 				`}
 			>
 				<${Match} when=${crossed}>
-					<ol class="steps">
-						<${Cross} row=${() => row()} data=${() => data()} />
-					</ol>
+					<${Exchange} thread=${() => props.thread} row=${row} />
 				<//>
 				<${Match} when=${() => row().voice === 'stopped'}>
 					<div class="links mute">${() => `stopped by ${shortLabel(data().author)}`}</div>
@@ -1271,50 +1291,6 @@ export function Clamp(props) {
 				${() => (open() ? 'Show less' : 'Show more')}
 			</button>
 		<//>
-	`
-}
-
-/**
- * A message that crossed threads, as a step of a run, on two lines: → sent or ← received, "new thread" when a post
- * started it, the other side as a link to its thread, the model it asked and, for a post, a ring while that thread works
- * or a ✓; under it, the message's first line, quieter, which a tap opens to the whole message in ink, and its images, always in sight. Who and where come from its `row`; `sent` overrides its voice, as an
- * ask's answer comes back on the ask's own row.
- */
-export function Cross(props) {
-	const sent = () => props.sent ?? props.row.voice === 'sent'
-	const label = () => props.row.otherLabel
-	const working = () => !props.row.answer && threadOf(props.row.otherThread)?.status === 'working'
-	return html`
-		<li class=${() => ['call', sent() ? 'sent' : 'received']}>
-			<details>
-				<summary
-					title=${() =>
-						props.title ??
-						`${sent() ? 'to' : 'from'} ${props.row.otherAuthor || label()} in thread ${props.row.otherThread}`}
-				>
-					<span class="tool"
-						><${Show} when=${() => props.row.fresh && sent()}
-							><span class="mute">new thread </span><//
-						><${ThreadLink} id=${() => props.row.otherThread}
-							><span style=${() => (props.row.otherModel ? undefined : tintOf(props.row.otherHome))}
-								>${label}</span
-							><//
-						><${Show} when=${() => props.row.otherModel}
-							><span class="mute">${() => ` ${props.row.otherModel}`}</span><//
-						><${Show} when=${() => props.row.ask && sent()}
-							><${Show}
-								when=${working}
-								fallback=${html`<span class="mark mute" aria-label="done"><${Icon} name="check" /></span>`}
-								><span class="mark" aria-label="working"><${Dot} state="working" /></span><//><//
-					></span>
-					<span class="in">${() => (props.data.body ?? '').replace(/\s+/g, ' ')}</span>
-				</summary>
-				<div class="whole">
-					<${Body} data=${() => props.data} />
-				</div>
-			</details>
-			<${Images} images=${() => props.data.images} />
-		</li>
 	`
 }
 

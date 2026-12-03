@@ -10,7 +10,7 @@ import {
 	reconcile,
 	Show,
 } from 'solid-js'
-import { entries, threadOf, tintOf, titleOf } from './server.js'
+import { entries, homeOf, threadOf, tintOf, titleOf } from './server.js'
 import { Body, Images, MessageMarkdown, Name, ThreadLink } from './thread.js'
 import { doing, messageText, setDoing, shortLabel, touched } from './agent.js'
 import { Icon } from './icons.js'
@@ -132,19 +132,24 @@ export function Exchange(props) {
 	const sent = () => !!row().ask
 	const other = () => shortLabel(row().otherAuthor) || row().otherLabel
 	const otherTint = (property) => tintOf(row().otherHome, property)
-	const here = () => (sent() ? row().agent?.name : row().answer?.data.author)
-	const hereTint = () => tintOf(sent() ? row().agent?.to?.home : props.thread)
-	const question = () => (sent() ? row().ask.args : row().question.data)
-	/** Every ask one answer settled, in order; most rows have one */
+	const namedThread = () => other() === row().otherLabel
+	const reply = () => row().entry && row().voice === 'sent'
+	const standalone = () => reply() && !row().incoming?.length
+	const answer = () => (reply() ? row().entry.data : row().answer?.data)
+	const here = () => (sent() ? row().agent?.name : answer()?.author)
+	const hereTint = () => tintOf(sent() ? row().agent?.to?.home : (homeOf(answer()) ?? props.thread))
 	const questions = () =>
-		sent() ? (row().asks ?? [row().ask]).map((ask) => ask.args) : [question()]
+		sent()
+			? (row().asks ?? [row().ask]).map((ask) => ask.args)
+			: reply()
+				? (row().incoming ?? []).map((entry) => entry.data)
+				: [(row().question ?? row().entry).data]
 	const times = () => (questions().length > 1 ? ` ${questions().length} times` : '')
-	const answer = () => row().answer?.data
-	const status = () => threadOf(row().otherThread)?.status
+	const status = () => (sent() || row().asked ? threadOf(row().otherThread)?.status : undefined)
 	const working = () => !answer() && ['working', 'blocked'].includes(status())
-	const failed = () => !answer() && status() === 'error'
+	const failed = () => row().failed || (!answer() && status() === 'error')
 	const took = () => {
-		const start = sent() ? row().ask.result?.time : Date.parse(question().createdAt)
+		const start = sent() ? row().ask.result?.time : Date.parse(questions()[0]?.createdAt)
 		const end = answer() && Date.parse(answer().createdAt)
 		return start && end && end - start >= 1000 ? seconds(end - start) : ''
 	}
@@ -157,45 +162,45 @@ export function Exchange(props) {
 	const Who = (who) =>
 		html`<span class="who" style=${() => who()[1]}>${() => shortLabel(who()[0])}</span>`
 	return html`
-		<li
-			class=${() => ({ exchange: true, handed: litIn(props.thread, row().answer?.id) })}
-			data-entry=${() => row().answer?.id ?? row().question?.id}
-		>
-			<details>
-				<summary
-					title=${() => `${sent() ? 'to' : 'from'} ${row().otherAuthor || row().otherLabel} in thread ${row().otherThread}`}
-				>
-					<span class="said"
-						><span class=${() => ({ verb: true, failed: failed(), working: working() })}
-							>${() => (sent() ? (working() ? 'Asking ' : 'Asked ') : '')}</span
-						><span class="mark" style=${() => otherTint('background')}></span
-						><span style=${() => otherTint()}>${other}</span
-						><span class=${() => ({ failed: failed() })}
-							>${() => (sent() ? how() : ` ${answer() ? 'asked' : 'asks'}${how()}`)}</span
+		<details>
+			<summary
+				title=${() => `${sent() || standalone() ? 'to' : 'from'} ${row().otherAuthor || row().otherLabel} in thread ${row().otherThread}`}
+			>
+				<span class="said"
+					><span class=${() => ({ verb: true, failed: failed(), working: working() })}
+						>${() => (standalone() ? 'Replied to ' : sent() ? (working() ? 'Asking ' : 'Asked ') : '')}</span
+					><span class="mark" style=${() => otherTint('background')}></span
+					><span style=${() => otherTint()}
+						><${Show} when=${namedThread} fallback=${other}
+							><${ThreadLink} id=${() => row().otherThread}>${other}<//><//
 						></span
-					><${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//>
-					<span class="last"
-						>${Who(() => last()[0])} ${() => (last()[1].body ?? '').replace(/\s+/g, ' ')}</span
-					>
-				</summary>
-				<div class="talk">
-					<${For} each=${questions}
-						>${(asked) => html`
-							${Who(asker)}
-							<div><${Body} data=${() => asked} /><${Images} images=${() => asked.images} /></div>
-						`}<//
-					>
-					<${Show} when=${answer}>
-						${Who(answerer)}
-						<div><${Body} data=${answer} /><${Images} images=${() => answer().images} /></div>
-					<//>
-					<${Show} when=${working}>
-						${Who(answerer)}
-						<div class="working">working</div>
-					<//>
-				</div>
-			</details>
-		</li>
+					><span class=${() => ({ failed: failed() })}
+						>${() => (standalone() ? '' : sent() ? how() : ` ${answer() || row().entry ? 'asked' : 'asks'}${how()}`)}</span
+					></span
+				><${Show} when=${() => !namedThread()}
+					><${ThreadLink} id=${() => row().otherThread}>${() => row().otherLabel}<//><//
+				>
+				<span class="last"
+					>${Who(() => last()[0])} ${() => (last()[1].body ?? '').replace(/\s+/g, ' ')}</span
+				>
+			</summary>
+			<div class="talk">
+				<${For} each=${questions}
+					>${(asked) => html`
+						${Who(asker)}
+						<div><${Body} data=${() => asked} /><${Images} images=${() => asked.images} /></div>
+					`}<//
+				>
+				<${Show} when=${answer}>
+					${Who(answerer)}
+					<div><${Body} data=${answer} /><${Images} images=${() => answer().images} /></div>
+				<//>
+				<${Show} when=${working}>
+					${Who(answerer)}
+					<div class="working">working</div>
+				<//>
+			</div>
+		</details>
 	`
 }
 

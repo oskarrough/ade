@@ -147,7 +147,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   thread.js              one thread on screen
     Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold
     rows                 server-shaped messages laid out with agent turns, lasting calls, cuts and memory lines
-    Message              one message: author, pick, fork link, waiting, an agent's question (asks you, answered by), Body, Images; `Cross` for one that crossed threads
+    Message              one message: author, pick, fork link, waiting, an agent's question (asks you, answered by), Body, Images; `Exchange` for one that crossed threads
     Body, threadLink     a message's markdown; thread titles as links
     Images               a message's images; a click opens its thread's Lightbox
     Lightbox             every image in the thread over the page, thumbnails down the side, arrows and swipes between, go to message (`images`, `showRow`)
@@ -239,7 +239,7 @@ examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 onl
 
 Where a feature lives:
 
-- Talk between threads: modules/talk.js, server.js append/whom, thread.js `Cross`, run.js `Exchange`.
+- Talk between threads: modules/talk.js, server.js append/whom, thread.js `Message`, run.js `Exchange`.
 - Models: composer.js pick/choose, model-picker.js, server.js whom/reconfigure.
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js, client recap.js, side.js.
@@ -278,6 +278,6 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Thread head: `h2.title > button.ghost.thread-name`, `.close`, the phone's `.app-bar` (its back is server.js `backToList`: a thread opened from the phone's list is a history entry, popstate brings the list back); `.page-head` on list pages.
 - Message list: thread.js `Message` in `.thread > ul > li`, `.markdown`, `div.images`, `dialog.lightbox`, `li.cut`, `li.line`.
 - Quoting: quote.js, composer.js `appendQuote`, app.css `.quote-anchor`/`.quote`.
-- Tool calls: run.js `Turn`, `Exchange`, `Step`, `Call`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`, `li.sent`, `li.received`.
+- Tool calls: run.js `Turn`, `Exchange`, `Step`, `Call`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
 - Composer: composer.js `Composer`, `.thread form`, `.bar`, `.icon`, `.pick`, `.stop`, `ul.images`.
 - Small parts: sure.js `Sure`, busy.js `Busy`, notice.js `Notice`, dot.js `Dot`, edit-in-place.js `EditInPlace`.
