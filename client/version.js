@@ -11,7 +11,6 @@ import { desktopVersion, houseControls, installShellUpdate, shellUpdate } from '
 import { Icon } from './icons.js'
 import { lasted } from './time.js'
 
-const REPO = 'https://github.com/oskarrough/arbe2'
 /** This browser's newest version seen: a device's state, like the sidebar width, not a person's */
 const SEEN_VERSION = 'arbe.seenVersion'
 /** A commit that changes nothing a person would notice says so; those fold into one line per group */
@@ -24,12 +23,6 @@ const shortCommit = (version) => (/^[\da-f]{40}$/.test(version) ? version.slice(
 /** `version` as shown: a global install's release tag once GitHub names it, else a commit's first seven characters */
 export const shortVersion = () =>
 	server().release ?? server().install?.tag ?? server().commit?.slice(0, 7)
-/** Where the running version lives in the source: a commit's page on a checkout, a release's on an install */
-const sourceHref = () =>
-	(server().release ?? server().install?.tag)
-		? `${REPO}/releases/tag/${server().release ?? server().install.tag}`
-		: server().commit && `${REPO}/commit/${server().commit}`
-
 /** Whether the owner's restart is waiting: a server whose code changed, that has a newer release staged, or a global
  * install whose source has a newer commit; in arbe desktop, a newer app */
 const restarts = () =>
@@ -111,7 +104,7 @@ const sinceThen = (at) => (lasted(at) ? `${lasted(at)} ago` : 'just now')
 
 /** Where this house stands against a newer arbe: what Update brings; a checkout's standing against main as last
  * fetched, or only that it runs its code on disk; a global install's last look at GitHub, or that it failed. A release
- * leaves it to arbe desktop, so says nothing. `checked` is the freshest last look the page knows. */
+ * leaves update checks to the app. `checked` is the freshest last look the page knows. */
 const standing = (checked) => {
 	if (updateShown()) return updateHead()
 	const { stale, staged, install, release, checkout } = server()
@@ -121,7 +114,7 @@ const standing = (checked) => {
 		if (checked.error) return `Couldn't check for updates: ${checked.error}`
 		return `Up to date, checked ${sinceThen(checked.at)}`
 	}
-	if (release) return ''
+	if (release) return 'No update waiting'
 	if (!checkout) return 'Runs the code in its checkout'
 	const { behind, at } = checkout
 	return behind
@@ -231,18 +224,9 @@ export function VersionRows(props) {
 	}
 	return html`<li data-find="version">
 			<div>
-				<span
-					>${() => (version() ? 'arbe ' : 'arbe')}<${Show} when=${version}
-						><a class="selectable" href=${sourceHref} target="_blank" rel="noopener noreferrer"
-							>${shortVersion}</a
-						><//
-					></span
-				>
-				<small
-					>${() =>
-						[desktopVersion() && `Arbe app ${desktopVersion()}`, standing(checked())]
-							.filter(Boolean)
-							.join('. ') || 'The version this house runs.'}</small
+				<span>${() => standing(checked())}</span>
+				<small class="selectable"
+					>${() => [shortVersion() && `House ${shortVersion().replace(/^v(?=\d)/, '')}`, desktopVersion() && `App ${desktopVersion()}`].filter(Boolean).join(' · ')}</small
 				>
 			</div>
 			<${Show} when=${updateShown}>
