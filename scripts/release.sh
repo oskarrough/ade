@@ -44,6 +44,11 @@ if [ -n "$previous" ] && [ -z "$(git rev-list -1 "$previous..$commit")" ]; then
 	exit 1
 fi
 
+need=$(git show "$commit:package.json" | node -pe 'JSON.parse(require("fs").readFileSync(0)).engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? ""')
+if [ -n "$need" ]; then
+	HOUSE_SCRIPT= sh desktop/house.sh check-app "$need"
+fi
+
 key="${MYGO_UPDATER_PRIVATE_KEY:-$(cat "${MYGO_UPDATER_KEY_FILE:-$HOME/.config/mygo/update-keys/mygo-update.key}")}" || {
 	echo "There's no update key to sign $tag with; desktop/README.md says where it goes" >&2
 	exit 1

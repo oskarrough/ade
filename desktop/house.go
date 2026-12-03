@@ -122,8 +122,13 @@ func runHouse(ctx context.Context, action string, h house) (string, error) {
 	} else {
 		dir = shellQuote(dir)
 	}
+	app := ""
+	if installCommandRelease == "1" {
+		app, _ = os.Executable()
+	}
 	script := "HOUSE_DIR=" + dir + "\nHOUSE_COMMAND=" + shellQuote(h.command()) + "\nHOUSE_PORT=" + shellQuote(port(origin)) +
-		"\nHOUSE_SHELL=" + shellQuote(mygo.App.Version()) + "\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + houseScript
+		"\nHOUSE_SHELL=" + shellQuote(mygo.App.Version()) + "\nHOUSE_APP=" + shellQuote(app) +
+		"\nHOUSE_SCRIPT=" + shellQuote(houseScript) + "\n" + houseScript
 	// The login shell's environment, as in a terminal: PATH with node and arbe
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {

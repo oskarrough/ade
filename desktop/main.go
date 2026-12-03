@@ -824,6 +824,10 @@ func merge(from, to string) {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(mygo.App.Version())
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--install-command" {
 		if _, err := installCommand(true); err != nil {
 			log.Fatal(err)

@@ -7,7 +7,7 @@
 # newest release from GitHub in $own/arbe, and Node from nodejs.org in $own/node when the shell has no Node 24 or
 # newer. update stages a newer release in $own/arbe.next, never main; the
 # page then offers Update, and the server's restart, or the next start here, takes it up. A release goes in only signed
-# with the app's update key, and only when this app, HOUSE_SHELL, is as new as the release needs; the one it replaces
+# with the app's update key, and only when the installed app is as new as the release needs; the one it replaces
 # waits in $own/arbe.old until the new one comes up, and run goes back to it if it doesn't.
 set -u
 state="${XDG_STATE_HOME:-$HOME/.local/state}/arbe-desktop"
@@ -21,7 +21,21 @@ log="$state/house.log"
 pidfile="$state/house.pid"
 # Holds the house's token while its first-time setup runs
 setup="$state/house.setup"
-[ -n "$HOUSE_SCRIPT" ] && echo "${WSL_DISTRO_NAME:-}:$log"
+if [ -n "$HOUSE_SCRIPT" ]; then
+	echo "${WSL_DISTRO_NAME:-}:$log"
+	if [ -n "${HOUSE_SHELL:-}" ]; then
+		# Keep the executable to check after an update, and the reported version in case WSL can't run it.
+		app="${HOUSE_APP:-}"
+		case "$app" in
+		/* | '') ;;
+		*) app="$(wslpath -u "$app")" || app= ;;
+		esac
+		info="$(printf '%s\n%s' "$HOUSE_SHELL" "$app")"
+		if [ "$info" != "$(cat "$state/app-info" 2> /dev/null)" ]; then
+			file="$(mktemp "$state/app-info.XXXXXX")" && printf '%s\n%s\n' "$HOUSE_SHELL" "$app" > "$file" && mv -f "$file" "$state/app-info"
+		fi
+	fi
+fi
 
 # The house this app started: the process in the pid file, alive, carrying the token start gave it; nothing else counts
 ours() {
@@ -180,14 +194,42 @@ verify() {
 	' "$(digest "$1" "$2")" "$3" "$update_key"
 }
 
-# Whether this app, HOUSE_SHELL, is older than $1, the arbe desktop a release needs; nothing needed is never too old
+# Whether app version $1 is older than the minimum $2. Local builds count as their numeric version.
 too_old() {
-	[ -n "$1" ] && [ -n "${HOUSE_SHELL:-}" ] || return 1
+	[ -n "$1" ] && [ -n "$2" ] || return 1
 	node -e '
 		const version = (text) => text.split(/[-+]/)[0].split(".").map(Number)
 		const [have, need] = process.argv.slice(1).map(version)
 		process.exit(need.reduce((sign, n, i) => sign || Math.sign(n - (have[i] ?? 0)), 0) > 0 ? 0 : 1)
-	' "$HOUSE_SHELL" "$1"
+	' "$1" "$2"
+}
+
+# When the house looks on its own, read the installed app, which may have changed since it started this house.
+app_version() {
+	if [ -z "$HOUSE_SCRIPT" ] && [ -r "$state/app-info" ]; then
+		reported= app=
+		{ read -r reported; read -r app; } 2> /dev/null < "$state/app-info"
+		case "$app" in
+		/*)
+			version="$("$app" --version 2> /dev/null)" || version=
+			if printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$'; then
+				printf '%s\n' "$version"
+				return
+			fi
+			;;
+		esac
+		if [ -n "$reported" ]; then
+			printf '%s\n' "$reported"
+			return
+		fi
+	fi
+	printf '%s\n' "${HOUSE_SHELL:-}"
+}
+
+# GitHub's latest release points at the published desktop build, not its tag while the builds are still running.
+published_app() {
+	url="$(curl -fsSIL --max-time 10 -o /dev/null -w '%{url_effective}' "https://github.com/${ARBE_REPO:-oskarrough/arbe2}/releases/latest")" || return 1
+	printf '%s\n' "$url" | sed -n 's|^https://github.com/[^/]*/[^/]*/releases/tag/desktop-v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p'
 }
 
 # The newest release into $release.next with its packages, unless $release runs it, it's already there or it didn't
@@ -215,8 +257,16 @@ fetch_arbe() {
 		return 1
 	fi
 	need="$(node -p 'require(process.argv[1]).engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? ""' "$staging/package.json")"
-	if too_old "$need"; then
-		echo "House release $tag needs Arbe $need or newer. Update Arbe (currently $HOUSE_SHELL)." >&2
+	if [ -n "$need" ] && too_old "$(app_version)" "$need"; then
+		published="$(published_app)"
+		if [ -z "$published" ]; then
+			next_step="Couldn't check whether that app update is available. Check for an update in the Arbe app."
+		elif too_old "$published" "$need"; then
+			next_step="That app update isn't available yet. Try again after it comes out."
+		else
+			next_step="Open the Arbe app and install its update, then try again."
+		fi
+		echo "House release $tag needs Arbe $need or newer. $next_step" >&2
 		rm -rf "$staging"
 		return 3
 	fi
@@ -353,7 +403,7 @@ update)
 		node_on_path || exit 1
 		newest="$(newest_release "$state/newest.json")" || exit 1
 		need="$(field "$state/newest.json" shell)"
-		if too_old "$need" && [ "$(release_of "$release")" != "${newest% *}" ]; then
+		if too_old "$HOUSE_SHELL" "$need" && [ "$(release_of "$release")" != "${newest% *}" ]; then
 			echo "needs-shell ${newest% *} $need"
 			exit 0
 		fi
@@ -392,6 +442,17 @@ stop)
 		exit 1
 	fi
 	echo stopped
+	;;
+check-app)
+	published="$(published_app)"
+	if [ -z "$published" ]; then
+		echo "Couldn't find the latest published Arbe app. Check GitHub before releasing the house." >&2
+		exit 1
+	fi
+	if too_old "$published" "$2"; then
+		echo "The house needs Arbe $2 or newer, but the latest published app is $published. Wait for the app release before tagging the house." >&2
+		exit 1
+	fi
 	;;
 digest)
 	# For scripts/release.sh, which signs it
