@@ -49,15 +49,6 @@ here() { ours && [ -n "${port:-}" ] && [ "$port" = "${HOUSE_PORT:-}" ]; }
 # in, if it is one, else the app's own copy, each run by its path
 checkout() { [ "$HOUSE_COMMAND" = arbe ] && [ -f "$HOUSE_DIR/bin.js" ] && grep -q '"name": "arbe"' "$HOUSE_DIR/package.json" 2> /dev/null; }
 own_arbe() { [ "$HOUSE_COMMAND" = arbe ] && ! checkout; }
-# What starts the arbe in folder $1: "start" once it needs Arbe 0.1.21, as plain bin.js prints its help there; before
-# that, nothing, since such a release takes "start" for a command it does not know
-start_word() {
-	node -e '
-		const need = require(process.argv[1]).engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? "0.0.0"
-		const sign = need.split(".").map(Number).reduce((sign, n, i) => sign || Math.sign(n - [0, 1, 21][i]), 0)
-		if (sign >= 0) process.stdout.write("start")
-	' "$1/package.json" 2> /dev/null
-}
 
 # mygo.config.ts's publicKey: a release of arbe is signed with the same key as this app's own updates
 update_key=0IOUbgQBfrOBWn+70aFQIM2KcbLbWm/nZBzKTYg8vVg=
@@ -330,7 +321,7 @@ run)
 	fi
 	if checkout; then
 		node_on_path || exit 1
-		exec node "$HOUSE_DIR/bin.js" $(start_word "$HOUSE_DIR")
+		exec node "$HOUSE_DIR/bin.js"
 	fi
 	own_arbe || exec sh -c "$HOUSE_COMMAND"
 	if [ ! -f "$release/bin.js" ]; then
@@ -346,7 +337,7 @@ run)
 	# A release that stops before it comes up, with the one before it still in arbe.old, makes way for that one again,
 	# and fetch_arbe passes it over; the server's restart into a staged release counts too.
 	while :; do
-		node "$release/bin.js" $(start_word "$release")
+		node "$release/bin.js"
 		code=$?
 		[ -f "$release.old/bin.js" ] || exit $code
 		bad="$(release_of "$release")"

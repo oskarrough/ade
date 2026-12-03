@@ -23,6 +23,11 @@ async function main() {
 			throw new Error('--house needs a name: arbe house ls lists them')
 		}
 	}
+	// The desktop app's house, started by an app or a release from before `start`, which run plain bin.js
+	if (!args.length && process.env.ARBE_DESKTOP_HOUSE) {
+		args.push('start')
+		process.argv.splice(2, 0, 'start')
+	}
 	if (!args.length || args[0] === '--help' || args[0] === '-h' || args[0] === 'help') {
 		const { houseUrl } = await import('./server/modules.js')
 		console.log(`arbe start             start the house in this terminal, lending this folder as its runner
