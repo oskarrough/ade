@@ -245,7 +245,7 @@ examples/agent-probes.js  behaviour probes of what arbe tells agents, REAL=1 onl
 
 Where a feature lives:
 
-- Talk between threads: modules/talk.js, server.js append/whom, thread.js `Message`, run.js `Exchange`.
+- Talk between threads: modules/talk.js, server.js append/whom and Admit (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
 - Models: composer.js pick/choose, model-picker.js, server.js whom/reconfigure.
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js, client recap.js, side.js.

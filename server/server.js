@@ -940,7 +940,19 @@ const Admit = defineTask({
 			const joined =
 				!plain && before.length === 1 && `[Every message above without a tag is ${before[0]}'s.]`
 			const asked = await questionsAnswered(threadId, mine)
-			const say = (entry) => said(entry, plain && person(row, entry), asked)
+			const key = nameOf(row, agent)
+			const say = (entry) => {
+				const words = said(entry, plain && person(row, entry), asked)
+				const { from, re, author, to } = entry.data
+				return reply &&
+					entry.conversationId === threadId &&
+					from &&
+					from !== row.parent &&
+					!re &&
+					to?.some((stored) => memberKey(row, stored) === key)
+					? `${words}\n\n[Your answer here stays here. To reply to ${author}, use \`post\` with \`thread: ${from}\`.]`
+					: words
+			}
 			const told = catchUp ? await catchUp(threadId, mine, agent, say) : mine.map(say).join('\n\n')
 			const text = [note, joined, told].filter(Boolean).join('\n\n')
 			const images = mine.flatMap((entry) => entry.data.images ?? [])

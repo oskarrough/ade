@@ -57,7 +57,7 @@ export function server(core) {
 			'Ask an agent. Do not post requests to restart or update the house, or change its settings. Those are for the owner, not another agent. ' +
 			'Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
 			'Give a `thread` to ask whoever is there, with all they know there; posting to a thread that asked you something answers it. ' +
-			"A thread you didn't start answers only if its agent posts back. " +
+			"If you ask a thread you didn't start, its agent chooses whether to send you a reply. " +
 			"A bot posting to a thread it's in speaks there as itself, and replies stay there. " +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer. The receiving agent sees the picture too. ' +
 			'People see posts folded; anything a person must know or do, say in your own answer.',
@@ -234,7 +234,7 @@ export function server(core) {
 						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${to.map(exactTo).join(', ')}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
 						: asked
 							? `Answered thread ${id}'s question, for ${who}.`
-							: `Posted to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is posted.' : " It isn't your child, so an answer comes only if its agent posts back."}`
+							: `Posted to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is posted.' : ' Its agent chooses whether to send you a reply.'}`
 				return { output: [{ type: 'text', text }], details: { thread: id } }
 			})
 		},

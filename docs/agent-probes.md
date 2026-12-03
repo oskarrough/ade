@@ -38,4 +38,8 @@ A probe passes only when every check passes, "all work finished" included: a hou
 
 ## Where main stands
 
-On 2 December, `gpt-6-luna:low`, three runs each: report 0/3, canvas 3/3, history 3/3, restart 3/3, withdraw 3/3, wait 1/3, handsoff 3/3, schedule 2/3. Report fails every time at the same step: asked by a thread that didn't start it, an agent answers in its own thread and never posts back. A wording fix tried that night didn't move it, so it waits for one that does.
+On 2 December, `gpt-6-luna:low`, three runs each: report 0/3, canvas 3/3, history 3/3, restart 3/3, withdraw 3/3, wait 1/3, handsoff 3/3, schedule 2/3. Report failed every time at the same step: asked by a thread that didn't start it, an agent answered in its own thread and never posted back. A wording fix tried that night didn't move it.
+
+On 3 December, `openai-codex/gpt-6.2-sol:medium`, five runs on each side: report 0→1, withdraw 5→5, wait 2→3, schedule 4→5, notes 5→5. The change tells the agent how to reply beside the incoming request and clarifies the `post` tool; it doesn't send a reply for the agent. Report is still a known gap: in four runs the agent declined to share the fixture code.
+
+Luna at low was too noisy to judge this change by. Two unchanged batches scored 3/5 and 5/5 on notes. The separate system-prompt edit wasn't kept.
