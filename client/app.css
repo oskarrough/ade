@@ -298,7 +298,7 @@ button.list-toggle {
 	}
 }
 
-/* The inbox on its own row: muted while nothing waits; while something does, its word in full ink and weight with the count in a pill a pixel under the line, and the newest question's first line under it, muted. */
+/* The inbox on its own row: muted while nothing waits; while something does, its word in full ink and weight with the count in a pill, and the newest question's first line under it, muted. */
 .thread-list > menu + menu {
 	margin-top: var(--space-2);
 	flex: none;
@@ -310,12 +310,6 @@ button.list-toggle {
 	> li:has(.pill) {
 		color: var(--ink);
 		font-weight: 600;
-	}
-
-	.pill {
-		min-width: calc(var(--text-ui-line) - 1px);
-		height: calc(var(--text-ui-line) - 1px);
-		line-height: calc(var(--text-ui-line) - 1px);
 	}
 
 	> li > .row:has(> .ask) > .ask {

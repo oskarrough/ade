@@ -544,19 +544,20 @@ input[type='checkbox'] {
 	color: var(--mute);
 }
 
-/* A pill: a count that waits on you, ink-filled and round, as tall as a row's line; no hue, so it never reads as a bot's. */
+/* The Inbox count uses the waiting dot’s amber in either theme. */
 .pill,
 .row > .pill {
+	--pill-size: calc(var(--text-ui-line) - 2px);
 	flex: none;
-	min-width: var(--text-ui-line);
-	height: var(--text-ui-line);
+	min-width: var(--pill-size);
+	height: var(--pill-size);
 	padding-inline: var(--space-1);
-	border-radius: calc(var(--text-ui-line) / 2);
-	background: var(--ink);
-	color: Canvas;
+	border-radius: calc(var(--pill-size) / 2);
+	background: var(--wait);
+	color: black;
 	font-size: var(--text-small);
 	font-weight: 600;
-	line-height: var(--text-ui-line);
+	line-height: var(--pill-size);
 	text-align: center;
 	font-variant-numeric: tabular-nums;
 }
