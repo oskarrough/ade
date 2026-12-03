@@ -55,7 +55,6 @@ import {
 	SubmissionSettled,
 } from '@earendil-works/pi-durable'
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
-import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import {
 	createBashTool,
 	createEditTool,
@@ -115,6 +114,7 @@ import {
 	unreachable,
 } from '../lib/util.js'
 import { addressed, serveImage } from './images.js'
+import { openImageStorage } from './image-store.js'
 import { watchVersion } from './version.js'
 import { fetchNewest, findInstall, installed, newestOf } from './install.js'
 import { createFeed } from './feed.js'
@@ -224,13 +224,16 @@ process.on('exit', () => Number(readFileSync(lock, 'utf8')) === process.pid && r
 let unconverted
 process.on('exit', () => {
 	if (!unconverted || !existsSync(`${root}.old/bin.js`)) return
-	for (const suffix of ['-wal', '-shm']) rmSync(`${file}${suffix}`, { force: true })
+	for (const suffix of ['-wal', '-shm', '-journal']) rmSync(`${file}${suffix}`, { force: true })
 	renameSync(unconverted, file)
 	moveBack(movedFromAde)
 	console.log(
 		'stopped before it came up; the store is back as it was before this release converted it',
 	)
 })
+// A stop during startup must run the same rollback as a startup error, before desktop restores the old release.
+const startupStop = () => process.exit(0)
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, startupStop)
 
 /**
  * A store from before the rename keeps its records under ade's names, `ade.message` and the rest, and its read tables
@@ -1253,9 +1256,9 @@ const provide = (name, runnerModels) => {
 	harnessed = undefined
 }
 
-/** The read model's worker moves the write-ahead log into the database, off this thread; Pi's commits do it only
- * if the log grows far past where the worker keeps it, as when the worker is down, since doing it here stalls everything */
-const storage = await openNodeSqliteStorage(file, { walAutoCheckpointPages: 100_000 })
+const storage = await openImageStorage(file, (backup) => {
+	unconverted ??= backup
+})
 const harness = await Harness.open(
 	storage,
 	{
@@ -1301,7 +1304,8 @@ const close = async () => {
 	await Promise.all([feed.stop(), Promise.allSettled(heard)])
 	await read.stop(() => harness.close(context))
 }
-for (const signal of ['SIGINT', 'SIGTERM'])
+for (const signal of ['SIGINT', 'SIGTERM']) {
+	process.off(signal, startupStop)
 	process.on(signal, () => {
 		console.error(`stopped by ${signal}`)
 		if (stopping) return process.exit(0)
@@ -1312,6 +1316,7 @@ for (const signal of ['SIGINT', 'SIGTERM'])
 			),
 		]).finally(() => process.exit(0))
 	})
+}
 
 /**
  * Each read thread's newest RECENT entries, then each it commits, so a list's status and open question read no entries;

@@ -68,6 +68,7 @@ server/
                          and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
+  image-store.js         openImageStorage, convertImages: one payload per identical image in Pi entries, moved at startup after a backup; withImages restores them for Pi's reads and replay
   version.js             watchVersion: the client version and whether server code changed since startup
   install.js             a global install (bun, npm, pnpm): findInstall from `.commit` (export-subst) and the package manager's
                          global package.json, newestOf/newestIn (GitHub's refs, every minute), fetchNewest (POST /api/update);
