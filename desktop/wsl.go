@@ -98,12 +98,12 @@ func wakeWSL() error {
 		return errors.New("Stopped waking WSL.")
 	}
 	if ctx.Err() != nil {
-		return errors.New("WSL didn't start within " + waking.String() + ". Open Ubuntu (or your WSL terminal) from the Start menu to see why; once it's up, Try again.")
+		return errors.New("WSL didn't start within " + waking.String() + ". Open Ubuntu (or your WSL terminal) from the Start menu to see why; then try again once WSL starts.")
 	}
 	return errors.New(explainWSL(decodeWSL(out.Bytes()), err))
 }
 
-const wslNotInstalled = "arbe runs inside WSL on Windows, and WSL isn't installed. Open PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then Try again."
+const wslNotInstalled = "The house needs WSL. In PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then try again."
 
 // wslProblem is what a failed wsl.exe said, in words a person can act on, or
 // "" when it isn't one WSL is known to say. Its error codes are the same in
@@ -120,13 +120,13 @@ func wslProblem(said string) string {
 	}
 	switch {
 	case has("WSL_E_DEFAULT_DISTRO_NOT_FOUND", "WSL_E_DISTRO_NOT_FOUND", "no installed distributions"):
-		return "WSL has no Linux in it yet. Open PowerShell, run: wsl --install -d Ubuntu\nSet up your user there, then Try again."
+		return "WSL has no Linux distribution. In PowerShell, run: wsl --install -d Ubuntu\nCreate your Ubuntu user, then try again."
 	case has("WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED", "0x8007019e", "Subsystem for Linux is not installed", "Subsystem for Linux has not been enabled"):
 		return wslNotInstalled
 	case has("WSL_E_VIRTUAL_MACHINE_PLATFORM_REQUIRED"):
-		return "WSL needs the Virtual Machine Platform feature, and it's off. Open PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then Try again."
+		return "Virtual Machine Platform is off. In PowerShell as administrator, run: wsl --install --no-distribution\nRestart Windows, then try again."
 	case has("0x80370102", "HCS_E_HYPERV_NOT_INSTALLED"):
-		return "WSL can't start: a Windows feature it needs isn't available. Check that Task Manager, Performance, CPU says Virtualization: Enabled (if not, turn it on in your PC's firmware settings), and that Virtual Machine Platform is on in Windows Features. Restart, then Try again."
+		return "WSL can't start: a Windows feature it needs isn't available. Check that Task Manager, Performance, CPU says Virtualization: Enabled (if not, turn it on in your PC's firmware settings), and that Virtual Machine Platform is on in Windows Features. Restart Windows, then try again."
 	}
 	return ""
 }
@@ -141,7 +141,7 @@ func explainWSL(said string, err error) string {
 	if detail == "" {
 		detail = err.Error()
 	}
-	return "WSL didn't start. Open Ubuntu (or your WSL terminal) from the Start menu; once it's up, Try again.\n\n" + detail
+	return "WSL didn't start. Open Ubuntu (or your WSL terminal) from the Start menu; then try again once WSL starts.\n\n" + detail
 }
 
 // decodeWSL reads wsl.exe's output, which older versions write in UTF-16

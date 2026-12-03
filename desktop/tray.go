@@ -39,14 +39,14 @@ var (
 	trayItems  struct{ update, restart, stop, start *mygo.MenuItem }
 )
 
-const stoppedNote = "You stopped arbe. Try again starts it, as does Start the house in the tray icon's menu."
+const stoppedNote = "You stopped the house. Choose Try again to start it."
 
 func makeTray() {
 	item := func(label string, click func()) *mygo.MenuItem {
 		return &mygo.MenuItem{Label: label, Hidden: true, Click: func(*mygo.MenuItem, *mygo.Window) { click() }}
 	}
 	trayItems.update = item("Update and restart", func() { _ = houseUpdate.Emit(win, "") })
-	trayItems.restart = item("Restart", func() { go tellIfFailed("Couldn't restart arbe", restartHouse()) })
+	trayItems.restart = item("Restart", func() { go tellIfFailed("Couldn't restart the house", restartHouse()) })
 	trayItems.stop = item("Stop the house", func() { go stopHouse() })
 	trayItems.start = item("Start the house", startFromTray)
 	var err error
@@ -146,7 +146,7 @@ func (Desktop) RestartHouse() error { return restartHouse() }
 
 func (Desktop) StopHouse() error {
 	if !houseState().Ours {
-		return errors.New("Only the house this app started stops from here")
+		return errors.New("Arbe can only stop a house it started")
 	}
 	go stopHouse()
 	return nil
@@ -166,7 +166,7 @@ func restartHouse() error {
 	// Asked again, not as last seen: another arbe may hold the port since
 	trayState(true)
 	if !houseState().Ours || houseKey == "" {
-		return errors.New("Only the house this app started restarts from here")
+		return errors.New("Arbe can only restart a house it started")
 	}
 	req, err := http.NewRequest("POST", origin+"/api/restart", strings.NewReader("{}"))
 	if err != nil {
@@ -281,7 +281,7 @@ func stopHouse() {
 	if err != nil {
 		stoppedByHand.Store(false)
 		trayState(true)
-		tellIfFailed("Couldn't stop arbe", err)
+		tellIfFailed("Couldn't stop the house", err)
 		return
 	}
 	boot.Lock()

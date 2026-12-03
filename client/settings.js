@@ -454,7 +454,11 @@ export function Settings() {
 				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
 				...(house()
 					? [
-							{ id: 'start-when-down', label: 'Start arbe when it’s down', text: 'server auto' },
+							{
+								id: 'start-when-down',
+								label: 'Start the house automatically',
+								text: 'server auto',
+							},
 							{ id: 'log', label: 'Open house log', text: 'server crash startup' },
 						]
 					: []),
@@ -506,7 +510,7 @@ export function Settings() {
 					<${Show} when=${house}>
 						<li data-find="start-when-down">
 							<div>
-								<span>Start arbe when it’s down</span>
+								<span>Start the house automatically</span>
 								<small
 									>When nothing answers at a localhost address, Arbe starts the house on this
 									machine.</small
@@ -514,7 +518,7 @@ export function Settings() {
 							</div>
 							<${Switch}
 								on=${() => house()?.startsWhenDown}
-								title=${() => `Start arbe when it’s down: ${house()?.startsWhenDown ? 'on' : 'off'}`}
+								title=${() => `Start the house automatically: ${house()?.startsWhenDown ? 'on' : 'off'}`}
 								onToggle=${(on) => houseControls.startWhenDown(on)}
 							/>
 						</li>

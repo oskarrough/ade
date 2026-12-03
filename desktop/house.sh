@@ -67,7 +67,7 @@ node_on_path() {
 	Linux-x86_64) platform=linux-x64 ;;
 	Linux-aarch64 | Linux-arm64) platform=linux-arm64 ;;
 	*)
-		echo "There's no Node for $(uname -sm) to fetch; install Node 24 or newer" >&2
+		echo "No Node download for $(uname -sm). Install Node 24 or newer." >&2
 		return 1
 		;;
 	esac
@@ -198,7 +198,7 @@ fetch_arbe() {
 	found="$state/newest.json"
 	rm -rf "$staging" && mkdir -p "$staging"
 	newest="$(newest_release "$found")" || {
-		echo "Couldn't find arbe's newest release" >&2
+		echo "Couldn't find the latest house release" >&2
 		return 1
 	}
 	tag="${newest% *}"
@@ -207,20 +207,20 @@ fetch_arbe() {
 		[ "$(release_of "$dir")" = "$tag" ] && rm -rf "$staging" && return 2
 	done
 	[ "$(cat "$release.bad" 2> /dev/null)" = "$tag" ] && rm -rf "$staging" && return 2
-	echo "Fetching arbe $tag"
+	echo "Downloading house release $tag"
 	curl -fsSL "https://codeload.github.com/${ARBE_REPO:-oskarrough/arbe2}/tar.gz/$commit" | tar -xz -C "$staging" --strip-components=1 || return 1
 	if ! verify "$staging" "$tag" "$(field "$found" signature)"; then
-		echo "Could not verify arbe $tag's release signature; refusing to install it" >&2
+		echo "Signature check failed for house release $tag. It was not installed." >&2
 		rm -rf "$staging"
 		return 1
 	fi
 	need="$(node -p 'require(process.argv[1]).engines?.["arbe-desktop"]?.match(/\d+\.\d+\.\d+/)?.[0] ?? ""' "$staging/package.json")"
 	if too_old "$need"; then
-		echo "arbe $tag needs the Arbe app $need or newer, and this is $HOUSE_SHELL: update the Arbe app, and the house follows" >&2
+		echo "House release $tag needs Arbe $need or newer. Update Arbe (currently $HOUSE_SHELL)." >&2
 		rm -rf "$staging"
 		return 3
 	fi
-	echo "Installing its packages"
+	echo "Installing house packages"
 	(cd "$staging" && npm install --omit=dev --no-audit --no-fund --no-update-notifier --loglevel=error) || return 1
 	cp "$found" "$staging/.release"
 	rm -rf "$release.next" && mv "$staging" "$release.next"
@@ -270,7 +270,7 @@ start)
 	if ours; then
 		# An older app's house has no port in its pid file
 		if [ -n "${port:-}" ] && [ -n "${HOUSE_PORT:-}" ] && [ "$port" != "$HOUSE_PORT" ]; then
-			echo "The arbe this app started runs on port $port; use that server, or stop that arbe first" >&2
+			echo "The house is running on port $port. Connect to that port or stop the house first." >&2
 			exit 1
 		fi
 		echo running
@@ -299,7 +299,7 @@ start)
 	echo "$! $token ${HOUSE_PORT:--} $(began $!)" > "$pidfile"
 	sleep 1
 	if ! ours; then
-		echo "arbe stopped right after starting. Log: $log" >&2
+		echo "The house stopped during startup. Log: $log" >&2
 		tail -n 15 "$log" >&2
 		exit 1
 	elif own_arbe && [ ! -f "$release/bin.js" ]; then
@@ -322,7 +322,7 @@ run)
 	own_arbe || exec sh -c "$HOUSE_COMMAND"
 	if [ ! -f "$release/bin.js" ]; then
 		echo "${ARBE_DESKTOP_HOUSE:-}" > "$setup"
-		echo "Setting up arbe, the first time only"
+		echo "Preparing the first house release"
 		node_on_path && fetch_arbe
 		code=$?
 		rm -f "$setup"
@@ -337,7 +337,7 @@ run)
 		code=$?
 		[ -f "$release.old/bin.js" ] || exit $code
 		bad="$(release_of "$release")"
-		echo "$(date '+%F %T'): arbe $bad stopped before it came up; going back to $(release_of "$release.old")"
+		echo "$(date '+%F %T'): House release $bad stopped during startup. Restoring $(release_of "$release.old")"
 		echo "$bad" > "$release.bad"
 		rm -rf "$release" && mv "$release.old" "$release" || exit 1
 	done
@@ -366,7 +366,7 @@ update)
 	node_on_path || exit 1
 	fetch_arbe
 	case $? in
-	0) echo "$(date '+%F %T'): staged arbe $tag; the page offers Update" ;;
+	0) echo "$(date '+%F %T'): House release $tag is ready to install." ;;
 	2) exit 0 ;;
 	*) exit 1 ;;
 	esac
@@ -384,7 +384,7 @@ stop)
 	if here; then
 		end_house 30 || exit 1
 	elif ours; then
-		echo "The arbe this app started runs on port ${port:-unknown}, not this server's" >&2
+		echo "The house Arbe started is on port ${port:-unknown}. Connect to that port to stop it." >&2
 		exit 1
 	fi
 	echo stopped

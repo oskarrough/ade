@@ -160,7 +160,7 @@ func whyNotStarted(h house, err error) string {
 	first := ""
 	switch {
 	case errors.Is(err, errSlow):
-		first = "Starting arbe took too long. Try again; if it keeps happening, Send feedback with the log."
+		first = "The house took too long to start. Try again. If it times out again, send feedback with the log."
 	case strings.Contains(said, "No folder "):
 		first = "The house's folder, " + h.dir() + ", isn't there. Create it, or change dir in house.json, then Try again."
 	case strings.Contains(said, ": not found") || strings.Contains(said, "command not found"):
@@ -214,7 +214,7 @@ func startHouse() bool {
 			boot.fail(err.Error(), true)
 			return false
 		}
-		boot.set("Starting the server")
+		boot.set("Connecting to the house")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -247,7 +247,7 @@ func leaveHouse() error {
 	if _, err := runHouse(ctx, "cancel-setup", loadHouse()); err != nil {
 		resumeWaking()
 		houseMu.Unlock()
-		return fmt.Errorf("couldn't stop arbe's first-time setup: %w", err)
+		return fmt.Errorf("couldn't stop house setup: %w", err)
 	}
 	return nil
 }
@@ -288,7 +288,7 @@ func (b *bootState) fail(note string, stopped bool) {
 // retry switches the page back into Starting arbe immediately on click.
 func (b *bootState) retry() {
 	b.Lock()
-	b.failed, b.stopped, b.note, b.step = false, false, "", "Starting the server"
+	b.failed, b.stopped, b.note, b.step = false, false, "", "Connecting to the house"
 	b.Unlock()
 	b.tell()
 }
@@ -341,7 +341,7 @@ func (Desktop) Boot() Boot {
 		return state
 	}
 	if boot.installing {
-		state.Step = "Setting up arbe, the first time only; it takes a minute or two"
+		state.Step = "Setting up the house for the first time"
 		state.Detail = lastLines(1)
 		return state
 	}
@@ -377,7 +377,7 @@ func houseStopped() bool {
 	boot.Lock()
 	boot.starting, boot.installing = false, false
 	boot.Unlock()
-	boot.fail("arbe stopped before it was ready.\nLog: "+houseLog+"\n\n"+lastLines(10), true)
+	boot.fail("The house stopped during startup.\nLog: "+houseLog+"\n\n"+lastLines(10), true)
 	return true
 }
 
@@ -410,10 +410,10 @@ func tooOld(release, need string) {
 		res, err := mygo.Dialog.Message(mygo.MessageOptions{
 			Parent:  win,
 			Title:   "Arbe",
-			Message: "arbe " + release + " needs a newer Arbe app",
-			Detail: fmt.Sprintf("It needs the Arbe app %s or newer, and this is %s. Until the Arbe app updates, the house stays on the release it has.",
+			Message: "Update the app for house release " + release,
+			Detail: fmt.Sprintf("This release needs Arbe %s or newer. You have %s.",
 				need, mygo.App.Version()),
-			Buttons:       []string{"Update the Arbe app", "Later"},
+			Buttons:       []string{"Update Arbe", "Later"},
 			DefaultButton: 0,
 			CancelButton:  1,
 		})
@@ -501,7 +501,7 @@ var startWhenDownItem *mygo.MenuItem
 
 func houseItem() *mygo.MenuItem {
 	startWhenDownItem = &mygo.MenuItem{
-		Label:   "Start arbe when it's down",
+		Label:   "Start the house automatically",
 		Type:    mygo.MenuItemCheckbox,
 		Checked: loadHouse().starts(),
 		Click:   func(item *mygo.MenuItem, _ *mygo.Window) { setStartWhenDown(item.IsChecked()) },

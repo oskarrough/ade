@@ -98,7 +98,7 @@ const ALSO = {
 	Restart: 'reboot server',
 	'Stop the house': 'shut down server kill',
 	'Start the house': 'boot server run',
-	'Start arbe when it’s down': 'server auto boot',
+	'Start the house automatically': 'server auto boot',
 	'Open house log': 'server crash logs',
 	'Quit Arbe': 'exit close app',
 }
@@ -196,7 +196,7 @@ export function Jump() {
 			owner() && { label: 'Restart', run: () => restart().catch(report) },
 			owner() && house()?.ours && { label: 'Stop the house', run: houseControls.stop },
 			house() && {
-				label: 'Start arbe when it’s down',
+				label: 'Start the house automatically',
 				note: house().startsWhenDown ? 'on' : 'off',
 				run: () => houseControls.startWhenDown(!house().startsWhenDown),
 			},

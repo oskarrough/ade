@@ -104,7 +104,7 @@ function Client() {
 		>${html`
 			<${Show} when=${() => !sidebarReady()}>
 				<div class="starting" role="status">
-					<h1>Starting arbe</h1>
+					<h1>Starting Arbe</h1>
 					<p>Loading your threads</p>
 				</div>
 			<//>

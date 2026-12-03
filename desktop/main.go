@@ -591,7 +591,7 @@ func untilReady(home bool) (waited bool) {
 			boot.choosing = false
 			boot.Unlock()
 		}
-		boot.set("Starting the server")
+		boot.set("Connecting to the house")
 		startHouse()
 	}
 	began := time.Now()
@@ -613,18 +613,18 @@ func untilReady(home bool) (waited bool) {
 		}
 		if found == stranger {
 			// Starting arbe here wouldn't help: the port is taken
-			boot.fail("Something other than arbe answers at "+origin+". Quit it, or use another server.", true)
+			boot.fail("Another service is using "+origin+". Stop it or join another house.", true)
 		} else if found != silent {
 			if answered.IsZero() {
 				answered = time.Now()
 			}
 			boot.set("Loading your threads")
 			if time.Since(answered) > stuck {
-				boot.fail("arbe answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
+				boot.fail("The house answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
 			}
 		} else {
 			answered = time.Time{}
-			boot.set("Starting the server")
+			boot.set("Connecting to the house")
 			boot.Lock()
 			limit := unanswered
 			if boot.installing {
@@ -632,7 +632,7 @@ func untilReady(home bool) (waited bool) {
 			}
 			boot.Unlock()
 			if home && time.Since(began) > limit {
-				boot.fail("arbe hasn't answered at "+origin+" in "+limit.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
+				boot.fail("The house hasn't answered at "+origin+" in "+limit.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
 			}
 		}
 		select {
@@ -694,9 +694,9 @@ func moveFromArbeDesktop() {
 }
 
 func main() {
-	flagHouse := flag.String("house", "", `start arbe in this folder when it's down, e.g. ~/sites/arbe2 ("off" never does)`)
+	flagHouse := flag.String("house", "", `folder for starting the house, e.g. ~/sites/arbe2 ("off" disables automatic startup)`)
 	flagHouseCommand := flag.String("house-command", "", `with -house, the command that starts it (default "arbe")`)
-	flagURL := flag.String("url", "", "the arbe server, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
+	flagURL := flag.String("url", "", "house address, e.g. http://localhost:3000 or http://box.tailnet.ts.net:3000")
 	flag.Parse()
 	firstLaunch = *flagURL == "" && loadSettings().URL == ""
 

@@ -17,7 +17,7 @@ arbe link              on the house's machine: the link that opens it on your ot
                        or the one command to run first if nothing else can reach it yet
 arbe runner …          connect this machine to a server (runner --help)
 arbe <command> …       talk to a server: post, threads, read, update and the rest (post --help)
-arbe --version         which arbe this is: its commit, and a checkout, an install or the Arbe app's
+arbe --version         show the version and where this copy came from
 
 Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe).
 Settings and runner keys live in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe).
