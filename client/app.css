@@ -379,17 +379,27 @@ button.list-toggle {
 		}
 	}
 
-	/* A piece's fold stays in sight at the row's end, its chevron turned down while open. */
-	> button.fold {
-		flex: none;
+	/* The count opens the quiet threads. Archive hovers over the link, never over the count. */
+	&:has(> button.fold) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 
-		&[aria-expanded='true'] > svg {
-			rotate: 90deg;
+		> .row,
+		> a ~ button:not(.fold) {
+			grid-area: 1 / 1;
 		}
-	}
 
-	&:has(> button.fold) > a ~ button:not(.fold) {
-		right: calc(var(--space-2) + var(--small-button) + var(--space-1));
+		> button.fold {
+			grid-area: 1 / 2;
+			min-width: var(--control);
+			min-height: var(--control);
+			font-variant-numeric: tabular-nums;
+
+			&[aria-expanded='true'] {
+				color: Canvas;
+				background: var(--ink);
+			}
+		}
 	}
 
 	/* Archive, over the title's end, not beside it: hidden, it takes no room from the title. */

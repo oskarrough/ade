@@ -363,18 +363,17 @@ export function ThreadItem(props) {
 					/>
 				<//>
 				<${Show} when=${() => props.statusLabel}><small>${() => props.statusLabel}</small><//>
-				<${Show} when=${() => props.count}><small>${() => props.count}</small><//>
 				<${Show} when=${() => props.note}><small class="ask">${() => props.note}</small><//>
 			</a>
-			<${Show} when=${() => props.onFold}>
+			<${Show} when=${() => props.count}>
 				<button
 					type="button"
-					class="ghost small fold"
+					class="small fold"
 					aria-expanded=${() => String(!!props.open)}
-					aria-label=${() => (props.open ? 'Fold its threads' : 'Show its threads')}
+					aria-label=${() => `${props.open ? 'Hide' : 'Show'} ${props.count} ${props.count === 1 ? 'quiet thread' : 'quiet threads'} under ${props.thread.title}`}
 					onClick=${(event) => props.onFold(event)}
 				>
-					<${Icon} name="next" />
+					${() => props.count}
 				</button>
 			<//>
 			<${Show} when=${() => !editing()}>

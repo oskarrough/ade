@@ -50,9 +50,9 @@ function PieceItem(props) {
 			state=${() => root().state}
 			note=${() => root().note}
 			statusLabel=${() => root().label}
-			count=${() => hidden() || undefined}
+			count=${hidden}
 			open=${() => props.open}
-			onFold=${() => (hidden() ? props.onFold : undefined)}
+			onFold=${(event) => props.onFold(event)}
 		/>
 		<${For} each=${() => (props.open ? props.piece.threads : props.piece.preview)}>
 			${(member) =>
