@@ -2,7 +2,7 @@
 
 ## 0.1.21
 
-- Arbe starts your house with `arbe start`, as plain `arbe` now prints its help. A house command you set yourself needs `start` after `arbe`.
+- Arbe starts a newer house release with `arbe start`, as plain `arbe` now prints its help. A house command you set yourself needs `start` after `arbe` once your house runs that release.
 
 ## 0.1.20
 
