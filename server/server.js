@@ -130,6 +130,10 @@ import {
 
 /** The folder arbe is in, with bin.js at its top */
 const root = path.dirname(import.meta.dirname)
+/** Capture HEAD before the store opens: a pull during startup must not replace the commit we started on. */
+const startedCommit = existsSync(path.join(root, '.git'))
+	? (await git('rev-parse', 'HEAD')) || null
+	: null
 
 /**
  * @typedef {{ runner: string, model: string, thinkingLevel?: import("@earendil-works/pi-ai").ThinkingLevel, dir?: string, name?: string, home?: number, forgotten?: true }} To  An agent as it runs:
@@ -4206,6 +4210,7 @@ async function serverInfo(viewer) {
 		stale: version.stale,
 		/** The commit a global install or the server's checkout is on; null for a release */
 		commit: install?.commit ?? ((await git('rev-parse', 'HEAD')) || null),
+		startedCommit: release || install ? null : startedCommit,
 		/** A checkout on main's line: how many commits origin/main had that it lacks, as of `at`, when that ref last moved */
 		checkout: !install && !release ? await mainStanding() : null,
 		/** The release an installed server runs */
@@ -4501,12 +4506,13 @@ const routes = /** @type {[string, Function][]} */ ([
 const version = await watchVersion(() => feed.touch('server'))
 
 /** git in the server's own folder; '' when it isn't a checkout, git is missing or the command fails */
-const git = (...args) =>
-	new Promise((resolve) =>
+function git(...args) {
+	return new Promise((resolve) =>
 		execFile('git', ['-C', root, ...args], { timeout: 5000 }, (error, out) =>
 			resolve(error ? '' : out.trim()),
 		),
 	)
+}
 
 /**
  * How a checkout stands against origin/main as last fetched, from local files only: the commits it lacks, and when the

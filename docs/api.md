@@ -73,7 +73,8 @@ In `agents/<id>`, each of the thread's agents has three kinds of row, keyed by i
 
 ```
 GET    /api/server                     modules, settings, `me`, who the server takes you for, `house`, its name when it's one of several on the machine (else null), `client`, what a reload of the page gets,
-                                       `commit`, the checkout's or global install's commit (null for a release), and
+                                       `startedCommit`, the checkout’s commit at startup (null outside a checkout),
+                                       `commit`, the checkout's current HEAD or the global install's commit (null for a release), and
                                        `install`, a global install's {by, from, tag, newest, checked}: its package manager,
                                        the line it was installed from, the release tag of its commit if it's one, the newer
                                        commit that line has now, if any, and {at, error}, when it last looked and why that

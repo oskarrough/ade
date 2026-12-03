@@ -31,11 +31,19 @@ check(
 	'a checkout one commit behind origin/main says so, and when it last fetched',
 	JSON.stringify(behind),
 )
+const started = git('rev-parse', 'HEAD')
+git('commit', '-q', '--allow-empty', '-m', 'its own')
+const head = git('rev-parse', 'HEAD')
+const moved = (await api('GET', '/api/server')).json
+check(
+	moved.startedCommit === started && moved.commit === head,
+	'moving the checkout leaves the running house on its starting commit',
+)
 await kill(srv)
 
-git('commit', '-q', '--allow-empty', '-m', 'its own')
 srv = await server({}, { file: path.join(checkout, 'server', 'server.js') })
-const own = (await api('GET', '/api/server')).json.checkout
+const { startedCommit, checkout: own } = (await api('GET', '/api/server')).json
+check(startedCommit === head, 'the restarted house reports the new starting commit')
 check(own === null, 'one with a commit of its own past main claims nothing', JSON.stringify(own))
 await kill(srv)
 done()
