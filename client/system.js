@@ -10,6 +10,7 @@ import { Dot } from './dot.js'
 import { Runner } from './runner.js'
 import { Thread } from './thread.js'
 import { Canvas } from '../modules/canvas/client.js'
+import { Notes } from '../modules/notes/client.js'
 import { Recap } from './recap.js'
 import { Trail } from './trail.js'
 import { SidePages, sideOf } from './side.js'
@@ -20,7 +21,7 @@ import { Wires } from './wires.js'
 import { QuoteButton } from './quote.js'
 import { Usage } from './usage.js'
 
-const SIDE_PAGES = { canvas: Canvas, trail: Trail, recap: Recap, list: SidePages }
+const SIDE_PAGES = { notes: Notes, canvas: Canvas, trail: Trail, recap: Recap, list: SidePages }
 
 export function System() {
 	const activePage = () => {

@@ -3251,6 +3251,133 @@ body.resizing {
 	}
 }
 
+/* A thread's notes are one sticky note: paper in either theme, ink on it, a soft lift off the column. Read, its lines
+ * tick; clicked, the same paper takes the text as it is, so writing never jumps. */
+.side.notes .sticky {
+	--paper-ink: #3a3410;
+	color-scheme: light;
+	display: flex;
+	flex-direction: column;
+	min-height: 14rem;
+	margin: var(--space-1) 0 var(--space-4);
+	padding: var(--space-5) var(--space-5) var(--space-3);
+	border-radius: 2px 2px 3px 3px;
+	background: linear-gradient(172deg, #fff7b5 0%, #fdf09e 72%, #f5e48a 100%);
+	box-shadow:
+		0 1px 2px rgb(0 0 0 / 0.12),
+		0 12px 24px -14px rgb(0 0 0 / 0.4);
+	color: var(--paper-ink);
+	font-size: 15px;
+	line-height: 1.5;
+	accent-color: var(--paper-ink);
+
+	.written {
+		flex: 1;
+		cursor: text;
+
+		> div {
+			display: flex;
+			align-items: baseline;
+			gap: var(--space-2);
+			min-height: 1.5em;
+			overflow-wrap: anywhere;
+		}
+
+		/* A box drawn in the note's own ink, as if by pen, rather than the system's */
+		input {
+			flex: none;
+			width: 15px;
+			height: 15px;
+			margin: 0;
+			translate: 0 2px;
+			border: 1.5px solid rgb(58 52 16 / 0.55);
+			border-radius: 4px;
+			appearance: none;
+			cursor: pointer;
+			transition: background-color 0.15s;
+
+			&:checked {
+				border-color: var(--paper-ink);
+				background: var(--paper-ink)
+					url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5' fill='none' stroke='%23fdf09e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+					center / 11px no-repeat;
+			}
+		}
+
+		.heading {
+			font-weight: 600;
+		}
+
+		.done > span {
+			opacity: 0.45;
+			text-decoration: line-through;
+			transition: opacity 0.3s;
+		}
+
+		a {
+			color: inherit;
+		}
+	}
+
+	.empty {
+		margin: 0;
+		opacity: 0.55;
+	}
+
+	textarea {
+		flex: 1;
+		width: 100%;
+		min-height: 10rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		outline: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		resize: none;
+		field-sizing: content;
+	}
+
+	.add {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		margin-top: var(--space-3);
+		padding-top: var(--space-2);
+		border-top: 1px solid rgb(58 52 16 / 0.14);
+
+		> span {
+			width: 15px;
+			opacity: 0.5;
+			text-align: center;
+		}
+
+		> input {
+			flex: 1;
+			min-width: 0;
+			padding: 0;
+			border: 0;
+			outline: 0;
+			background: none;
+			color: inherit;
+			font: inherit;
+
+			&::placeholder {
+				color: inherit;
+				opacity: 0.45;
+			}
+		}
+	}
+
+	.by {
+		margin-top: var(--space-2);
+		opacity: 0.6;
+		font-size: var(--text-small);
+		text-align: right;
+	}
+}
+
 /* What changed: one surface, no rows to press. A day's date, or a release's tag on an installed copy, heads its
  * entries; each is a headline with a quieter line under it, and a commit you haven't seen, or one a restart would
  * bring, gets a dot in the gutter. Commits that said nothing changes for you fold into one line at the end. */

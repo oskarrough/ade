@@ -108,6 +108,11 @@ modules/                 one file each, or a folder with its server.js and clien
     client.js            Canvas: load, board, fitLabels, reportSeen; CanvasRow, showOnCanvas
     agent/               canvas_act's action schema from tldraw's agent starter kit
     tldraw.js            the one place tldraw's version is named
+  notes/                 a thread's notes, one scratchpad people and agents share
+    server.js            Notes doc, write, edited (the tool's add/tick/edit/remove), the `notes/` feed, the section, the
+                         `notes` tool; serve
+    merge.js             merge: two edits of one text, line by line, both kept where they clash
+    client.js            Notes page (edit, save, replace, toggle, clear), Line, addNotes, NotesRow
   inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,
@@ -237,6 +242,7 @@ Where a feature lives:
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js, client recap.js, side.js.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
+- Notes: modules/notes/, side.js, composer.js note (Alt+Enter), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.

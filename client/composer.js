@@ -66,6 +66,8 @@ import { Notice, report } from './notice.js'
 import { Busy, busy } from './busy.js'
 import { Stranded } from './runner.js'
 import { imageContent, imageUrl } from './images.js'
+import { openSide, sideOf } from './side.js'
+import { addNotes } from '../modules/notes/client.js'
 
 export function Composer(props) {
 	let input, box, picker, chooser, anchor, recall, mentionList, mentionRows
@@ -245,6 +247,23 @@ export function Composer(props) {
 			.filter((file) => file.kind !== 'string')
 			.map((file) => file.getAsFile?.() ?? file)
 			.filter((file) => file?.type.startsWith('image/'))
+	/** Alt+Enter: the draft goes to the thread's notes as lines to tick, not to anyone, and the notes show if nothing else is open beside */
+	const note = (event) => {
+		const id = props.thread
+		if (!id || props.inbox || props.re || !server().modules.includes('notes')) return
+		event.preventDefault()
+		const body = draft().text
+		if (!body.trim() || draft().sending) return
+		addNotes(id, body)
+			.then(() => {
+				if (draft().text === body)
+					changeDraft((draft) => {
+						draft.text = ''
+					}, id)
+				if (!sideOf(id) && !touch()) openSide(id, 'notes')
+			})
+			.catch(say)
+	}
 	const submit = async (event) => {
 		event.preventDefault()
 		// A thread you didn't choose for asks whom the server decides, so its rules (one agent, Pause) hold
@@ -436,6 +455,7 @@ export function Composer(props) {
 						// Ctrl+P never prints from the box; Shift+Tab moves focus back when there's nothing to cycle
 						if (key) return (applied || key !== 'thinking') && event.preventDefault()
 						if (mentionable().length && mentionKeys.keydown(event)) return
+						if (event.key === 'Enter' && event.altKey && !event.isComposing) return note(event)
 						if (event.key !== 'Enter' || event.isComposing || event.shiftKey || touch()) return
 						submit(event)
 					}}

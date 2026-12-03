@@ -98,6 +98,14 @@ const reply = (request) => {
 		return call('ask_person', { body: text(latest).slice(4) })
 	if (latest.role === 'toolResult' && latest.toolName === 'ask_person')
 		return say('Asked; waiting for your answer.')
+	// "note <line>" adds a line to tick to the thread's notes, "tick <line>" ticks one, with notes on
+	const noted = latest.role === 'user' && /^(note|tick) (.+)$/s.exec(text(latest))
+	if (noted)
+		return call(
+			'notes',
+			noted[1] === 'note' ? { add: [`- [ ] ${noted[2]}`] } : { tick: [noted[2]] },
+		)
+	if (latest.role === 'toolResult' && latest.toolName === 'notes') return say(text(latest))
 	// "search <words>" searches every thread, with search on, and answers what it found
 	if (latest.role === 'user' && text(latest).startsWith('search '))
 		return call('search', { query: text(latest).slice(7) })

@@ -85,6 +85,7 @@ import { markdown, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, sideOf, toggleSide } from './side.js'
 import { CanvasRow } from '../modules/canvas/client.js'
+import { NotesRow } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
@@ -288,7 +289,9 @@ export function Thread(props) {
 						const at = row.at + (index + 1) / 1000
 						const time = step.result.time
 						const kind =
-							{ canvas_act: 'drew', schedule: 'scheduled', post: 'ask' }[step.name] ?? 'changed'
+							{ canvas_act: 'drew', notes: 'noted', schedule: 'scheduled', post: 'ask' }[
+								step.name
+							] ?? 'changed'
 						if (kind !== 'ask')
 							return {
 								key: `${row.key}:${step.name}:${step.key}`,
@@ -995,6 +998,13 @@ export function Thread(props) {
 								<${Match} when=${() => row().drew}>
 									<${CanvasRow}
 										step=${() => row().drew}
+										agent=${() => row().agent}
+										thread=${() => props.id}
+									/>
+								<//>
+								<${Match} when=${() => row().noted}>
+									<${NotesRow}
+										step=${() => row().noted}
 										agent=${() => row().agent}
 										thread=${() => props.id}
 									/>

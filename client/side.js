@@ -1,5 +1,5 @@
 /**
- * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Recap, Canvas
+ * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Notes, Recap, Canvas
  * when their modules are on, and Trail). The thread's name opens it on Details; its tabs do the rest. A column too
  * narrow for its tabs, or any on a phone, shows the page alone with a back arrow to the list of pages, and a phone
  * opens it on that list. The toggle opens it on the page last used in that thread.
@@ -17,6 +17,7 @@ phone.addEventListener('change', () => setOnPhone(phone.matches))
 
 const PAGES = [
 	{ key: 'details', label: 'Details' },
+	{ key: 'notes', label: 'Notes', title: "This thread's notes" },
 	{ key: 'recap', label: 'Recap', title: 'Where this thread stands' },
 	{ key: 'canvas', label: 'Canvas', title: "This thread's canvas" },
 	{ key: 'trail', label: 'Trail', title: 'What happened, step by step' },

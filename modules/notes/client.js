@@ -1,0 +1,291 @@
+/**
+ * A thread's notes, a page of the side column: one sticky note the people in the thread and its agents keep together.
+ * Read, its `- [ ]` lines are boxes to tick, and ticked ones fade until cleared; a click anywhere else on it writes
+ * in it, as plain text. While you write, what others change lands in your text merged line by line, and yours is saved
+ * as you pause, merged the same way on the server, so nobody's words are lost. Its foot adds a line to tick.
+ */
+import html from '@solidjs/html'
+import { createEffect, createSignal, For, Show, untrack } from 'solid-js'
+import { shortLabel } from '#client/agent.js'
+import { inline } from '#client/markdown.js'
+import { report } from '#client/notice.js'
+import { Panes } from '#client/panes.js'
+import { PlainStep } from '#client/run.js'
+import { openSide, PageTabs, SideToggle } from '#client/side.js'
+import { api, colorOf, feedItem } from '#client/server.js'
+import { agoNow } from '#client/time.js'
+import { merge } from './merge.js'
+
+/** How long a pause in typing is before what you wrote is saved */
+const PAUSE = 500
+
+const TICK = /^(\s*)[-*] \[([ xX])\]\s?(.*)$/
+
+/** A line as the note shows it: a box to tick, a heading, or words */
+const lineOf = (line) => {
+	const tick = line.match(TICK)
+	if (tick) return { tick: true, done: tick[2] !== ' ', text: tick[3] }
+	const heading = line.match(/^#+\s+(.*)$/)
+	if (heading) return { heading: true, text: heading[1] }
+	return { text: line }
+}
+
+const notesOf = (id) => `/api/threads/${id}/notes`
+
+/** Adds lines to a thread's notes, each one to tick */
+export const addNotes = (id, text) =>
+	api(notesOf(id), {
+		add: text
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean)
+			.map((line) => (TICK.test(line) ? line : `- [ ] ${line}`)),
+	})
+
+export function Notes(props) {
+	// One thread for this page's whole life
+	const id = untrack(() => props.id)
+	const page = feedItem(() => `notes/${id}`)
+	const text = () => page()?.text ?? ''
+	const [editing, setEditing] = createSignal(false)
+	let box,
+		/** The text as the server last had it, which what's typed is an edit of, and its revision */
+		base = '',
+		rev = 0,
+		timer,
+		saving = false,
+		flight = Promise.resolve(),
+		/** What a save was refused, so it isn't sent again until you change it */
+		refused
+	const write = (next, from = text()) =>
+		api(notesOf(id), { text: next, base: from }).catch((error) => report(error))
+	/** A newer revision of the notes, from the feed, or a save's answer, which is never older than what you had, merged
+	 * into what you've typed since `typedFrom` */
+	const heard = (now, typedFrom = base, answer = false) => {
+		if (!box || now.rev < rev || (now.rev === rev && !answer)) return
+		const merged = merge(typedFrom, box.value, now.text)
+		base = now.text
+		rev = now.rev
+		if (merged !== box.value) replace(merged)
+	}
+	const save = () => {
+		clearTimeout(timer)
+		if (saving) return flight
+		if (!box || box.value === base || box.value === refused) return Promise.resolve()
+		saving = true
+		return (flight = send(box.value))
+	}
+	const send = async (sent) => {
+		try {
+			// The answer has your text merged with everyone's: only what you typed since it went stays to merge in
+			heard(await api(notesOf(id), { text: sent, base }), sent, true)
+		} catch (error) {
+			refused = sent
+			report(error)
+		} finally {
+			saving = false
+		}
+		// What the feed brought while the save was out, newer than its answer
+		if (page()) heard(page())
+		if (box && box.value !== base) timer = setTimeout(save, PAUSE)
+	}
+	/** Puts `next` in the box, the caret kept on its line */
+	const replace = (next) => {
+		const at = box.selectionStart
+		const line = box.value.slice(0, at).split('\n').length - 1
+		const column = at - box.value.lastIndexOf('\n', at - 1) - 1
+		box.value = next
+		const lines = next.split('\n')
+		const row = Math.min(line, lines.length - 1)
+		const to =
+			lines.slice(0, row).reduce((sum, one) => sum + one.length + 1, 0) +
+			Math.min(column, lines[row].length)
+		box.setSelectionRange(to, to)
+	}
+	// What others change while you type comes into your text, merged with what you haven't saved
+	createEffect(
+		() => (editing() ? page() : null),
+		(now) => {
+			// A save's answer is merged first; what came meanwhile follows it
+			if (!now || saving) return
+			heard(now)
+			if (box && box.value !== base) timer = setTimeout(save, PAUSE)
+		},
+	)
+	/** Writes in the note, the caret at the end of line `at`, or of the whole */
+	const edit = (at) => {
+		base = text()
+		rev = page()?.rev ?? 0
+		setEditing(true)
+		requestAnimationFrame(() => {
+			if (!box) return
+			box.value = base
+			const lines = base.split('\n')
+			const to =
+				at === undefined
+					? base.length
+					: lines.slice(0, at + 1).reduce((sum, one) => sum + one.length + 1, 0) - 1
+			box.focus()
+			box.setSelectionRange(to, to)
+		})
+	}
+	/** Done writing: the note reads again once what you wrote is saved; a refused save keeps you writing, to fix it */
+	const done = async () => {
+		// Twice: once for a save already out, once for what was typed while it was
+		await save()
+		await save()
+		if (box && box.value === base) setEditing(false)
+	}
+	const toggle = (at) => {
+		const lines = text().split('\n')
+		lines[at] = lines[at].replace(/\[([ xX])\]/, (_, mark) => (mark === ' ' ? '[x]' : '[ ]'))
+		write(lines.join('\n'))
+	}
+	const ticked = () =>
+		text()
+			.split('\n')
+			.some((line) => lineOf(line).done)
+	const clear = () =>
+		write(
+			text()
+				.split('\n')
+				.filter((line) => !lineOf(line).done)
+				.join('\n'),
+		)
+	const [adding, setAdding] = createSignal('')
+	const add = (event) => {
+		event.preventDefault()
+		if (!adding().trim()) return
+		addNotes(id, adding()).catch((error) => report(error))
+		setAdding('')
+	}
+	return html`
+		<aside class="side notes" aria-label="Notes">
+			<${Panes}
+				title="Notes"
+				head=${html`<${PageTabs} id=${id} />`}
+				actions=${html`<${Show} when=${ticked}>
+					<button
+						type="button"
+						class="ghost small"
+						title="Clear the ticked lines"
+						onClick=${(_event) => clear()}
+					>
+						Clear ticked
+					</button>
+				<//>`}
+				closer=${(_) => html`<${SideToggle} id=${id} />`}
+			>
+				<div class="sticky">
+					<${Show}
+						when=${editing}
+						fallback=${html`
+							<div
+								class="written"
+								onClick=${(event) => {
+									if (event.target.closest('a, input')) return
+									const row = event.target.closest('[data-line]')
+									edit(row ? Number(row.dataset.line) : undefined)
+								}}
+							>
+								<${Show}
+									when=${() => text().trim()}
+									fallback=${html`<p class="empty">Nothing yet. Jot down what not to forget.</p>`}
+								>
+									<${For} each=${() => text().split('\n')} keyed=${false}>
+										${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} />`}
+									<//>
+								<//>
+							</div>
+						`}
+					>
+						<textarea
+							ref=${(element) => (box = element)}
+							aria-label="Notes"
+							spellcheck="true"
+							onInput=${() => {
+								clearTimeout(timer)
+								timer = setTimeout(save, PAUSE)
+							}}
+							onBlur=${() => done()}
+							onKeyDown=${(event) => {
+								if (event.key !== 'Escape') return
+								event.preventDefault()
+								event.stopPropagation()
+								box.blur()
+							}}
+						></textarea>
+					<//>
+					<form class="add" onSubmit=${add}>
+						<span aria-hidden="true">+</span>
+						<input
+							type="text"
+							aria-label="Add a line to tick"
+							placeholder="Add a line"
+							enterkeyhint="done"
+							value=${adding}
+							onInput=${(event) => setAdding(event.currentTarget.value)}
+						/>
+					</form>
+					<${Show} when=${() => page()?.by}>
+						<small class="by"
+							><span style=${() => colorOf(page().by)}>${() => shortLabel(page().by)}</span>,
+							${() => agoNow(Date.parse(page().at))}</small
+						>
+					<//>
+				</div>
+			<//>
+		</aside>
+	`
+}
+
+/** One line of the note as it reads */
+function Line(props) {
+	const seen = () => lineOf(props.line)
+	return html`
+		<div
+			data-line=${() => props.at}
+			class=${() => ({ tick: seen().tick, done: seen().done, heading: seen().heading, blank: !seen().text.trim() })}
+		>
+			<${Show} when=${() => seen().tick}>
+				<input
+					type="checkbox"
+					checked=${() => seen().done}
+					aria-label=${() => (seen().done ? `Untick ${seen().text}` : `Tick ${seen().text}`)}
+					onChange=${(_event) => props.onToggle(props.at)}
+				/>
+			<//>
+			<span innerHTML=${() => inline(seen().text) || '&nbsp;'}></span>
+		</div>
+	`
+}
+
+/** A notes call, after the agent's turn: who changed what, and the notes a click away */
+export function NotesRow(props) {
+	const said = () => {
+		const { add = [], tick = [], edit = [], remove = [] } = props.step.args ?? {}
+		const quote = (lines) => lines.map((line) => `"${line.replace(TICK, '$3')}"`).join(', ')
+		const did = [
+			tick.length && `ticked ${quote(tick)}`,
+			add.length && `added ${quote(add)}`,
+			edit.length && `edited ${quote(edit.map((one) => one.line))}`,
+			remove.length && `removed ${quote(remove)}`,
+		]
+			.filter(Boolean)
+			.join(', ')
+		return `${shortLabel(props.agent.name)} ${did || 'changed the notes'}${did ? ' in the notes' : ''}`
+	}
+	return html`
+		<${PlainStep} icon="check" said=${said}>
+			<div class="whole">
+				<button
+					type="button"
+					class="ghost small"
+					onClick=${(_event) => openSide(props.thread, 'notes')}
+				>
+					Show the notes
+				</button>
+			</div>
+		<//>
+	`
+}
