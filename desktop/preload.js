@@ -14,6 +14,16 @@
 	}
 	if (document.documentElement) mark()
 	else document.addEventListener('DOMContentLoaded', mark, { once: true })
+	// Ask from the connected page, with its cookie, so older houses can report their version too.
+	window.addEventListener('load', async () => {
+		try {
+			const response = await fetch('/api/server')
+			if (!response.ok) return
+			const { release, install, commit } = await response.json()
+			const version = release ?? install?.tag ?? commit?.slice(0, 7)
+			if (version) await mygo.call('Desktop.RememberHouseVersion', version)
+		} catch {}
+	})
 	// Plain http to a tailnet address isn't a secure context, so the page has no
 	// navigator.clipboard; the app's clipboard stands in.
 	if (!navigator.clipboard)

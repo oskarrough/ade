@@ -177,6 +177,9 @@
 				font-size: 0.85em;
 				color: var(--ink);
 			}
+			.versions {
+				margin-top: var(--space-3);
+			}
 			.house:empty {
 				display: none;
 			}
@@ -360,8 +363,10 @@
 				<h1 class="waiting-copy">Waiting for the house</h1>
 				<p class="waiting-copy">Arbe will open <code class="server"></code> when it’s ready.</p>
 				<p class="house"></p>
+				<p class="detail versions"></p>
 				<p class="actions">
 					<button type="button" class="primary" id="try">Try again</button>
+					<button type="button" id="update-app" hidden></button>
 					<button type="button" id="feedback-toggle">Send feedback</button>
 				</p>
 				<div class="feedback-panel" id="feedback-panel" hidden>
@@ -434,6 +439,12 @@
 				show($('.step'), boot.step ?? '')
 				show($('.detail'), boot.detail ?? '')
 				show($('.server'), boot.server ?? '')
+				if (boot.failed) {
+					const last = boot.lastHouseVersion ? ` · House last seen: ${boot.lastHouseVersion}` : ''
+					show($('.versions'), `Arbe app ${boot.app}${last}`)
+					$('#update-app').hidden = !boot.shellUpdate
+					if (boot.shellUpdate) show($('#update-app'), `Update app to ${boot.shellUpdate}`)
+				}
 				if (first && boot.server) {
 					for (const form of $$('form.server-form')) form.server.value = boot.server
 					first = false
@@ -455,6 +466,8 @@
 				$('#feedback-panel').hidden = true
 				mygo.call('Desktop.TryNow').catch(() => {})
 			})
+
+			$('#update-app').addEventListener('click', () => mygo.call('Desktop.InstallUpdate'))
 
 			$('#start-own').addEventListener('click', () => {
 				document.body.classList.remove('choosing')

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/preferences"
 	"github.com/egoist/mygo/plugins/updater"
 )
 
@@ -308,18 +309,30 @@ func (b *bootState) tell() {
 	}
 }
 
+// RememberHouseVersion keeps the last version this address reported, never a guess from disk.
+func (Desktop) RememberHouseVersion(version string) error {
+	key := "houseVersion:" + origin
+	var last string
+	if version == "" || (preferences.Get(key, &last) && version == last) {
+		return nil
+	}
+	return preferences.Set(key, version)
+}
+
 // Boot is what the starting page shows, asked twice a second: a step under
 // "Starting arbe", or, once Failed, the error page with its note.
 type Boot struct {
-	Server   string `json:"server"`
-	Step     string `json:"step"`
-	Detail   string `json:"detail"`
-	Failed   bool   `json:"failed"`
-	Stopped  bool   `json:"stopped"`
-	Note     string `json:"note"`
-	Choosing bool   `json:"choosing"`
-	App      string `json:"app"`
-	Platform string `json:"platform"`
+	Server           string `json:"server"`
+	Step             string `json:"step"`
+	Detail           string `json:"detail"`
+	Failed           bool   `json:"failed"`
+	Stopped          bool   `json:"stopped"`
+	Note             string `json:"note"`
+	Choosing         bool   `json:"choosing"`
+	App              string `json:"app"`
+	Platform         string `json:"platform"`
+	LastHouseVersion string `json:"lastHouseVersion,omitempty"`
+	ShellUpdate      string `json:"shellUpdate,omitempty"`
 }
 
 func (Desktop) Boot() Boot {
@@ -338,6 +351,8 @@ func (Desktop) Boot() Boot {
 		state.Failed = true
 		state.Stopped = boot.stopped
 		state.Note = boot.note
+		preferences.Get("houseVersion:"+origin, &state.LastHouseVersion)
+		state.ShellUpdate = updater.AvailableVersion()
 		return state
 	}
 	if boot.installing {
