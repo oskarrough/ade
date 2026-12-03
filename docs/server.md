@@ -48,6 +48,8 @@ arbe stop --house team-a
 
 Every arbe command takes `--house <name>`, or `ARBE_HOUSE` from the environment: the server, the CLI and `arbe runner` alike. A named house keeps everything in `~/.local/share/arbe/houses/<name>` (under `$XDG_DATA_HOME`), its `arbe.json` and `.env` included, and listens on the ports `create` picked, by tens from 3100. To share one, `create` prints its line, `tailscale serve --bg --https=3101 3101`: it gets an address of its own, `https://<machine>.<tailnet>.ts.net:3101`, and leaves the first house's alone. Settings' Sharing and `arbe link` suggest the same line, and the tab says which house it is. When another node serves it, as a Tailscale Service does in [A house for a team](team-house.md), `"address": "https://acme.<tailnet>.ts.net"` in its `arbe.json` is the address links and invites use.
 
+`--house team-a` uses team-a's store and both ports from its `ports.json`, even from another house's shell. If either port is busy, the house won't start on a different one. A runner keeps its saved folders and Docker choice, but `--house` replaces its saved address. Give `--server` as well to dial a different address on purpose; the command tells you which address it selected. For a Docker box, use the house’s network address, not a different house’s localhost port. Without `--house`, an agent's commands still talk to the house it works for.
+
 Whoever you invite into any house reaches this machine on your tailnet, so they see each house's door, though only an invite opens one. A runner on this machine, the house's own included, runs everyone's agents as you; start a lent house with `--no-runner` and let its people bring their own.
 
 ## Settings
@@ -70,7 +72,7 @@ A thread keeps what each of its agents and bots hasn't read yet as a place in th
 
 Server secrets, like `TYPESAFE_API_KEY` and `MATRIX_TOKEN`, go in `${XDG_CONFIG_HOME:-~/.config}/arbe/.env`, loaded at start-up if it exists; a variable already set in the shell wins over it.
 
-The server's address, port, Serve port and data file come from the environment (`HOST`, `PORT`, `SERVE_PORT`, `DB_PATH`), and so can `MODULES`. These win over the file. `SERVE_PORT` is the first free one after `PORT` unless you set it; set it, so `tailscale serve` always finds it.
+For the machine's first house, the server's address, port, Serve port and data file come from the environment (`HOST`, `PORT`, `SERVE_PORT`, `DB_PATH`), and so can `MODULES`. These win over the file. `SERVE_PORT` is the first free one after `PORT` unless you set it; set it, so `tailscale serve` always finds it.
 
 ## The house as SQL
 

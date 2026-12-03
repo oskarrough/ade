@@ -97,13 +97,42 @@ export function houseDir(name = process.env.ARBE_HOUSE) {
 	return path.join(housesDir(), name)
 }
 
+let selectedHouse = false
+/** A house named on the command line wins over a saved runner address or another house's shell. */
+export function selectHouse(name) {
+	if (!name) throw new Error('--house needs a name: arbe house ls lists them')
+	process.env.ARBE_HOUSE = name
+	selectedHouse = true
+	for (const variable of [
+		'ARBE_SERVER',
+		'PORT',
+		'SERVE_PORT',
+		'HOOK_PORT',
+		'HOST',
+		'DB_PATH',
+		'ARBE_DESKTOP_HOUSE',
+	])
+		delete process.env[variable]
+}
+
+/** A named house always owns its store, even in a shell pointing DB_PATH at another house's. */
+export function houseStore() {
+	const dir = houseDir()
+	return dir
+		? path.join(dir, 'arbe.sqlite')
+		: process.env.DB_PATH || path.join(dataDir(), 'arbe.sqlite')
+}
+
 /** Where the house beside this store last listened, which it writes each start: `{port, servePort, pid}` */
-export function whereHouse(store = process.env.DB_PATH || path.join(dataDir(), 'arbe.sqlite')) {
+export function whereHouse(store = undefined) {
+	const file = path.join(path.dirname(store ?? houseStore()), 'ports.json')
+	let ports
 	try {
-		return JSON.parse(readFileSync(path.join(path.dirname(store), 'ports.json'), 'utf8'))
-	} catch {
-		return {}
-	}
+		ports = JSON.parse(readFileSync(file, 'utf8'))
+	} catch {}
+	if (!store && houseDir() && !(ports?.port > 0 && ports.servePort > 0))
+		throw new Error(`Missing ports for ${process.env.ARBE_HOUSE} in ${file}`)
+	return ports ?? {}
 }
 
 /** Docker's bridge on this machine, where its boxes reach it, if Docker runs here; Node lists it only while a box runs */
@@ -124,6 +153,26 @@ export function dockerBridge() {
 /** The house's address on this machine: where it last listened, or 3000 */
 export const houseUrl = (host = '127.0.0.1') => `http://${host}:${whereHouse().port || 3000}`
 
+/** The named house's local address, when a command dials another address instead. */
+export function insteadOfHouse(server) {
+	if (!process.env.ARBE_HOUSE) return ''
+	const here = houseUrl()
+	return [here, here.replace('127.0.0.1', 'localhost')].includes(new URL(server).origin) ? '' : here
+}
+
+/** The house a command dials. A named house replaces the server a runner remembers, not an explicit address. */
+export function serverFor(flag, remembered = '', host = '127.0.0.1') {
+	const saved = !selectedHouse && remembered
+	const server = flag || saved || process.env.ARBE_SERVER
+	if (!server) return houseUrl(host)
+	const instead = insteadOfHouse(server)
+	if (instead)
+		console.error(
+			`${flag ? '--server' : saved ? 'The saved runner address' : 'ARBE_SERVER'} selects ${new URL(server).origin} instead of ${process.env.ARBE_HOUSE} at ${instead}`,
+		)
+	return server
+}
+
 /** arbe.json's folder's .env, loaded into process.env at start-up if it exists; a shell var wins. Returns its path once loaded, otherwise nothing. */
 export function loadEnvFile() {
 	const file = path.join(configDir(), '.env')
@@ -137,7 +186,7 @@ export const localServer = (server) =>
 
 /** The owner key beside this machine's store, or '' where there is none or it can't be read */
 export function ownerKeyHere() {
-	const store = process.env.DB_PATH || path.join(dataDir(), 'arbe.sqlite')
+	const store = houseStore()
 	try {
 		return readFileSync(path.join(path.dirname(store), 'owner.key'), 'utf8').trim()
 	} catch {

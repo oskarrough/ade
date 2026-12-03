@@ -78,7 +78,7 @@ server/
                          localServer: CLI and runner check whether the server URL is local before reading the owner key
                          moveFromAde, moveBack: a machine's ade folders and files moved to arbe's once, and back
                          leftovers: an off module's `off(core)` settles the tasks it left
-                         houseDir, configDir, housesDir, whereHouse, houseUrl: which house ARBE_HOUSE (bin.js `--house`) means,
+                         selectHouse, houseDir, configDir, housesDir, houseStore, whereHouse, houseUrl, serverFor, insteadOfHouse: which house ARBE_HOUSE (bin.js `--house`) means,
                          its folder, and where it listens (ports.json beside the store, which server.js writes as it listens)
 runner/
   runner.js              a runner: offers models and folders, refreshModels picks up Pi providers when the picker opens, runs agents on its machine; kept/remembered, the key file with how it started (server, folders, --docker) so `--name` alone starts it again, a key saved for another server never tried

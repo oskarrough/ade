@@ -8,11 +8,12 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { check, done, repo } from './lib.js'
+import { check, command, done, kill, repo, until } from './lib.js'
 
 const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'arbe-houses-')))
+/** @type {NodeJS.ProcessEnv} */
 const env = { ...process.env, XDG_DATA_HOME: tmp, XDG_CONFIG_HOME: tmp, HOME: tmp }
-for (const name of ['PORT', 'DB_PATH', 'ARBE_HOUSE', 'HOST']) delete env[name]
+for (const name of ['PORT', 'DB_PATH', 'ARBE_HOUSE', 'ARBE_DESKTOP_HOUSE', 'HOST']) delete env[name]
 const started = new Set()
 process.on('exit', () => {
 	for (const pid of started)
@@ -57,16 +58,25 @@ check(refused.code === 1, 'a name is one house: creating it again is refused', r
 check(where('north').port !== where('south').port, 'each house keeps a port of its own')
 
 for (const name of ['north', 'south']) {
+	const { port, servePort } = where(name)
+	if (name === 'south') {
+		env.PORT = String(where('north').port)
+		env.SERVE_PORT = String(where('north').servePort)
+		env.ARBE_SERVER = `http://127.0.0.1:${env.PORT}`
+	}
 	const said = await arbe('start', '--house', name, '-d', '--no-runner')
 	started.add(where(name).pid)
 	check(
-		said.includes(`${name} is up at http://127.0.0.1:${where(name).port}`),
+		said.includes(`${name} is up at http://127.0.0.1:${port}`) &&
+			where(name).servePort === servePort,
 		`${name} starts in the background`,
 		said,
 	)
 }
 
 await arbe('post', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
+env.DB_PATH = path.join(tmp, 'arbe', 'houses', 'north', 'arbe.sqlite')
+env.ARBE_AGENT_OF = env.ARBE_SERVER
 const north = await arbe('threads', '--house', 'north')
 const south = await arbe('threads', '--house', 'south')
 check(
@@ -91,6 +101,25 @@ const asOwner = async (name, route, body) =>
 			body: body && JSON.stringify(body),
 		})
 	).json()
+// Save north's address in south's runner settings, then name south again without --server.
+for (const target of ['north', 'south']) {
+	const server = target === 'north' ? ['--server', env.ARBE_SERVER] : []
+	const child = command(
+		process.execPath,
+		[path.join(repo, 'bin.js'), 'runner', '--house', 'south', '--name', 'twin', ...server],
+		{
+			cwd: tmp,
+			env: { ...env, ARBE_KEY: (await asOwner(target, '/api/runners', { name: 'twin' })).key },
+		},
+	)
+	check(
+		await until(async () =>
+			(await asOwner(target, '/api/runners')).some((row) => row.name === 'twin' && row.online),
+		),
+		`the runner connects to ${target}`,
+	)
+	await kill(child)
+}
 const invited = await asOwner('south', '/api/invites', { name: 'sam' })
 check(
 	invited.serve ===

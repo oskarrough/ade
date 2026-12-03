@@ -121,7 +121,16 @@ async function startInBackground() {
 			return console.log(
 				`${one.label} is up at http://127.0.0.1:${where.port}, process ${child.pid}`,
 			)
-		if (!alive(child.pid)) throw new Error(`${one.label} stopped as it started; see ${log}`)
+		if (!alive(child.pid)) {
+			if (one.name !== 'default') {
+				for (const port of [where.port, where.servePort])
+					if (port && !(await free(port)))
+						throw new Error(
+							`${one.label} couldn't start: port ${port} from ${tilde(path.join(one.dir, 'ports.json'))} is in use; see ${log}`,
+						)
+			}
+			throw new Error(`${one.label} stopped as it started; see ${log}`)
+		}
 	}
 	throw new Error(`${one.label} hasn't come up in 30s; see ${log}`)
 }

@@ -81,6 +81,8 @@ import {
 	moveBack,
 	moveFromAde,
 	readConfig,
+	houseDir,
+	houseStore,
 	whereHouse,
 	dockerBridge,
 } from './modules.js'
@@ -166,7 +168,7 @@ const movedFromAde = moveFromAde()
 const envFile = loadEnvFile()
 
 /** One store, whatever the port */
-const file = process.env.DB_PATH || path.join(dataDir(), 'arbe.sqlite')
+const file = houseStore()
 const adeStore = path.join(path.dirname(dataDir()), 'ade', 'ade.sqlite')
 if (!process.env.DB_PATH && existsSync(adeStore) && !existsSync(file)) {
 	console.error(
@@ -615,20 +617,20 @@ const { values: flags } = parseArgs({
 	},
 })
 /** A named house keeps the ports it had, which `arbe house create` picked; the machine's first starts at 3000 */
-const was = process.env.ARBE_HOUSE ? whereHouse(file) : {}
+const assigned = houseDir() ? whereHouse() : undefined
 /** PORT, or where it was, or 3000, and up to the first free one; PORT=0 lets the system pick */
-let port = Number(process.env.PORT || was.port || 3000)
+let port = Number(assigned?.port ?? (process.env.PORT || 3000))
 const free = (candidate) =>
 	new Promise((resolve) => {
 		const probe = http.createServer().once('error', () => resolve(false))
 		probe.listen(candidate, '127.0.0.1', () => probe.close(() => resolve(true)))
 	})
-if (port) while (!(await free(port))) port++
+if (port && !assigned) while (!(await free(port))) port++
 /** The listener `tailscale serve` points at: SERVE_PORT, or the first free port after the main one; 0 when PORT is */
 /** Docker's bridge on this machine, if it has one */
 const bridge = dockerBridge()
-let servePort = Number(process.env.SERVE_PORT || was.servePort || (port && port + 1))
-if (servePort && !process.env.SERVE_PORT) while (!(await free(servePort))) servePort++
+let servePort = Number(assigned?.servePort ?? (process.env.SERVE_PORT || (port && port + 1)))
+if (servePort && !assigned && !process.env.SERVE_PORT) while (!(await free(servePort))) servePort++
 /** The line that shares this house on the tailnet, as links, invites and Settings show it */
 const serveAt = () => serveLine(servePort, process.env.ARBE_HOUSE)
 
@@ -5983,7 +5985,7 @@ function listener(serve) {
 }
 const serving = listener(true)
 /** A Serve port chosen here, not by SERVE_PORT, that something took since it was found free: the next one */
-const chosen = !process.env.SERVE_PORT
+const chosen = !assigned && !process.env.SERVE_PORT
 serving.on('error', (error) => {
 	if (chosen && servePort && /** @type {NodeJS.ErrnoException} */ (error).code === 'EADDRINUSE')
 		return serving.listen(++servePort, '127.0.0.1')

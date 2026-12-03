@@ -14,14 +14,10 @@ async function main() {
 	const at = args.findIndex((arg) => arg === '--house' || arg.startsWith('--house='))
 	if (at >= 0) {
 		const inline = args[at].startsWith('--house=')
-		process.env.ARBE_HOUSE = inline ? args[at].slice('--house='.length) : (args[at + 1] ?? '')
+		const { selectHouse } = await import('./server/modules.js')
+		selectHouse(inline ? args[at].slice('--house='.length) : args[at + 1])
 		args.splice(at, inline ? 1 : 2)
 		process.argv.splice(2, Infinity, ...args)
-		delete process.env.ARBE_SERVER
-		if (!process.env.ARBE_HOUSE) {
-			delete process.env.ARBE_HOUSE
-			throw new Error('--house needs a name: arbe house ls lists them')
-		}
 	}
 	// The desktop app's house, started by an app or a release from before `start`, which run plain bin.js
 	if (!args.length && process.env.ARBE_DESKTOP_HOUSE) {
@@ -122,11 +118,11 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 }
 await main().catch(async (error) => {
 	const { errorLine } = await import('./lib/util.js')
-	const { dataDir } = await import('./server/modules.js')
+	const { houseStore } = await import('./server/modules.js')
 	const { appendFileSync } = await import('node:fs')
 	const { inspect } = await import('node:util')
 	try {
-		const file = process.env.DB_PATH || `${dataDir()}/arbe.sqlite`
+		const file = houseStore()
 		appendFileSync(
 			`${file.replace(/\.sqlite$/, '')}.log`,
 			`${new Date().toISOString()} ${inspect(error)}\n`,

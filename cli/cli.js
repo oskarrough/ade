@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
-import { houseUrl, localServer, moveFromAde, ownerKeyHere } from '../server/modules.js'
+import { serverFor, localServer, moveFromAde, ownerKeyHere } from '../server/modules.js'
 import { copyAt, versionOf } from '../server/install.js'
 
 moveFromAde()
@@ -91,10 +91,7 @@ const {
 	values: flags,
 	positionals: [command, ...rest],
 } = parse({
-	server: {
-		type: 'string',
-		default: process.env.ARBE_SERVER || houseUrl(),
-	},
+	server: { type: 'string' },
 	thread: { type: 'string' },
 	to: { type: 'string', multiple: true },
 	thinking: { type: 'string' },
@@ -110,6 +107,8 @@ const {
 	qr: { type: 'boolean' },
 	help: { type: 'boolean', short: 'h' },
 })
+
+flags.server = serverFor(flags.server)
 
 /** The owner's key: ARBE_OWNER_KEY when given; on the server's own machine, the one beside its store */
 const ownerKey = process.env.ARBE_OWNER_KEY || (localServer(flags.server) ? ownerKeyHere() : '')

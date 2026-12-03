@@ -29,7 +29,8 @@ import {
 	configDir,
 	dataDir,
 	dockerBridge,
-	houseUrl,
+	serverFor,
+	insteadOfHouse,
 	localServer,
 	load,
 	moveFromAde,
@@ -117,6 +118,8 @@ const again = (...more) => {
 	}
 	// bin.js took --house out of the arguments; the line names it again, or it would reach the default house
 	const house = process.env.ARBE_HOUSE ? ['--house', process.env.ARBE_HOUSE] : []
+	if (!args.server && !more.includes('--server') && insteadOfHouse(server))
+		kept.push('--server', server)
 	return ['arbe runner', ...[...house, ...kept, ...more].map(quoted)].join(' ')
 }
 const stop = (message) => {
@@ -135,6 +138,10 @@ const ownerKeyGiven = process.env.ARBE_OWNER_KEY
 delete process.env.ARBE_KEY
 delete process.env.ARBE_OWNER_KEY
 delete process.env.ARBE_LENT
+// Its agents need the house's address, not the settings that bind its listeners or start its desktop house.
+if (lent)
+	for (const name of ['PORT', 'SERVE_PORT', 'HOOK_PORT', 'HOST', 'ARBE_DESKTOP_HOUSE'])
+		delete process.env[name]
 /** A saved key, with the folder and name it was saved for; the connect-runner script saves the key alone */
 const saved = (() => {
 	try {
@@ -152,9 +159,7 @@ const roots = [
 	...new Set((args.dir ?? remembered?.dirs ?? [process.cwd()]).map((dir) => path.resolve(dir))),
 ]
 const dir = roots[0]
-const server = new URL(
-	args.server ?? remembered?.server ?? (process.env.ARBE_SERVER || houseUrl('localhost')),
-).origin
+const server = new URL(serverFor(args.server, remembered?.server, 'localhost')).origin
 /** The house is on this machine, dialled by its localhost name */
 const local = localServer(server)
 // What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine,
