@@ -187,7 +187,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   bot.js                 BotSettings, Prompt (See what the bot or agent gets), ForgetBot, NewBot, botThreads, BotItem (its menu is thread-list.js threadMenu), BotCard
   thread-list.js         ThreadList, family rows, Inbox toggle, creatingBot, threadMenu,
                          ThreadCard (a row's hover card: full title, last message, live tool or error, agent and folder), GetApp (the desktop download)
-  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), VersionRows (House's version, whether it's up to date, and Update); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
+  version.js             FootUpdate (the foot's Update, which restarts straight away), WhatChanged (Settings' page), HouseVersion (House’s status, Restart and Update); updateShown, restartUpdate, updateFromDesktop for the tray's Update and restart
   feedback.js            Feedback (Settings' Send feedback pane, also opened from Cmd-K; posts to inkast)
   hover-card.js          HoverCard, HoverFrame, cards: one card frame that glides beside the hovered row, fine pointers only
   schedule.js            ScheduledTaskList (grouped by thread, folded past three), TaskLine, ThreadTasks, OfflineRunner, TaskForm (its timeline), openTaskForm,

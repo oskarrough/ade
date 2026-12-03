@@ -2366,17 +2366,6 @@ svg.ring {
 		}
 	}
 
-	[data-find='identity'] {
-		h3 {
-			margin: 0;
-			font-size: inherit;
-		}
-
-		small {
-			overflow-wrap: anywhere;
-		}
-	}
-
 	/* A section's rows: what it is and what it does on the left, its control on the right, a hairline between. */
 	section + section .rows {
 		gap: 0;
@@ -2423,6 +2412,66 @@ svg.ring {
 				}
 			}
 		}
+	}
+}
+
+.house-page {
+	header {
+		padding: var(--space-4) var(--space-2);
+		border-bottom: 1px solid var(--line);
+	}
+
+	[data-find='identity'] {
+		overflow-wrap: anywhere;
+
+		h3:first-child {
+			margin: 0;
+			font-size: var(--text);
+			line-height: var(--text-line);
+			font-weight: 600;
+			color: var(--ink);
+		}
+	}
+
+	.house-version {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin-top: var(--space-4);
+
+		> div {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-1);
+			overflow-wrap: anywhere;
+		}
+
+		.version-number {
+			margin-inline-end: var(--space-1);
+			font-size: var(--text-small);
+			color: var(--mute);
+		}
+	}
+
+	footer {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		padding-top: var(--space-2);
+	}
+
+	details {
+		margin: var(--space-2);
+		font-size: var(--text-small);
+		color: var(--mute);
+		overflow-wrap: anywhere;
+	}
+
+	[data-found] {
+		background: var(--tint);
 	}
 }
 

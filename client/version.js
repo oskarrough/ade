@@ -20,9 +20,12 @@ const INTERNAL = /nothing changes for you/i
 const version = () => server().release ?? server().commit
 /** A commit's first seven characters; a release's tag is already short */
 const shortCommit = (version) => (/^[\da-f]{40}$/.test(version) ? version.slice(0, 7) : version)
-/** `version` as shown: a global install's release tag once GitHub names it, else a commit's first seven characters */
-export const shortVersion = () =>
-	server().release ?? server().install?.tag ?? server().commit?.slice(0, 7)
+/** The house that's running: its release, or its starting commit rather than its checkout's HEAD after a pull. */
+const runningVersion = () =>
+	server().release ??
+	server().install?.tag ??
+	(server().install ? server().commit : server().startedCommit)
+const shownVersion = (value) => value && shortCommit(value).replace(/^v(?=\d)/, '')
 /** Whether the owner's restart is waiting: a server whose code changed, that has a newer release staged, or a global
  * install whose source has a newer commit; in arbe desktop, a newer app */
 const restarts = () =>
@@ -106,20 +109,17 @@ const sinceThen = (at) => (lasted(at) ? `${lasted(at)} ago` : 'just now')
  * fetched, or only that it runs its code on disk; a global install's last look at GitHub, or that it failed. A release
  * leaves update checks to the app. `checked` is the freshest last look the page knows. */
 const standing = (checked) => {
-	if (updateShown()) return updateHead()
 	const { stale, staged, install, release, checkout } = server()
-	if (stale || staged || install?.newest) return 'An update is waiting for the owner to restart'
+	if (stale || staged || install?.newest) return 'Waiting for the owner to update'
 	if (install) {
 		if (!checked) return "Hasn't checked for updates yet"
 		if (checked.error) return `Couldn't check for updates: ${checked.error}`
-		return `Up to date, checked ${sinceThen(checked.at)}`
+		return 'Up to date'
 	}
 	if (release) return 'No update waiting'
-	if (!checkout) return 'Runs the code in its checkout'
-	const { behind, at } = checkout
-	return behind
-		? `${behind} commit${behind === 1 ? '' : 's'} behind main as of ${sinceThen(at)}`
-		: `Up to date with main as of ${sinceThen(at)}`
+	if (!checkout) return 'Local checkout'
+	const { behind } = checkout
+	return behind ? `${behind} commit${behind === 1 ? '' : 's'} behind main` : 'Up to date'
 }
 
 /** Where a subject's headline ends and the quieter line under it starts: a colon or semicolon, or a comma before "and"
@@ -161,6 +161,14 @@ function UpdateButton() {
 	</button>`
 }
 
+const versions = () =>
+	[
+		runningVersion() && `House ${shownVersion(runningVersion())}`,
+		desktopVersion() && `App ${desktopVersion()}`,
+	]
+		.filter(Boolean)
+		.join(' · ')
+
 /** What changed, a page in Settings: the newest commits or the installed release's notes, grouped by day, with a dot
  * on each one this browser hadn't seen or a waiting restart brings. Opening it marks the running version seen. */
 export function WhatChanged() {
@@ -177,6 +185,7 @@ export function WhatChanged() {
 		markSeen()
 	})
 	return html`<div class="version-list">
+		<${Show} when=${versions}><p class="mute selectable">${versions}</p><//>
 		<${Show} when=${updateShown}><p class="mute">${updateHead}</p><//>
 		<ol>
 			<${For} each=${groups}>
@@ -208,10 +217,12 @@ export function WhatChanged() {
 	</div>`
 }
 
-/** House's first rows: arbe's version, the desktop's if there is one, with Update when one is waiting; and What
- * changed, which opens its page */
-export function VersionRows(props) {
+/** House's status and controls; What changed has the installed versions and their notes. */
+export function HouseVersion(props) {
 	const update = restartUpdate()
+	const restartNow = busy(() => restart())
+	const working = () =>
+		Boolean(restarting()) || update.state() === 'busy' || restartNow.state() === 'busy'
 	// Pages hear of a look only when its outcome changes, so the time comes from asking
 	const [asked, setAsked] = createSignal(null)
 	onSettled(() => {
@@ -222,31 +233,66 @@ export function VersionRows(props) {
 		const heard = server().install?.checked
 		return (asked()?.at ?? 0) > (heard?.at ?? 0) ? asked() : heard
 	}
-	return html`<li data-find="version">
-			<div>
-				<span>${() => standing(checked())}</span>
-				<small class="selectable"
-					>${() => [shortVersion() && `House ${shortVersion().replace(/^v(?=\d)/, '')}`, desktopVersion() && `App ${desktopVersion()}`].filter(Boolean).join(' · ')}</small
-				>
-			</div>
-			<${Show} when=${updateShown}>
+	const checkedAt = () => checked()?.at ?? server().checkout?.at
+	const houseUpdate = () => {
+		const { stale, staged, install, startedCommit, commit } = server()
+		if (staged) return staged
+		if (!stale) return install?.newest
+		return startedCommit && commit && startedCommit !== commit ? commit : 'local changes'
+	}
+	const versionLine = () => {
+		const app = shellUpdate() && !restarts()
+		const name = app ? 'App' : 'House'
+		const current = shownVersion(app ? desktopVersion() : runningVersion())
+		const next = shownVersion(app ? shellUpdate() : houseUpdate())
+		if (!current) return next ? `${name} update: ${next}` : ''
+		return next ? `${name} ${current} → ${next}` : `${name} ${current}`
+	}
+
+	return html`<div class="house-version" data-find="version">
+		<div>
+			<${Show} when=${versionLine}><span class="version-number selectable">${versionLine}</span><//>
+			<${Show}
+				when=${() => updateShown() && !restarting()}
+				fallback=${html`<span role="status" title=${() => (checkedAt() ? `Checked ${sinceThen(checkedAt())}` : undefined)}>${() => (restarting() === 'stopped' ? 'The server stopped: start it again with arbe start.' : restarting() ? 'Restarting…' : standing(checked()))}</span>`}
+			>
 				<button
 					type="button"
-					class="small"
+					class="primary small"
+					data-find=${() => (restarts() ? 'restart' : undefined)}
 					data-fuzz-skip
-					disabled=${() => update.state() === 'busy' || Boolean(restarting())}
+					disabled=${working}
 					onClick=${(_e) => update()}
 				>
-					<${Busy} state=${() => (restarting() ? 'busy' : update.state())}>Update<//>
+					<${Busy} state=${update.state}
+						>${() => (restarts() ? 'Restart to update' : 'Update app')}<//
+					>
 				</button>
 			<//>
-		</li>
-		<li data-find="changes">
-			<button type="button" class="row" onClick=${(_e) => props.onChanges()}>
-				<span>What changed</span>
-				<${Icon} name="next" />
+			<button
+				type="button"
+				data-find="changes"
+				class="ghost small"
+				onClick=${(_e) => props.onChanges()}
+			>
+				Changes <${Icon} name="next" />
 			</button>
-		</li>`
+		</div>
+		<${Show} when=${() => props.owner && !restarts()}>
+			<button
+				type="button"
+				class="small"
+				data-find="restart"
+				data-fuzz-skip
+				disabled=${working}
+				onClick=${(_e) => restartNow()}
+			>
+				<${Busy} state=${restartNow.state}
+					>${() => (shellUpdate() ? 'Restart house' : 'Restart')}<//
+				>
+			</button>
+		<//>
+	</div>`
 }
 
 /** Arbe desktop's tray offers Update and restart while one waits, and runs this page's own */

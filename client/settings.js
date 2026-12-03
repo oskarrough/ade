@@ -12,7 +12,7 @@ import { Popover } from './popover.js'
 import { Switch } from './dot.js'
 import { aboutModule } from './markdown.js'
 import { Icon } from './icons.js'
-import { VersionRows, WhatChanged } from './version.js'
+import { HouseVersion, WhatChanged } from './version.js'
 import { Feedback } from './feedback.js'
 import { Runners } from './runner.js'
 import { house, houseControls, joinHouse } from './desktop.js'
@@ -156,7 +156,6 @@ export function Settings() {
 			),
 		}),
 	)
-	const restartNow = busy(() => restart())
 	const picker = () =>
 		html`<div class="model-for">
 				<${Show}
@@ -217,20 +216,11 @@ export function Settings() {
 			id: 'house',
 			label: 'House',
 			find: () => [
-				{ id: 'identity', label: 'This house', text: 'name copy address server' },
+				{ id: 'identity', label: server().house || 'This house', text: 'name copy address server' },
 				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
-				{ id: 'changes', label: 'What changed', text: 'changelog news' },
+				{ id: 'changes', label: 'Changes', text: 'what changed changelog news' },
 				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
-				...(house()
-					? [
-							{
-								id: 'start-when-down',
-								label: 'Start the house automatically',
-								text: 'server auto',
-							},
-							{ id: 'log', label: 'Open house log', text: 'server crash startup' },
-						]
-					: []),
+				...(house() ? [{ id: 'log', label: 'Open house log', text: 'server crash startup' }] : []),
 				...(joinHouse
 					? [
 							{
@@ -243,92 +233,60 @@ export function Settings() {
 				{ id: 'story', label: 'Story', text: 'walkthrough' },
 			],
 			page: () =>
-				html`<ul class="rows">
-					<li data-find="identity">
-						<div>
-							<h3>${() => `${server().settings?.owner}’s house`}</h3>
-							<small class="selectable">${address}</small>
-						</div>
-						<button type="button" class="small" onClick=${(_e) => copyAddress()}>
-							<${Busy} state=${copyAddress.state}>Copy address<//>
-						</button>
-					</li>
-					<${Show} when=${() => joinHouse}>
-						<li data-find="join">
-							<div>
-								<span>Join another house</span>
-								<small>Paste the invite link a friend sent you, or a house’s address.</small>
-							</div>
-							<button type="button" class="small" onClick=${(_event) => joinHouse()}>Join…</button>
-						</li>
-					<//>
-					<${VersionRows} onChanges=${(_e) => setOpen('changes')} />
-					<${Show} when=${owns}>
-						<li data-find="restart">
-							<div>
-								<span>Restart</span>
-								<small
-									>${() =>
-										restarting() === 'stopped'
-											? 'The server stopped: it can’t restart itself here. Start it again with arbe start.'
-											: 'Stops the server and starts it again. Threads pick up where they were.'}</small
-								>
-							</div>
+				html`<div class="house-page">
+					<header>
+						<div data-find="identity">
+							<h3>${() => server().house || 'This house'}</h3>
+							<small class="mute selectable">${address}</small>
 							<button
 								type="button"
-								class="small"
-								data-fuzz-skip
-								disabled=${() => Boolean(restarting()) || restartNow.state() === 'busy'}
-								onClick=${(_e) => restartNow()}
+								class="ghost small"
+								aria-label="Copy address"
+								onClick=${(_e) => copyAddress()}
 							>
-								<${Busy} state=${() => (restarting() ? 'busy' : restartNow.state())}>Restart<//>
+								<${Busy} state=${copyAddress.state}>Copy<//>
 							</button>
-						</li>
-					<//>
-					<${Show} when=${house}>
-						<li data-find="start-when-down">
-							<div>
-								<span>Start the house automatically</span>
-								<small
-									>When nothing answers at a localhost address, Arbe starts the house on this
-									machine.</small
-								>
-							</div>
-							<${Switch}
-								on=${() => house()?.startsWhenDown}
-								title=${() => `Start the house automatically: ${house()?.startsWhenDown ? 'on' : 'off'}`}
-								onToggle=${(on) => houseControls.startWhenDown(on)}
-							/>
-						</li>
-						<li data-find="log">
-							<div>
-								<span>Open house log</span>
-								<small>What the house printed as it started, crashes included.</small>
-							</div>
-							<button type="button" class="small" onClick=${(_event) => houseControls.openLog()}>
-								Open
-							</button>
-						</li>
-					<//>
-					<${Show} when=${commandPath}>
-						<li>
-							<div>
-								<span>arbe command</span>
-								<small
-									>Installed at <code>${commandPath}</code>. If <code>command -v arbe</code> finds
-									nothing in your terminal, run <code>${commandPathHint}</code>.</small
-								>
-							</div>
-						</li>
-					<//>
-					<li data-find="story">
-						<div>
-							<span>Story</span>
-							<small>The walkthrough, with the live house around this chat.</small>
 						</div>
-						<button type="button" class="small" onClick=${(_event) => setChat(false)}>Story</button>
-					</li>
-				</ul>`,
+						<${HouseVersion} owner=${owns} onChanges=${(_e) => setOpen('changes')} />
+					</header>
+					<footer>
+						<${Show} when=${house}>
+							<button
+								type="button"
+								class="ghost small"
+								data-find="log"
+								onClick=${(_e) => houseControls.openLog()}
+							>
+								Open house log
+							</button>
+						<//>
+						<button
+							type="button"
+							class="ghost small"
+							data-find="story"
+							onClick=${(_e) => setChat(false)}
+						>
+							Story
+						</button>
+						<${Show} when=${() => joinHouse}>
+							<button
+								type="button"
+								class="ghost small"
+								data-find="join"
+								onClick=${(_e) => joinHouse()}
+							>
+								Join another house…
+							</button>
+						<//>
+					</footer>
+					<${Show} when=${commandPath}>
+						<details>
+							<summary>arbe command</summary>
+							Installed at <code>${commandPath}</code>. If <code>command -v arbe</code> finds
+							nothing in your terminal, run <code>${commandPathHint}</code>.
+						</details>
+					<//>
+				</div>`,
 		},
 		{
 			id: 'sharing',
