@@ -1,8 +1,8 @@
 /**
- * MODULES=+check, as by default: a scheduled task's check runs before each run, as the agent the run asks, with its tools and no model.
+ * MODULES=+check, as by default: a scheduled task checks automatically, as the agent the run asks, with its tools and no model.
  * Quiet, the run asks no one and is kept as checked; `post` asks, with what it found beside the instructions; `keep`
- * carries its state to the next run, across a restart; `done` ends the task; it can't schedule. A check that fails
- * three times running pauses its task, saying why.
+ * carries its state to the next check, across a restart; `done` ends the task; it can't schedule. A check that fails
+ * three times running pauses its task, saying why. Run now asks without checking.
  *
  * post, done and keep are Code Mode globals that pi-durable marks internal: this example is what tells an upgrade that
  * broke them.
@@ -16,6 +16,7 @@ import {
 	createThread,
 	dir,
 	done,
+	hookPort,
 	kill,
 	postEntry,
 	say,
@@ -26,7 +27,7 @@ import {
 	view,
 } from './lib.js'
 
-const env = { MODULES: '+check' }
+const env = { MODULES: '+check,+hooks' }
 let srv = await server(env)
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
@@ -46,13 +47,14 @@ try {
 	refused = error.message
 }
 console.log('run', n, 'after', input.runs, refused)
-if (n === 2) post('build ' + (await tools.bash({ command: 'cat build' })).output.trim())
+if (n === 2 && input.runs === 1) post('build ' + (await tools.bash({ command: 'cat build' })).output.trim())
 if (n === 3) done()
 `
 const made = await api('POST', '/api/schedule', {
 	instructions: 'look at the build',
 	thread: id,
-	every: '1h',
+	on: 'hook',
+	count: 5,
 	check: SCRIPT,
 })
 const task = made.json.id
@@ -66,7 +68,17 @@ check(
 	JSON.stringify(made.json),
 )
 
-await api('POST', '/api/schedule', { run: task })
+const event = async (task, body) => {
+	const { json } = await api('GET', `/api/threads/${id}/hooks?task=${task}`)
+	const response = await fetch(`http://127.0.0.1:${hookPort}/hooks/${task}`, {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${json.secret}` },
+		body,
+	})
+	if (!response.ok) throw new Error(await response.text())
+}
+
+await event(task, 'first build')
 const quiet = await until(async () => (await runs()).at(-1)?.checked && (await runs()).at(-1))
 check(
 	quiet.checked === 1 &&
@@ -79,7 +91,22 @@ check(
 
 writeFileSync(path.join(dir, 'build'), 'red')
 await api('POST', '/api/schedule', { run: task })
-const [posted] = await until(async () => (await posts()).length && (await posts()))
+const manual = await until(async () => {
+	const task = await listed()
+	return task?.ran === 2 && task
+})
+const [asked] = await posts()
+check(
+	asked?.data.body === 'look at the build' &&
+		asked.data.checked === undefined &&
+		manual.runs.at(-1)?.entry === asked.id,
+	'Run now asks without checking and counts as one run',
+	JSON.stringify({ asked, run: manual.runs.at(-1) }),
+)
+await answered(id, 2)
+
+await event(task, 'second build')
+const posted = await until(async () => (await posts()).find((entry) => entry.data.checked))
 const read = await until(async () =>
 	(await view(id)).entries.find(
 		(entry) => entry.data.answer && entry.data.body.includes('<check-found>'),
@@ -97,32 +124,35 @@ check(
 await kill(srv, 'SIGKILL')
 srv = await server(env)
 await until(listed)
-await api('POST', '/api/schedule', { run: task })
-await until(async () => !(await listed()), 15_000)
-const ended = (await api('GET', `/api/threads/${id}/trail`)).json
+await event(task, 'third build')
+const ended = await until(async () =>
+	(await api('GET', `/api/threads/${id}/trail`)).json.find(
+		(step) => step.task === task && step.kind === 'ended',
+	),
+)
 check(
-	(await posts()).length === 1 && JSON.stringify(ended).includes('its check said done'),
+	(await posts()).length === 2 && ended.why === 'its check said done',
 	'what it kept survives a restart, and done ends the task',
-	JSON.stringify(ended.slice(-4)),
+	JSON.stringify(ended),
 )
 
 const failing = (
 	await api('POST', '/api/schedule', {
 		instructions: 'never asked',
 		thread: id,
-		every: '1h',
+		on: 'hook',
 		check: "throw new Error('no build server')",
 	})
 ).json.id
 for (let tries = 1; tries <= 3; tries++) {
-	await api('POST', '/api/schedule', { run: failing })
+	await event(failing, `failed build ${tries}`)
 	await until(async () => (await runs(failing)).length === tries)
 }
 const stopped = await until(async () => (await listed(failing))?.paused && (await listed(failing)))
 check(
 	stopped.runs.every((run) => run.failed?.includes('no build server')) &&
 		stopped.note.includes('its check failed 3 times') &&
-		(await posts()).length === 1,
+		(await posts()).length === 2,
 	'a check that fails three times running pauses its task, saying why',
 	JSON.stringify(stopped),
 )

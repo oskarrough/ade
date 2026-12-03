@@ -1,5 +1,5 @@
 /**
- * A scheduled task's check: a script that runs before each of its runs, with no model, and decides whether the run asks
+ * A scheduled task's check: a script that runs before each automatic run, with no model, and decides whether the run asks
  * anyone. On by default, with schedule; MODULES=-check turns it off.
  *
  * A check is a Code Mode script, run as the agent the run would ask, on its runner and with its tools. It reads `input`,

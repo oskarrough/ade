@@ -37,8 +37,8 @@
  * A run, or a run skipped, is a step in its thread's
  * trail; every change tells every page (`schedule` changed). Archiving a thread cancels its tasks.
  *
- * With check on, as it is by default, a task may carry a `check` (check.js): when it comes due, run now included, it waits on the check
- * first, as the agent the run asks, and posts only if the check said `post`, with what it found beside the
+ * With check on, as it is by default, a task may carry a `check` (check.js): an automatic run waits on the check first,
+ * as the agent the run asks, and posts only if the check said `post`, with what it found beside the
  * instructions (`checked`). A quiet check is a run too, counted toward `count`, kept among its runs (quiet ones in a
  * row as one) and in the trail; one that fails is kept with why, and STRIKES in a row pause the task with a note.
  * `done` ends the task after the run.
@@ -743,7 +743,7 @@ export function server(core) {
 					const word = /** @type {any} */ (json(told.value))
 					const moved = { ...checkpoint, c: checkpoint.c + 1 }
 					// Run now runs once and keeps its schedule
-					if (word.run) return due(undefined, { sleep: moved })
+					if (word.run) return post(undefined, { sleep: moved })
 					// Edited, it does what it says now; a new schedule starts its wait, and its count, over from now
 					if (word.edit) {
 						const edited = { ...moved, ...word.edit }
@@ -1008,7 +1008,7 @@ export function server(core) {
 						check: opt(
 							str({
 								description:
-									'A Code Mode script that runs before each run, as you, with your tools and no model: `input` is {state, runs, now, event?}; post(text) has this run ask you, with text beside the instructions; done() ends the task after this run; keep(value) is input.state next time. Calling none, the run stays quiet. It cannot call schedule.',
+									'A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}; post(text) has this run ask you, with text beside the instructions; done() ends the task after this run; keep(value) is input.state next time. Calling none, the run stays quiet. It cannot call schedule.',
 							}),
 						),
 					}

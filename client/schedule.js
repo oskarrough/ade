@@ -1083,7 +1083,7 @@ ${() =>
 						spellcheck="false"
 						aria-label="Check"
 						disabled=${() => place() === 'new' && !agentTask}
-						placeholder="A script that runs before each run, with no model. post(text) asks, done() ends the task, keep(value) is input.state next time; nothing, and the run stays quiet."
+						placeholder="A script that runs before each automatic run, with no model. post(text) asks, done() ends the task, keep(value) is input.state next time; nothing, and the run stays quiet."
 						value=${task?.check ?? ''}
 					></textarea>
 					<small class="mute"
