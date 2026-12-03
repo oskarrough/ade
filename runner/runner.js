@@ -17,10 +17,12 @@ import { parseArgs } from 'node:util'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import { clampThinkingLevel, getSupportedThinkingLevels } from '@earendil-works/pi-ai/models'
 import {
+	createAgentSessionFromServices,
 	createAgentSessionServices,
 	getAgentDir,
 	resolveCliModel,
 	resolveModelScopeWithDiagnostics,
+	SessionManager,
 	SettingsManager,
 } from '@earendil-works/pi-coding-agent'
 import { dataDir, localServer, load, moveFromAde, ownerKeyHere } from '../server/modules.js'
@@ -310,14 +312,31 @@ const revision = () =>
 	providerFiles.map((file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs).join(':')
 let loaded = revision()
 async function loadModels() {
-	const { modelRuntime: models, diagnostics } = await createAgentSessionServices({ cwd: dir })
+	const services = await createAgentSessionServices({ cwd: dir })
+	const { modelRuntime: models, diagnostics } = services
 	for (const diagnostic of diagnostics)
 		if (diagnostic.type === 'error') console.log(`pi: ${diagnostic.message}`)
 	models.registerNativeProvider(echo.provider)
 	await models.refresh({ allowNetwork: false })
-	return models
+	return { services, models }
 }
-let models = await loadModels()
+const first = await loadModels()
+let models = first.models
+/**
+ * One Pi session in memory, never on disk, started as `pi` starts one and kept for the runner's life: extensions such
+ * as the Antigravity bridge serve their models only to a session that has had `session_start`. Agents' turns run on the
+ * server; a turn an extension starts here itself only reaches echo. A read-only runner starts none, since
+ * Antigravity's own tools would write past the read-only guard.
+ */
+if (!args['read-only']) {
+	const { session } = await createAgentSessionFromServices({
+		services: first.services,
+		sessionManager: SessionManager.inMemory(dir),
+		model: echo.getModel(),
+		thinkingLevel: 'off',
+	})
+	await session.bindExtensions({ onError: (error) => console.log(`pi: ${error.error}`) })
+}
 let refreshing
 async function refreshModels() {
 	if (refreshing) return refreshing
@@ -325,7 +344,7 @@ async function refreshModels() {
 	if (loaded === current) return false
 	refreshing = loadModels()
 		.then((next) => {
-			models = next
+			models = next.models
 			loaded = current
 			return true
 		})
