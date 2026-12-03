@@ -40,16 +40,30 @@ const URGENCY = (state) => {
 	return rank < 0 ? 4 : rank
 }
 
-/** A piece of work as one row: its first thread, its most urgent state, its question, and, where it unfolds, how many threads it holds */
+/** Show the live branches by default. Opening the fold brings back the quiet threads in tree order. */
 function PieceItem(props) {
+	const hidden = () => props.piece.threads.length - props.piece.preview.length
+	const root = () =>
+		props.open || props.piece.preview.length ? props.piece.root : props.piece.lead
 	return html`<${ThreadItem}
-		thread=${() => props.piece.thread}
-		state=${() => props.piece.state}
-		note=${() => props.piece.note}
-		count=${() => (props.onFold && props.piece.threads.length) || undefined}
-		open=${() => props.open}
-		onFold=${() => (props.onFold && props.piece.threads.length ? props.onFold : undefined)}
-	/>`
+			thread=${() => props.piece.root.thread}
+			state=${() => root().state}
+			note=${() => root().note}
+			statusLabel=${() => root().label}
+			count=${() => hidden() || undefined}
+			open=${() => props.open}
+			onFold=${() => (hidden() ? props.onFold : undefined)}
+		/>
+		<${For} each=${() => (props.open ? props.piece.threads : props.piece.preview)}>
+			${(member) =>
+				html`<${ThreadItem}
+					thread=${() => member.thread}
+					state=${() => member.state}
+					statusLabel=${() => member.label}
+					note=${() => member.note}
+					depth=${() => member.level}
+				/>`}
+		<//>`
 }
 
 /**
@@ -118,14 +132,14 @@ export function DetailsPage(props) {
 	const unread = (thread) =>
 		server().modules.includes('inbox')
 			? inbox.some((item) => item.kind !== 'question' && item.thread === thread.id)
-			: thread.status === 'done'
+			: ['done', 'error'].includes(thread.status)
 	/** What a thread asks of you now: `blocked`, `working`, or a failure or answer you haven't read; else `idle` */
 	const stateOf = (thread) =>
 		['blocked', 'working'].includes(thread.status) || unread(thread) ? thread.status : 'idle'
 	/**
 	 * The threads around this one as pieces of work: each thread whose parent isn't among them, with everything
-	 * under it. A piece shows its most urgent thread's state and, waiting on you, that thread's question; your move
-	 * first, then failures, what's running, what's answered, the rest, each by latest activity.
+	 * under it. Sort by the most urgent member, then by latest activity. Keep the path to each live
+	 * member visible, even when the thread that asked it has gone quiet.
 	 */
 	const pieces = createMemo(() => {
 		const list = others()
@@ -134,42 +148,57 @@ export function DetailsPage(props) {
 			list.filter((thread) => ids.has(parentOf(thread.id))),
 			(thread) => parentOf(thread.id),
 		)
-		const under = (thread, level) => [
-			{ thread, level },
-			...(children.get(thread.id) ?? []).flatMap((child) => under(child, level + 1)),
-		]
 		const questions = new Map(
 			inbox
 				.filter((item) => item.kind === 'question')
 				.toReversed()
 				.map((item) => [item.thread, item.question]),
 		)
+		const under = (thread, level) => {
+			const state = stateOf(thread)
+			const note =
+				state === 'blocked'
+					? questions.get(thread.id)?.data?.body?.trim().split('\n')[0]
+					: undefined
+			const label =
+				state === 'blocked' && thread.agents.some((agent) => agent.status === 'working')
+					? 'Still working'
+					: level && state === 'working'
+						? 'Working'
+						: undefined
+			const childrenBelow = (children.get(thread.id) ?? []).flatMap((child) =>
+				under(child, level + 1),
+			)
+			const visible =
+				['working', 'blocked', 'error'].includes(state) ||
+				childrenBelow.some((member) => member.visible)
+			return [{ thread, level, state, note, label, visible }, ...childrenBelow]
+		}
 		return list
 			.filter((thread) => !ids.has(parentOf(thread.id)))
 			.map((thread) => {
-				const threads = under(thread, 0)
-				const lead = threads
-					.map((member) => member.thread)
-					.reduce((best, member) =>
-						URGENCY(stateOf(member)) < URGENCY(stateOf(best)) ||
-						(URGENCY(stateOf(member)) === URGENCY(stateOf(best)) && member.latest > best.latest)
+				const [root, ...threads] = under(thread, 0)
+				const lead = threads.reduce(
+					(best, member) =>
+						URGENCY(member.state) < URGENCY(best.state) ||
+						(member.state === best.state && member.thread.latest > best.thread.latest)
 							? member
 							: best,
-					)
-				const asked = stateOf(lead) === 'blocked' && questions.get(lead.id)?.data?.body
+					root,
+				)
 				return {
-					thread,
-					threads: threads.slice(1),
-					state: stateOf(lead),
-					latest: Math.max(...threads.map((member) => member.thread.latest)),
-					note: asked ? asked.trim().split('\n')[0] : undefined,
+					root,
+					threads,
+					lead,
+					preview: threads.filter((member) => member.visible),
+					latest: Math.max(root.thread.latest, ...threads.map((member) => member.thread.latest)),
 				}
 			})
-			.sort((a, b) => URGENCY(a.state) - URGENCY(b.state) || b.latest - a.latest)
+			.sort((a, b) => URGENCY(a.lead.state) - URGENCY(b.lead.state) || b.latest - a.latest)
 	})
 	/** Only the live pieces; the others wait behind All threads */
-	const live = () => pieces().filter((piece) => piece.state !== 'idle')
-	/** Pieces opened on the All threads page, to show their threads */
+	const live = () => pieces().filter((piece) => piece.lead.state !== 'idle')
+	/** Pieces opened to show their quiet branches too */
 	const [unfolded, setUnfolded] = createSignal(new Set())
 	const fold = (id) =>
 		setUnfolded((open) => {
@@ -177,6 +206,12 @@ export function DetailsPage(props) {
 			if (!next.delete(id)) next.add(id)
 			return next
 		})
+	const pieceItem = (piece) =>
+		html`<${PieceItem}
+			piece=${() => piece}
+			open=${() => unfolded().has(piece.root.thread.id)}
+			onFold=${(_event) => fold(piece.root.thread.id)}
+		/>`
 	const scheduling = () => server().modules.includes('schedule')
 	return html`
 		<aside class="side thread-details" aria-label="Thread details">
@@ -192,25 +227,7 @@ export function DetailsPage(props) {
 					page() === 'prompt'
 						? html`<${Prompt} bot=${bot} thread=${id} />`
 						: html`<ul class="thread-family">
-								<${For} each=${pieces}>
-									${(piece) => html`
-										<${PieceItem}
-											piece=${() => piece}
-											open=${() => unfolded().has(piece.thread.id)}
-											onFold=${(_event) => fold(piece.thread.id)}
-										/>
-										<${Show} when=${() => unfolded().has(piece.thread.id)}>
-											<${For} each=${() => piece.threads}>
-												${(member) =>
-													html`<${ThreadItem}
-														thread=${() => member.thread}
-														state=${() => stateOf(member.thread)}
-														depth=${() => member.level}
-													/>`}
-											<//>
-										<//>
-									`}
-								<//>
+								<${For} each=${pieces}>${pieceItem}<//>
 							</ul>`}
 			>
 				<${Show}
@@ -224,7 +241,7 @@ export function DetailsPage(props) {
 					<${Show} when=${() => others().length}>
 						<h2>Threads</h2>
 						<ul class="thread-family">
-							<${For} each=${live}>${(piece) => html`<${PieceItem} piece=${() => piece} />`}<//>
+							<${For} each=${live}>${pieceItem}<//>
 							<li class="new">
 								<button
 									type="button"

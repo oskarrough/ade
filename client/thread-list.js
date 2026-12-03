@@ -362,6 +362,7 @@ export function ThreadItem(props) {
 						onDone=${(_e) => setEditing(false)}
 					/>
 				<//>
+				<${Show} when=${() => props.statusLabel}><small>${() => props.statusLabel}</small><//>
 				<${Show} when=${() => props.count}><small>${() => props.count}</small><//>
 				<${Show} when=${() => props.note}><small class="ask">${() => props.note}</small><//>
 			</a>

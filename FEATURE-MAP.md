@@ -192,7 +192,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   inbox.js               Inbox, brief, questionName, Question (a line, opened one at a time to the body and a composer that answers it), Failed, Finished, Meta, RecapLine
   reply.js               isReply: a person's own message, the one kind whose `re` answers an agent's question, shared with the server
   checkouts.js           CheckoutChoice (the picker's main or its own), CheckoutDetails (a thread's details); newThreadCheckout is in server.js
-  thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, a piece's threads folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
+  thread-details.js      DetailsPage: threads as pieces (pieces, stateOf, URGENCY, PieceItem: your move first, the question under it, live branches visible, quiet branches folded), scheduled, then Settings and Usage folded, for a thread and a bot's home
   pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
   recap.js               Recap tab: topicsOf, Topic, Page
   side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used, the list on a phone), PageTabs (tabs, or back and name when they don't fit), SidePages (the list), SideToggle
