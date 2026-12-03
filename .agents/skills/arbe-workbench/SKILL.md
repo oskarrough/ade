@@ -105,4 +105,6 @@ Check `arbe runner --docker`'s box with plain `docker` commands, never a pty har
 
 ## Packaging
 
+For the desktop app, run Go here as `mise x go@1.27.4 -- go …` from `desktop/`; this machine intentionally has no default Go version. The Windows build produces `Arbe.exe` only: the installer needs NSIS (`makensis`), which isn’t installed here.
+
 After packaging changes, prove npm and npx installs; Chord's optional `ws` peer must fit the root range.
