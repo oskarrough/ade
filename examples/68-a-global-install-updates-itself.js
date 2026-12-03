@@ -45,14 +45,14 @@ const update = async () =>
 		})
 	).stdout
 
-// bun keeps what it installed from in its global folder's package.json
+// bun keeps the branch it installed from in its global folder's package.json
 const bunHome = path.join(tmp, 'bun')
 const global = path.join(bunHome, 'install', 'global')
 const viaBun = path.join(global, 'node_modules', 'arbe')
 installAt(viaBun)
 writeFileSync(
 	path.join(global, 'package.json'),
-	JSON.stringify({ dependencies: { arbe: 'example/arbe#stable' } }),
+	JSON.stringify({ dependencies: { arbe: 'example/arbe#main' } }),
 )
 writeFileSync(path.join(global, 'bun.lock'), '{}')
 manager(path.join(bunHome, 'bin', 'bun'), viaBun)
@@ -60,9 +60,7 @@ manager(path.join(bunHome, 'bin', 'bun'), viaBun)
 let srv = await server({}, { file: path.join(viaBun, 'bin.js'), args: ['start', '--no-runner'] })
 const info = (await api('GET', '/api/server')).json
 check(
-	info.commit === before &&
-		info.install?.by === 'bun' &&
-		info.install.from === 'example/arbe#stable',
+	info.commit === before && info.install?.by === 'bun' && info.install.from === 'example/arbe#main',
 	'a bun install knows its commit and what it was installed from',
 	JSON.stringify(info.install),
 )
@@ -120,7 +118,7 @@ const terminal = (...args) =>
 	}).catch((error) => error)
 const version = await terminal('--version')
 check(
-	version.stdout === `arbe ${before.slice(0, 7)}, a bun install from example/arbe#stable\n`,
+	version.stdout === `arbe ${before.slice(0, 7)}, a bun install from example/arbe#main\n`,
 	'--version says which arbe this is, and never starts a house',
 	JSON.stringify(version),
 )
@@ -136,7 +134,7 @@ check(
 const behind = await terminal('--server', base, 'update')
 check(
 	behind.stdout?.includes(
-		`this terminal's arbe is a bun install from example/arbe#stable, on ${before.slice(0, 7)}`,
+		`this terminal's arbe is a bun install from example/arbe#main, on ${before.slice(0, 7)}`,
 	) &&
 		behind.stdout.includes(
 			`BUN_INSTALL=${bunHome} ${path.join(bunHome, 'bin', 'bun')} update -g arbe`,

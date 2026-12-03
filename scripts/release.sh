@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cuts a signed house release from origin's main and moves stable to it. See docs/releasing.md.
+# Tags a signed house release on origin's main. See docs/releasing.md.
 set -euo pipefail
 
 notes_file="${1:-}"
@@ -75,5 +75,5 @@ HOUSE_DIR= HOUSE_COMMAND= HOUSE_SCRIPT= sh desktop/house.sh verify "$files" "$ta
 git tag --annotate --cleanup=verbatim --message "$notes
 
 Signature: $signature" "$tag" "$commit"
-git push --quiet --atomic origin "refs/tags/$tag" "$commit:refs/heads/stable"
+git push --quiet --no-follow-tags origin "refs/tags/$tag"
 echo "Released main as $tag, with $(printf '%s\n' "$notes" | wc -l | tr -d ' ') changes since ${previous:-the start}"

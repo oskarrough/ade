@@ -1,6 +1,6 @@
 /**
- * A global install, by bun, npm or pnpm from GitHub, keeps up with what it was installed from: main, a branch like
- * `stable`, or the newest release (`#semver:*`). GitHub writes the commit into `.commit` as it packs the archive every
+ * A global install from GitHub keeps up with what it was installed from: `#main` for bun, `#semver:*` for npm and
+ * pnpm with the documented install lines. GitHub writes the commit into `.commit` as it packs the archive every
  * package manager downloads; a checkout's `.commit` holds the placeholder, so a checkout is never an install.
  */
 import { execFile, execFileSync } from 'node:child_process'
