@@ -18,7 +18,8 @@ export const [invited, setInvited] = createSignal(
  * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https', 'operator', 'serve', or 'service' when only a
  * Tailscale Service, which other tailnets can't reach, serves the house */
 const [reach, setReach] = createSignal({ address: '', serve: '', fix: null })
-/** The Tailscale share link the house keeps for every invite's message, and this machine's page in Tailscale's admin */
+/** The Tailscale share link the house keeps for every invite's message, and this machine's page in Tailscale's admin;
+ * null for a house with an address of its own, which nobody reaches by sharing this machine */
 const [share, setShare] = createSignal('')
 const [machine, setMachine] = createSignal('https://login.tailscale.com/admin/machines')
 /** Who holds an invite and where the house is reached, asked again each time Settings opens; the owner's to ask */
@@ -235,35 +236,37 @@ export function Sharing() {
 					<${Show} when=${() => error()}><p class="bad">${() => error()}</p><//>
 					<ol class="invite-steps" start=${() => (unreachable() ? 0 : 1)}>
 						<${Show} when=${unreachable}><${Unreachable} /><//>
-						<li data-find="share" aria-disabled=${() => String(unreachable())}>
-							Tailscale share link, so they can reach this machine
-							<form
-								onSubmit=${(event) => {
-									event.preventDefault()
-									keepShare(event.currentTarget.elements.share.value)
-								}}
-							>
-								<input
-									name="share"
-									aria-label="Tailscale share link"
-									placeholder="paste it here"
-									spellcheck="false"
-									autocomplete="off"
-									disabled=${unreachable}
-									value=${() => share()}
-									onChange=${(event) => keepShare(event.currentTarget.value)}
-								/>
-								<button
-									type="button"
-									class="small"
-									title="This machine in Tailscale: Share, then Copy share link, with Reusable on"
-									disabled=${unreachable}
-									onClick=${(_event) => window.open(machine(), '_blank', 'noopener')}
+						<${Show} when=${machine}>
+							<li data-find="share" aria-disabled=${() => String(unreachable())}>
+								Tailscale share link, so they can reach this machine
+								<form
+									onSubmit=${(event) => {
+										event.preventDefault()
+										keepShare(event.currentTarget.elements.share.value)
+									}}
 								>
-									Open Tailscale
-								</button>
-							</form>
-						</li>
+									<input
+										name="share"
+										aria-label="Tailscale share link"
+										placeholder="paste it here"
+										spellcheck="false"
+										autocomplete="off"
+										disabled=${unreachable}
+										value=${() => share()}
+										onChange=${(event) => keepShare(event.currentTarget.value)}
+									/>
+									<button
+										type="button"
+										class="small"
+										title="This machine in Tailscale: Share, then Copy share link, with Reusable on"
+										disabled=${unreachable}
+										onClick=${(_event) => window.open(machine(), '_blank', 'noopener')}
+									>
+										Open Tailscale
+									</button>
+								</form>
+							</li>
+						<//>
 						<li data-find="message" aria-disabled=${() => String(unreachable() || !message())}>
 							${() =>
 								message()

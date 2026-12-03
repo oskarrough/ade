@@ -452,7 +452,7 @@ const commands = {
 			`${name} can use every runner in this house, yours included, and their agents run as you there. Send ${name} this:\n\n${message}`,
 		)
 		if (flags.qr) console.log(`\nOr have ${name} scan their link:\n${qr(link)}`)
-		if (!share)
+		if (!share && machine)
 			console.log(
 				`\nSo they can reach this machine, share it in Tailscale at ${machine}, then add its reusable link once with \`arbe invite ${name} --share <link>\`.`,
 			)

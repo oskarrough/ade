@@ -4315,7 +4315,7 @@ const routes = /** @type {[string, Function][]} */ ([
 				serve: serveAt(),
 				fix,
 				share: settings.config.share ?? '',
-				machine: await tailscaleMachine(),
+				machine: settings.config.address ? null : await tailscaleMachine(),
 				invites: Object.entries(all).map(([name, invited]) => {
 					const key = invited.seed && inviteKey(name, invited.seed)
 					const link = key && sha256(key) === invited.key ? `${server}/#key=${key}` : null
@@ -4341,7 +4341,7 @@ const routes = /** @type {[string, Function][]} */ ([
 				fix,
 				serve: serveAt(),
 				share: settings.config.share ?? '',
-				machine: await tailscaleMachine(),
+				machine: settings.config.address ? null : await tailscaleMachine(),
 			}
 		},
 		/** Keeps the Tailscale share link that every invite's message starts with; empty forgets it */
@@ -5505,7 +5505,8 @@ async function saveShare(given) {
 	writeFileSync(settings.file, `${JSON.stringify(onDisk, null, '\t')}\n`)
 	return share
 }
-/** This machine's page in Tailscale's admin console, where its Share button is; the machines list without Tailscale */
+/** This machine's page in Tailscale's admin console, where its Share button is; the machines list without Tailscale.
+ * A house with an `address` of its own is reached there, not by sharing this machine, so it sends null instead */
 const tailscaleMachine = () =>
 	new Promise((resolve) => {
 		const machines = 'https://login.tailscale.com/admin/machines'
