@@ -138,7 +138,7 @@ modules/                 one file each, or a folder with its server.js and clien
 desktop/                 arbe desktop, a Go app on mygo (main.go, tray.go, preload.js, starting/ with its fonts, release.sh; README.md there); .github/workflows/desktop-release.yml builds its releases
 client/                  the web client, Solid 2, no build (README.md there)
   browser-modules.d.ts   type declarations for CDN imports (tldraw, diff)
-  client.html            the walkthrough and the app's page; the promises every change serves
+  client.html            the walkthrough and the app's page; starts the client and offers Reload if its modules fail to load
   client.js              root: the chat, or the live system around it
   shut-out.js            ShutOut: the page a browser or window the house doesn't let in gets, why, a field for the invite link, and where one comes from
   from-ade.js            this device's `ade.…` localStorage keys moved to `arbe.…` before anything reads them

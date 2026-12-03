@@ -3989,6 +3989,7 @@ body.resizing {
 
 	> small {
 		color: var(--danger);
+		overflow-wrap: anywhere;
 
 		&:empty {
 			display: none;

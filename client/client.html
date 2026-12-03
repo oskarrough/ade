@@ -256,6 +256,24 @@ sequenceDiagram
 
 			<div class="stage" id="stage"></div>
 		</main>
-		<script type="module" src="/client.js"></script>
+		<template id="start-failed">
+			<div class="shut-out">
+				<p role="alert">Arbe couldn’t start</p>
+				<small></small>
+				<div><button type="button" class="primary">Reload</button></div>
+			</div>
+		</template>
+		<script type="module">
+			import('/client.js').catch((error) => {
+				const failure = document.getElementById('start-failed').content.cloneNode(true)
+				const detail = String(error?.message || error)
+					.split(/[\r\n]/, 1)[0]
+					.replace(/#key=[^\s'"]+/g, '#key=…')
+				failure.querySelector('small').textContent = detail
+				failure.querySelector('button').addEventListener('click', () => location.reload())
+				document.getElementById('stage').replaceChildren(failure)
+				console.error(detail)
+			})
+		</script>
 	</body>
 </html>
