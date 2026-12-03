@@ -52,7 +52,14 @@ gh auth login --with-token   # paste the token, Enter, Ctrl+D
 gh auth setup-git
 ```
 
-Then `exit`, and run the same line without `--login`. Then `arbe invite alice --house acme`, and send her the message it prints. `arbe link --house acme` brings you in.
+Then `exit`, and run the same line without `--login`. `arbe link --house acme` brings you in.
+
+## Bringing someone in
+
+1. Invite her to your tailnet (Users → Invite), and once she's joined, add her login to `group:acme`. Now she reaches the house's address, and nothing else.
+2. `arbe invite alice --house acme`, and send her the message it prints. Its link is hers alone; opened on a device on your tailnet, it lets her in.
+
+`arbe invites --house acme` lists who holds one; `arbe uninvite alice --house acme` takes hers back at once.
 
 ## What the team can and can't reach
 
