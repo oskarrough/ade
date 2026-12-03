@@ -441,6 +441,7 @@ export const {
 		}
 		if (view.refs++ === 0) sendSocket({ sub: name })
 		return {
+			arrived: view.arrived,
 			rows: view.rows,
 			release: () => {
 				if (--view.refs > 0) return
