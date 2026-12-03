@@ -45,7 +45,14 @@ cd ~/code/acme-app
 arbe runner --house acme --docker --name acme-box --dir . --login
 ```
 
-Sign in to a model in the box's shell, exit, and run the same line without `--login`. Then `arbe invite alice --house acme`, and send her the message it prints. `arbe link --house acme` brings you in.
+Sign in to a model in the box's shell. For the team to push, give it a fine-grained GitHub token for just that repo, with Contents read and write:
+
+```sh
+gh auth login --with-token   # paste the token, Enter, Ctrl+D
+gh auth setup-git
+```
+
+Then `exit`, and run the same line without `--login`. Then `arbe invite alice --house acme`, and send her the message it prints. `arbe link --house acme` brings you in.
 
 ## What the team can and can't reach
 
