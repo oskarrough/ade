@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.19
+
+- When your house isn't running, start it or join another one, with no error screen.
+- Tick Start automatically and Arbe starts your house whenever you open the app.
+
 ## 0.1.18
 
 - On Linux, Arbe keeps its settings in ~/.config/arbe, the folder the CLI uses, and brings over what it kept in ~/.config/Arbe. A file already in arbe is never overwritten, and arbe.json, .env and your keys stay as they are. A folder named Arbe.before-move is yours to look through and delete.
