@@ -287,6 +287,8 @@ start)
 		release="$own/arbe"
 	fi
 	[ -f "$log" ] && [ "$(wc -c < "$log")" -gt 5000000 ] && mv "$log" "$log.1"
+	touch "$log" || exit 1
+	from=$(( $(wc -c < "$log") + 1 ))
 	printf '\n── %s: %s in %s\n' "$(date '+%F %T')" "$HOUSE_COMMAND" "$PWD" >> "$log"
 	# Its own session and process group, so it outlives the window and one kill reaches all of it
 	token="$(date +%s)$$"
@@ -300,9 +302,11 @@ start)
 	sleep 1
 	if ! ours; then
 		echo "The house stopped during startup. Log: $log" >&2
-		tail -n 15 "$log" >&2
+		tail -c +"$from" "$log" | tail -n 15 >&2
 		exit 1
-	elif own_arbe && [ ! -f "$release/bin.js" ]; then
+	fi
+	echo "log-from $from"
+	if own_arbe && [ ! -f "$release/bin.js" ]; then
 		echo installing
 	else
 		echo started
@@ -353,7 +357,7 @@ update)
 			echo "needs-shell ${newest% *} $need"
 			exit 0
 		fi
-		again update
+		log="$state/update.log" again update
 		echo updating
 		exit 0
 	fi

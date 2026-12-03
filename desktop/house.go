@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -161,11 +162,11 @@ func whyNotStarted(h house, err error) string {
 	first := ""
 	switch {
 	case errors.Is(err, errSlow):
-		first = "The house took too long to start. Try again. If it times out again, send feedback with the log."
+		first = "The house took too long to start."
 	case strings.Contains(said, "No folder "):
-		first = "The house's folder, " + h.dir() + ", isn't there. Create it, or change dir in house.json, then Try again."
+		first = "The house's folder, " + h.dir() + ", isn't there. Create it, or change dir in house.json."
 	case strings.Contains(said, ": not found") || strings.Contains(said, "command not found"):
-		first = "The command " + h.command() + " wasn't found in the login shell. Check that it runs in a terminal there, then Try again."
+		first = "The command " + h.command() + " wasn't found in the login shell. Check that it runs in a terminal there."
 	}
 	if first == "" {
 		return said
@@ -173,21 +174,18 @@ func whyNotStarted(h house, err error) string {
 	return first + "\n\n" + said
 }
 
-// houseLog is the log house.sh named, as a path this machine opens: on
+// logPath is the log house.sh named, as a path this machine opens: on
 // Windows, the WSL file through \\wsl.localhost.
-var houseLog string
-
-func noteLog(out string) {
+func logPath(out string) string {
 	first, _, _ := strings.Cut(out, "\n")
 	distro, file, ok := strings.Cut(first, ":")
 	if !ok || file == "" {
-		return
+		return ""
 	}
 	if runtime.GOOS == "windows" && distro != "" {
-		houseLog = `\\wsl.localhost\` + distro + strings.ReplaceAll(file, "/", `\`)
-	} else {
-		houseLog = file
+		return `\\wsl.localhost\` + distro + strings.ReplaceAll(file, "/", `\`)
 	}
+	return file
 }
 
 // houseMu keeps starts one at a time, and lets leaveHouse wait out one under
@@ -197,15 +195,15 @@ var houseMu sync.Mutex
 // startHouse starts the house unless it is set not to; true when it started
 // one, or one this app started is already starting. Otherwise the starting
 // page turns into the error page, saying why.
-func startHouse() bool {
+func startHouse(manual bool) bool {
 	houseMu.Lock()
 	defer houseMu.Unlock()
 	h := loadHouse()
 	if stoppedByHand.Load() {
-		boot.fail(stoppedNote, true)
+		boot.fail("", false)
 		return false
 	}
-	if !startAsked.Swap(false) && !h.starts() {
+	if !manual && !h.starts() {
 		boot.fail("", false)
 		return false
 	}
@@ -217,16 +215,24 @@ func startHouse() bool {
 		}
 		boot.set("Connecting to the house")
 	}
+	// The port can change hands even while WSL wakes. HTTP silence isn't an empty port.
+	if !local(origin) || listening() {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out, err := runHouse(ctx, "start", h)
-	noteLog(out)
 	if err != nil {
 		boot.fail(whyNotStarted(h, err), true)
 		return false
 	}
 	boot.Lock()
-	boot.installing = strings.HasSuffix(out, "installing")
+	if _, pos, ok := strings.Cut(out, "\nlog-from "); ok {
+		boot.log = attemptLog{path: logPath(out), began: time.Now()}
+		fmt.Sscan(pos, &boot.log.from)
+		boot.installing = strings.HasSuffix(out, "installing")
+	}
+	boot.down = false
 	boot.starting, boot.failed, boot.stopped, boot.note = true, false, false, ""
 	boot.Unlock()
 	boot.tell()
@@ -260,6 +266,8 @@ var boot bootState
 type bootState struct {
 	sync.Mutex
 	step       string
+	log        attemptLog
+	down       bool // the wait loop found the local port empty
 	installing bool // the house is fetching arbe the first time
 	starting   bool // this app started the house and waits for it
 	failed     bool
@@ -333,6 +341,7 @@ type Boot struct {
 	Platform         string `json:"platform"`
 	LastHouseVersion string `json:"lastHouseVersion,omitempty"`
 	ShellUpdate      string `json:"shellUpdate,omitempty"`
+	ManualStart      string `json:"manualStart,omitempty"`
 }
 
 func (Desktop) Boot() Boot {
@@ -351,27 +360,63 @@ func (Desktop) Boot() Boot {
 		state.Failed = true
 		state.Stopped = boot.stopped
 		state.Note = boot.note
+		if boot.down && !boot.starting {
+			switch {
+			case !houseState().StartsWhenDown:
+				state.ManualStart = "Automatic start is off."
+			case stoppedByHand.Load():
+				state.ManualStart = "You stopped the house."
+			}
+		}
 		preferences.Get("houseVersion:"+origin, &state.LastHouseVersion)
 		state.ShellUpdate = updater.AvailableVersion()
 		return state
 	}
 	if boot.installing {
 		state.Step = "Setting up the house for the first time"
-		state.Detail = lastLines(1)
+		state.Detail = boot.log.tail(1)
 		return state
 	}
 	state.Step = boot.step
 	return state
 }
 
-// lastLines is the end of the house log.
-func lastLines(n int) string {
-	data, err := os.ReadFile(houseLog)
+// The first byte this start wrote to the log, after any rotation. A house
+// already running (or not started at all) has no attempt log.
+type attemptLog struct {
+	began time.Time
+	path  string
+	from  int64
+}
+
+func (attempt attemptLog) tail(n int) string {
+	if attempt.from < 1 {
+		return ""
+	}
+	file, err := os.Open(attempt.path)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	if _, err := file.Seek(attempt.from-1, io.SeekStart); err != nil {
+		return ""
+	}
+	data, err := io.ReadAll(file)
 	if err != nil {
 		return ""
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	return strings.Join(lines[max(0, len(lines)-n):], "\n")
+}
+
+func (b *bootState) failWithLog(note string, stopped bool) {
+	b.Lock()
+	log := b.log
+	b.Unlock()
+	if tail := log.tail(10); tail != "" {
+		note += "\nLog: " + log.path + "\n\n" + tail
+	}
+	b.fail(note, stopped)
 }
 
 // houseStopped turns the starting page into the error page when the house it
@@ -392,7 +437,7 @@ func houseStopped() bool {
 	boot.Lock()
 	boot.starting, boot.installing = false, false
 	boot.Unlock()
-	boot.fail("The house stopped during startup.\nLog: "+houseLog+"\n\n"+lastLines(10), true)
+	boot.failWithLog("The house stopped during startup.", true)
 	return true
 }
 
@@ -481,16 +526,6 @@ func ownerKey() {
 	}
 }
 
-// findLog learns where the log is before anything starts, for Open house log.
-func findLog() {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		out, _ := runHouse(ctx, "status", loadHouse())
-		noteLog(out)
-	}()
-}
-
 // houseMenu is the switch, Join another house and the log, which Settings'
 // House and Cmd-K hold too. Ticking the switch while nothing
 // answers starts the house at once; to update, the page restarts it. On macOS
@@ -539,16 +574,17 @@ func setStartWhenDown(on bool) {
 	}
 	setHouse(func(s *HouseState) { s.StartsWhenDown = on })
 	if on && local(origin) {
-		go func() {
-			if !reachable() {
-				startHouse()
-			}
-		}()
+		go startHouse(false)
 	}
 }
 
 func openHouseLog() {
-	if houseLog != "" {
-		go mygo.Shell.OpenPath(houseLog)
-	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		out, _ := runHouse(ctx, "status", loadHouse())
+		if path := logPath(out); path != "" {
+			mygo.Shell.OpenPath(path)
+		}
+	}()
 }

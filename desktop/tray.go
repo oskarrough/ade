@@ -33,13 +33,8 @@ var (
 	// stoppedByHand is a house you stopped: the app doesn't start it again
 	// until you ask, with Start the house or Try again.
 	stoppedByHand atomic.Bool
-	// startAsked is Start the house, which starts it even with Start arbe
-	// when it's down turned off.
-	startAsked atomic.Bool
-	trayItems  struct{ update, restart, stop, start *mygo.MenuItem }
+	trayItems     struct{ update, restart, stop, start *mygo.MenuItem }
 )
-
-const stoppedNote = "You stopped the house. Choose Try again to start it."
 
 func makeTray() {
 	item := func(label string, click func()) *mygo.MenuItem {
@@ -287,7 +282,7 @@ func stopHouse() {
 	boot.Lock()
 	boot.starting, boot.installing = false, false
 	boot.Unlock()
-	boot.fail(stoppedNote, true)
+	boot.fail("", false)
 	setHouse(func(s *HouseState) { s.Update = false })
 	trayState(true)
 	// The window shows that arbe is stopped, rather than arbe's page waiting
@@ -309,7 +304,6 @@ func startFromTray() {
 			return
 		}
 		stoppedByHand.Store(false)
-		startAsked.Store(true)
 		setHouse(func(s *HouseState) { s.Down = false })
 		waiting.Lock()
 		on := waiting.on
@@ -317,7 +311,7 @@ func startFromTray() {
 		if on {
 			Desktop{}.TryNow()
 		} else {
-			startHouse()
+			startHouse(true)
 		}
 		time.Sleep(2 * time.Second)
 		trayState(true)

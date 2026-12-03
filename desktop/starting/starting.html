@@ -155,7 +155,9 @@
 			}
 			body.stopped .waiting-copy,
 			body:not(.stopped) .stopped-copy,
-			body:not(.stopped) #try {
+			body:not(.stopped) #try,
+			body.manual-start #try,
+			body:not(.manual-start) .manual-copy {
 				display: none;
 			}
 			p {
@@ -362,9 +364,13 @@
 				<h1 class="stopped-copy">Couldn’t start the house</h1>
 				<h1 class="waiting-copy">Waiting for the house</h1>
 				<p class="waiting-copy">Arbe will open <code class="server"></code> when it’s ready.</p>
+				<p class="manual-copy" id="manual-reason"></p>
 				<p class="house"></p>
 				<p class="detail versions"></p>
 				<p class="actions">
+					<button type="button" class="primary manual-copy" id="start-house">
+						Start the house
+					</button>
 					<button type="button" class="primary" id="try">Try again</button>
 					<button type="button" id="update-app" hidden></button>
 					<button type="button" id="feedback-toggle">Send feedback</button>
@@ -439,7 +445,11 @@
 				show($('.step'), boot.step ?? '')
 				show($('.detail'), boot.detail ?? '')
 				show($('.server'), boot.server ?? '')
+				document.body.classList.toggle('manual-start', Boolean(boot.manualStart))
 				if (boot.failed) {
+					show($('#manual-reason'), boot.manualStart ?? '')
+					$('#feedback-toggle').hidden = Boolean(boot.manualStart && !boot.note)
+					if ($('#feedback-toggle').hidden) $('#feedback-panel').hidden = true
 					const last = boot.lastHouseVersion ? ` · House last seen: ${boot.lastHouseVersion}` : ''
 					show($('.versions'), `Arbe app ${boot.app}${last}`)
 					$('#update-app').hidden = !boot.shellUpdate
@@ -467,6 +477,7 @@
 				mygo.call('Desktop.TryNow').catch(() => {})
 			})
 
+			$('#start-house').addEventListener('click', () => mygo.call('Desktop.StartHouse'))
 			$('#update-app').addEventListener('click', () => mygo.call('Desktop.InstallUpdate'))
 
 			$('#start-own').addEventListener('click', () => {

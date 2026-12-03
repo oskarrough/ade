@@ -452,8 +452,6 @@ func ask(wait time.Duration) answer {
 // it has drawn.
 func ready(wait time.Duration) bool { return ask(wait) == threads }
 
-func reachable() bool { return ask(3*time.Second) != silent }
-
 //go:embed starting
 var startingFiles embed.FS
 
@@ -524,6 +522,7 @@ func waitForServer(target string) {
 	// The page that runs Update and restart is gone until arbe is back
 	setHouse(func(s *HouseState) { s.Update = false })
 	boot.Lock()
+	boot.log, boot.down = attemptLog{}, false
 	boot.step, boot.failed, boot.stopped, boot.note, boot.installing, boot.starting = "", false, false, "", false, false
 	boot.Unlock()
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
@@ -592,21 +591,33 @@ func untilReady(home bool) (waited bool) {
 			boot.Unlock()
 		}
 		boot.set("Connecting to the house")
-		startHouse()
+		startHouse(false)
 	}
 	began := time.Now()
 	var answered time.Time
 	for checks := 1; ; checks++ {
+		wasStranger := found == stranger
 		if found = ask(checkWait(home)); found == threads {
 			break
+		}
+		down := home && found == silent && !listening()
+		boot.Lock()
+		boot.down = down
+		boot.Unlock()
+		if wasStranger && found != stranger {
+			began, answered = time.Now(), time.Time{}
+			boot.retry()
+			if down {
+				startHouse(false)
+			}
 		}
 		if boot.isStopped() {
 			select {
 			case <-time.After(2 * time.Second):
 			case <-tryNow:
 				began, answered = time.Now(), time.Time{}
-				if home && !reachable() {
-					startHouse()
+				if home {
+					startHouse(true)
 				}
 			}
 			continue
@@ -620,27 +631,33 @@ func untilReady(home bool) (waited bool) {
 			}
 			boot.set("Loading your threads")
 			if time.Since(answered) > stuck {
-				boot.fail("The house answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
+				boot.failWithLog("The house answers at "+origin+" but hasn't loaded your threads in "+stuck.String()+".", false)
 			}
 		} else {
 			answered = time.Time{}
 			boot.set("Connecting to the house")
 			boot.Lock()
+			attempting := boot.starting
+			if boot.log.began.After(began) {
+				began = boot.log.began
+			}
 			limit := unanswered
 			if boot.installing {
 				limit = installing
 			}
 			boot.Unlock()
-			if home && time.Since(began) > limit {
-				boot.fail("The house hasn't answered at "+origin+" in "+limit.String()+".\nLog: "+houseLog+"\n\n"+lastLines(10), false)
+			if down && !attempting && (!houseState().StartsWhenDown || stoppedByHand.Load()) {
+				boot.fail("", false)
+			} else if home && time.Since(began) > limit {
+				boot.failWithLog("The house hasn't answered at "+origin+" in "+limit.String()+".", false)
 			}
 		}
 		select {
 		case <-time.After(time.Second):
 		case <-tryNow:
 			began, answered = time.Now(), time.Time{}
-			if home && !reachable() {
-				startHouse()
+			if home {
+				startHouse(true)
 			}
 		}
 		if checks%2 == 0 && houseStopped() {
@@ -743,7 +760,6 @@ func main() {
 		}
 		// Alt, or F10, opens it in the window's corner
 		mygo.App.SetMenu(houseMenu())
-		findLog()
 		go watchUpdates()
 		start := startURL(*flagURL)
 		found, ok := originOf(start)
