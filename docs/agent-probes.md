@@ -18,7 +18,7 @@ for t in 1 2 3; do for p in report canvas history restart withdraw wait handsoff
 done; done
 ```
 
-Run the two sides one after the other or side by side, but not more than two at a time: a rate limit shows up as failed probes. Each log has the agents' tool calls (`calls #…`) and every message (`thread #…`); read those when a probe fails. Results move by up to two passes out of three on the same probe between rounds, so read one probe as a direction and the total as the result.
+Run the two sides one after the other or side by side, but not more than two at a time: a rate limit shows up as failed probes. Don't set `TMPDIR` inside a checkout: the scratch runner then picks up that checkout's `AGENTS.md` and the prompts are no longer comparable. Each log has the agents' tool calls (`calls #…`) and every message (`thread #…`); read those when a probe fails. Results move by up to two passes out of three on the same probe between rounds, so read one probe as a direction and the total as the result.
 
 ## The probes
 

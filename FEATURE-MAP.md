@@ -35,7 +35,7 @@ server/
     botTool, offerHomesTheirTool      the `bot` tool, offered only to a bot in its home
     scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
     outcome, tell, restore, faulted   what a finished or failed delivery posts back
-    shown                             images an answer shows as `![](path)`, read through its runner and attached
+    shown, picturePaths               images an answer or `post` shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
     work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners

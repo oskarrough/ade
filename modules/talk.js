@@ -54,10 +54,12 @@ export function server(core) {
 	const post = defineTool({
 		name: 'post',
 		description:
-			'Ask an agent. Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
+			'Ask an agent. Do not post requests to restart or update the house, or change its settings. Those are for the owner, not another agent. ' +
+			'Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
 			'Give a `thread` to ask whoever is there, with all they know there; posting to a thread that asked you something answers it. ' +
 			"A thread you didn't start answers only if its agent posts back. " +
 			"A bot posting to a thread it's in speaks there as itself, and replies stay there. " +
+			'Put `![](path)` in the body to attach a picture from your runner, as in an answer. The receiving agent sees the picture too. ' +
 			'People see posts folded; anything a person must know or do, say in your own answer.',
 		parameters: obj({
 			thread: opt(
@@ -107,20 +109,20 @@ export function server(core) {
 					'That is your own thread: answer here, or leave out `thread` to ask someone in a new one',
 				)
 			const fresh = thread === undefined
+			if (/^\$\s/.test(args.body))
+				throw new Error('Run commands with your own bash tool, not as a post')
+			if (!fresh) await core.conversation(thread)
+			const row = fresh ? undefined : await core.thread(thread)
+			const { words, images, routing } = await core.shown(api.conversationId, args.body, signal)
 			/** A new thread says who should answer, by `to` or by @mentioning bots */
 			const asks =
 				fresh && args.to === undefined
-					? mentioned(args.body, await core.botNames()).filter((bot) => bot !== name)
+					? mentioned(routing, await core.botNames()).filter((bot) => bot !== name)
 					: []
 			if (fresh && args.to === undefined && !asks.length)
 				throw new Error(
 					'Say who should answer: a bot by name, or model@runner (e.g. provider/model:level@runner).',
 				)
-			if (/^\$\s/.test(args.body))
-				throw new Error('Run commands with your own bash tool, not as a post')
-			const title = fresh ? args.title?.trim() || defaultTitle(args.body) : ''
-			if (!fresh) await core.conversation(thread)
-			const row = fresh ? undefined : await core.thread(thread)
 			// A model id several providers offer is asked of this agent's own provider, so the bill stays where it is
 			const prefer = (await agentOf(api.conversationId, key))?.model?.split('/')[0]
 			const ask = (bots) =>
@@ -138,7 +140,7 @@ export function server(core) {
 				)
 			const named = [
 				...(args.to !== undefined ? [botNamed(args.to)] : []),
-				...mentioned(args.body, bots),
+				...mentioned(routing, bots),
 			].filter((bot) => bot && bot !== name)
 			const opening = new Set(named).size > 1 && (args.to === undefined || botNamed(args.to))
 			const opener = opening ? await core.botAgent(name) : undefined
@@ -164,7 +166,7 @@ export function server(core) {
 				? { to: await ask(named) }
 				: await core.recipients(
 						thread,
-						{ author: name, body: args.body },
+						{ author: name, body: routing },
 						{
 							director: member || (!fresh && !asked),
 							explicit: asks.length
@@ -186,6 +188,8 @@ export function server(core) {
 			/** Only a thread you started answers you on its own */
 			const child = fresh || row.parent === from
 			const placing = await checkout(args.checkout, fresh, to, api.conversationId, key, signal)
+			const content = { body: words, ...(images ? { images } : {}) }
+			const title = fresh ? args.title?.trim() || defaultTitle(words) : ''
 			return core.once(`post ${api.taskId}`, 'post', async (tx) => {
 				signal?.throwIfAborted()
 				const id = thread ?? (await core.startThread(tx, title, from))
@@ -204,7 +208,7 @@ export function server(core) {
 					id,
 					{
 						author: name,
-						body: args.body,
+						...content,
 						// It speaks there as its agent in that thread, else as itself here
 						conversation: member ? row.agents[key].conversation : api.conversationId,
 						...(to.length ? { to } : {}),
@@ -220,7 +224,7 @@ export function server(core) {
 				if (asked)
 					await core.post(tx, from, {
 						author: name,
-						body: args.body,
+						...content,
 						re: [asked.id],
 						conversation: api.conversationId,
 					})

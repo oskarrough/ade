@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFile, spawn } from 'node:child_process'
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -85,6 +85,7 @@ import {
 import { DEFAULT_VOICE } from '../modules/bots.js'
 import { isReply } from '../client/reply.js'
 import { WebSocketServer } from 'ws'
+import { marked } from 'marked'
 import {
 	AGENT,
 	writtenTo,
@@ -2353,47 +2354,56 @@ const SHOWN_TYPES = {
 }
 let photon
 
-/** True at each index of `body` that falls inside a fenced code block or an inline code span */
-function codeMask(body) {
-	const mask = new Array(body.length).fill(false)
-	const mark = (re) => {
-		for (const match of body.matchAll(re))
-			for (let i = match.index; i < match.index + match[0].length; i++) mask[i] = true
-	}
-	mark(/```[\s\S]*?```/g)
-	mark(/`[^`\n]+`/g)
-	return mask
+/** Tag each occurrence so the Markdown lexer can tell a picture from the same syntax written in code. */
+function picturePaths(body) {
+	if (!body.includes('![')) return []
+	const found = []
+	const tag = `arbe-picture-${randomUUID()}-`
+	const tagged = body.replace(SHOWN, (whole, file, index) => {
+		if (/^[a-z][\w+.-]+:/i.test(file)) return whole
+		const label = `${tag}${found.length}-`
+		found.push({ whole, file, index })
+		const at = whole.lastIndexOf(file)
+		return whole.slice(0, at) + label + whole.slice(at)
+	})
+	if (!found.length) return found
+	const pictures = new Set()
+	marked.walkTokens(marked.lexer(tagged), (token) => {
+		if (token.type === 'image' && token.href.startsWith(tag))
+			pictures.add(Number(token.href.slice(tag.length).split('-', 1)[0]))
+	})
+	return found.filter((_, index) => pictures.has(index))
 }
 
 /**
- * What an answer shows: each `![](path)` to a file on its agent's machine, read through its runner and shrunk to what a
+ * What an agent's message shows: each `![](path)` to a file on its machine, read through its runner and shrunk to what a
  * model takes, becomes one of the message's images, up to 8; the words keep the rest. One it can't show says why.
+ * @param {AbortSignal} [signal]
  */
-async function shown(agent, body) {
-	const coded = codeMask(body)
-	const found = [...body.matchAll(SHOWN)].filter(
-		(match) =>
-			!/^[a-z][\w+.-]+:/i.test(match[1]) &&
-			!coded.slice(match.index, match.index + match[0].length).includes(true),
-	)
-	if (!found.length) return { words: body, images: null }
+async function shown(agent, body, signal) {
+	const found = picturePaths(body)
+	if (!found.length) return { words: body, images: null, routing: body }
 	const doc = await harness.snapshot(AgentDoc, agent, context)
 	const runner = doc?.model?.provider?.match(/^runner:(.+)$/)?.[1]
 	const home = runner && (await known())[runner]?.home
 	const env = runner && remoteEnv(runners, runner, doc.cwd)
+	const reading = signal ? { ...context, abortSignal: signal } : context
 	const images = []
-	const said = new Map()
-	for (const [whole, at] of found) {
+	let words = ''
+	let routing = ''
+	let cursor = 0
+	for (const { whole, file: at, index } of found) {
+		signal?.throwIfAborted()
 		const file = home && /^~(?=\/|$)/.test(at) ? home + at.slice(1) : at
 		const mimeType = SHOWN_TYPES[path.extname(file).toLowerCase()]
 		const image = await (async () => {
 			if (!env) return 'its runner is unknown'
 			if (!mimeType) return 'not a png, jpeg, gif, webp or bmp'
 			if (images.length === 8) return 'a message holds 8 images'
-			const info = await env.fileInfo(file, context)
+			const info = await env.fileInfo(file, reading)
 			if (info.ok !== true) return errorLine(info.error, 'show image')
 			if (info.value.size > 64 * 1024 * 1024) return 'over 64 MB'
-			const bytes = await env.readBinaryFile(file, context)
+			const bytes = await env.readBinaryFile(file, reading)
 			if (bytes.ok !== true) return errorLine(bytes.error, 'show image')
 			photon ??= createNodePhotonImages()
 			const prepared = await (await photon).prepare(bytes.value, mimeType, DEFAULT_IMAGE_LIMITS)
@@ -2401,14 +2411,18 @@ async function shown(agent, body) {
 				? { type: /** @type {const} */ ('image'), mimeType: prepared.mimeType, data: prepared.data }
 				: "it doesn't decode, or can't be shrunk to fit"
 		})().catch((error) => errorLine(error, 'show image'))
-		if (typeof image !== 'string') images.push(image)
-		said.set(whole, typeof image === 'string' ? `(couldn't show ${at}: ${image})` : '')
+		const around = body.slice(cursor, index)
+		words += around
+		routing += `${around} `
+		if (typeof image === 'string') words += `(couldn't show ${at}: ${image})`
+		else images.push(image)
+		cursor = index + whole.length
 	}
-	const words = body
-		.replace(SHOWN, (whole) => said.get(whole) ?? whole)
-		.replace(/\n{3,}/g, '\n\n')
-		.trim()
-	return { words, images: images.length ? images : null }
+	return {
+		words: (words + body.slice(cursor)).replace(/\n{3,}/g, '\n\n').trim(),
+		images: images.length ? images : null,
+		routing: routing + body.slice(cursor),
+	}
 }
 
 /** Posts what a settled input told; a submitted input Pi never placed gives its messages back */
@@ -3852,6 +3866,7 @@ const core = {
 	address,
 	whom,
 	agentOf,
+	shown,
 	agentsHere,
 	askable,
 	workingIn,
