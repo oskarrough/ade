@@ -282,7 +282,7 @@ func stopHouse() {
 	boot.Lock()
 	boot.starting, boot.installing = false, false
 	boot.Unlock()
-	boot.fail("", false)
+	boot.waitForStart()
 	setHouse(func(s *HouseState) { s.Update = false })
 	trayState(true)
 	// The window shows that arbe is stopped, rather than arbe's page waiting

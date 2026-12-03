@@ -156,7 +156,7 @@
 			body.stopped .waiting-copy,
 			body:not(.stopped) .stopped-copy,
 			body:not(.stopped) #try,
-			body.manual-start #try,
+			body.manual-start .waiting-copy,
 			body:not(.manual-start) .manual-copy {
 				display: none;
 			}
@@ -205,6 +205,16 @@
 				align-items: center;
 				gap: var(--space-2);
 				flex-wrap: wrap;
+			}
+			.manual-start .failed {
+				width: fit-content;
+				margin-inline: auto;
+			}
+			.manual-start .actions {
+				margin-top: 0;
+			}
+			.manual-start .attach {
+				margin-top: var(--space-4);
 			}
 			.choosing-view .actions {
 				justify-content: center;
@@ -364,17 +374,22 @@
 				<h1 class="stopped-copy">Couldn’t start the house</h1>
 				<h1 class="waiting-copy">Waiting for the house</h1>
 				<p class="waiting-copy">Arbe will open <code class="server"></code> when it’s ready.</p>
-				<p class="manual-copy" id="manual-reason"></p>
-				<p class="house"></p>
-				<p class="detail versions"></p>
 				<p class="actions">
 					<button type="button" class="primary manual-copy" id="start-house">
 						Start the house
 					</button>
 					<button type="button" class="primary" id="try">Try again</button>
+					<button type="button" class="ghost" id="join-another">
+						Join another house <span aria-hidden="true">›</span>
+					</button>
 					<button type="button" id="update-app" hidden></button>
 					<button type="button" id="feedback-toggle">Send feedback</button>
 				</p>
+				<p class="house"></p>
+				<label class="manual-copy attach">
+					<input type="checkbox" id="automatic-start" /> Start automatically
+				</label>
+				<p class="detail versions"></p>
 				<div class="feedback-panel" id="feedback-panel" hidden>
 					<form id="feedback-form">
 						<textarea name="message" rows="3" placeholder="What happened?"></textarea>
@@ -393,14 +408,6 @@
 					</form>
 				</div>
 				<p class="feedback-sent" id="feedback-sent" hidden>Feedback sent.</p>
-				<details>
-					<summary>Join another house</summary>
-					<form class="server-form">
-						<input name="server" spellcheck="false" aria-label="House address or invite link" />
-						<button type="submit">Connect</button>
-					</form>
-					<output></output>
-				</details>
 			</div>
 			<div class="choosing-view">
 				<h1>Choose a house</h1>
@@ -447,11 +454,14 @@
 				show($('.server'), boot.server ?? '')
 				document.body.classList.toggle('manual-start', Boolean(boot.manualStart))
 				if (boot.failed) {
-					show($('#manual-reason'), boot.manualStart ?? '')
-					$('#feedback-toggle').hidden = Boolean(boot.manualStart && !boot.note)
+					$('#automatic-start').checked = boot.startsWhenDown
+					$('#feedback-toggle').hidden = Boolean(boot.manualStart)
 					if ($('#feedback-toggle').hidden) $('#feedback-panel').hidden = true
 					const last = boot.lastHouseVersion ? ` · House last seen: ${boot.lastHouseVersion}` : ''
-					show($('.versions'), `Arbe app ${boot.app}${last}`)
+					show(
+						$('.versions'),
+						boot.manualStart ? `Arbe ${boot.app}` : `Arbe app ${boot.app}${last}`,
+					)
 					$('#update-app').hidden = !boot.shellUpdate
 					if (boot.shellUpdate) show($('#update-app'), `Update app to ${boot.shellUpdate}`)
 				}
@@ -478,6 +488,10 @@
 			})
 
 			$('#start-house').addEventListener('click', () => mygo.call('Desktop.StartHouse'))
+			$('#join-another').addEventListener('click', () => mygo.call('Desktop.JoinHouse'))
+			$('#automatic-start').addEventListener('change', (event) =>
+				mygo.call('Desktop.SetStartOnNextLaunch', event.currentTarget.checked),
+			)
 			$('#update-app').addEventListener('click', () => mygo.call('Desktop.InstallUpdate'))
 
 			$('#start-own').addEventListener('click', () => {

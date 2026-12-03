@@ -199,12 +199,7 @@ func startHouse(manual bool) bool {
 	houseMu.Lock()
 	defer houseMu.Unlock()
 	h := loadHouse()
-	if stoppedByHand.Load() {
-		boot.fail("", false)
-		return false
-	}
-	if !manual && !h.starts() {
-		boot.fail("", false)
+	if stoppedByHand.Load() || (!manual && !h.starts()) {
 		return false
 	}
 	if runtime.GOOS == "windows" {
@@ -232,7 +227,7 @@ func startHouse(manual bool) bool {
 		fmt.Sscan(pos, &boot.log.from)
 		boot.installing = strings.HasSuffix(out, "installing")
 	}
-	boot.down = false
+	boot.manualStart = false
 	boot.starting, boot.failed, boot.stopped, boot.note = true, false, false, ""
 	boot.Unlock()
 	boot.tell()
@@ -265,15 +260,15 @@ var boot bootState
 
 type bootState struct {
 	sync.Mutex
-	step       string
-	log        attemptLog
-	down       bool // the wait loop found the local port empty
-	installing bool // the house is fetching arbe the first time
-	starting   bool // this app started the house and waits for it
-	failed     bool
-	stopped    bool // local startup stopped and won't auto-retry until Try again
-	note       string
-	choosing   bool // a first launch asks whether to start a house here or join one
+	step        string
+	log         attemptLog
+	manualStart bool // deliberately waiting for Start, even if the preference changes
+	installing  bool // the house is fetching arbe the first time
+	starting    bool // this app started the house and waits for it
+	failed      bool
+	stopped     bool // local startup stopped and won't auto-retry until Try again
+	note        string
+	choosing    bool // a first launch asks whether to start a house here or join one
 }
 
 func (b *bootState) set(step string) {
@@ -286,9 +281,21 @@ func (b *bootState) set(step string) {
 	}
 }
 
+func (b *bootState) waitForStart() {
+	b.Lock()
+	changed := !b.manualStart
+	b.manualStart = true
+	b.failed, b.stopped, b.note = false, false, ""
+	b.Unlock()
+	if changed {
+		b.tell()
+	}
+}
+
 // fail turns the starting page into the error page.
 func (b *bootState) fail(note string, stopped bool) {
 	b.Lock()
+	b.manualStart = false
 	b.failed, b.stopped, b.note = true, stopped, note
 	b.Unlock()
 	b.tell()
@@ -297,6 +304,7 @@ func (b *bootState) fail(note string, stopped bool) {
 // retry switches the page back into Starting arbe immediately on click.
 func (b *bootState) retry() {
 	b.Lock()
+	b.manualStart = false
 	b.failed, b.stopped, b.note, b.step = false, false, "", "Connecting to the house"
 	b.Unlock()
 	b.tell()
@@ -341,7 +349,8 @@ type Boot struct {
 	Platform         string `json:"platform"`
 	LastHouseVersion string `json:"lastHouseVersion,omitempty"`
 	ShellUpdate      string `json:"shellUpdate,omitempty"`
-	ManualStart      string `json:"manualStart,omitempty"`
+	ManualStart      bool   `json:"manualStart,omitempty"`
+	StartsWhenDown   bool   `json:"startsWhenDown"`
 }
 
 func (Desktop) Boot() Boot {
@@ -356,18 +365,12 @@ func (Desktop) Boot() Boot {
 		state.Choosing = true
 		return state
 	}
-	if boot.failed {
+	if boot.failed || boot.manualStart {
 		state.Failed = true
 		state.Stopped = boot.stopped
 		state.Note = boot.note
-		if boot.down && !boot.starting {
-			switch {
-			case !houseState().StartsWhenDown:
-				state.ManualStart = "Automatic start is off."
-			case stoppedByHand.Load():
-				state.ManualStart = "You stopped the house."
-			}
-		}
+		state.ManualStart = boot.manualStart
+		state.StartsWhenDown = houseState().StartsWhenDown
 		preferences.Get("houseVersion:"+origin, &state.LastHouseVersion)
 		state.ShellUpdate = updater.AvailableVersion()
 		return state
@@ -566,6 +569,14 @@ func houseItem() *mygo.MenuItem {
 // setStartWhenDown turns starting the house when nothing answers on or off;
 // turned on while nothing answers, it starts it at once.
 func setStartWhenDown(on bool) {
+	Desktop{}.SetStartOnNextLaunch(on)
+	if on && local(origin) {
+		go startHouse(false)
+	}
+}
+
+// SetStartOnNextLaunch saves the preference without starting the house this time.
+func (Desktop) SetStartOnNextLaunch(on bool) {
 	h := loadHouse()
 	h.Start = &on
 	saveHouse(h)
@@ -573,9 +584,6 @@ func setStartWhenDown(on bool) {
 		startWhenDownItem.SetChecked(on)
 	}
 	setHouse(func(s *HouseState) { s.StartsWhenDown = on })
-	if on && local(origin) {
-		go startHouse(false)
-	}
 }
 
 func openHouseLog() {

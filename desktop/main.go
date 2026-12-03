@@ -522,7 +522,7 @@ func waitForServer(target string) {
 	// The page that runs Update and restart is gone until arbe is back
 	setHouse(func(s *HouseState) { s.Update = false })
 	boot.Lock()
-	boot.log, boot.down = attemptLog{}, false
+	boot.log, boot.manualStart = attemptLog{}, false
 	boot.step, boot.failed, boot.stopped, boot.note, boot.installing, boot.starting = "", false, false, "", false, false
 	boot.Unlock()
 	mygo.RunOnMain(func() { _ = win.Page().LoadURL(startingURL()) })
@@ -572,6 +572,8 @@ func untilReady(home bool) (waited bool) {
 	if !home {
 		first = 2 * time.Second
 	}
+	choose := firstLaunch
+	firstLaunch = false
 	found := ask(first)
 	switch {
 	case found == threads:
@@ -580,7 +582,7 @@ func untilReady(home bool) (waited bool) {
 	case !home:
 		boot.fail("", false)
 	case found == silent:
-		if firstLaunch && loadHouse().starts() {
+		if choose && loadHouse().starts() {
 			boot.Lock()
 			boot.choosing = true
 			boot.Unlock()
@@ -601,9 +603,11 @@ func untilReady(home bool) (waited bool) {
 			break
 		}
 		down := home && found == silent && !listening()
-		boot.Lock()
-		boot.down = down
-		boot.Unlock()
+		if !down {
+			boot.Lock()
+			boot.manualStart = false
+			boot.Unlock()
+		}
 		if wasStranger && found != stranger {
 			began, answered = time.Now(), time.Time{}
 			boot.retry()
@@ -637,7 +641,7 @@ func untilReady(home bool) (waited bool) {
 			answered = time.Time{}
 			boot.set("Connecting to the house")
 			boot.Lock()
-			attempting := boot.starting
+			attempting, manualStart := boot.starting, boot.manualStart
 			if boot.log.began.After(began) {
 				began = boot.log.began
 			}
@@ -647,8 +651,8 @@ func untilReady(home bool) (waited bool) {
 			}
 			boot.Unlock()
 			if down && !attempting && (!houseState().StartsWhenDown || stoppedByHand.Load()) {
-				boot.fail("", false)
-			} else if home && time.Since(began) > limit {
+				boot.waitForStart()
+			} else if !manualStart && home && time.Since(began) > limit {
 				boot.failWithLog("The house hasn't answered at "+origin+" in "+limit.String()+".", false)
 			}
 		}
