@@ -82,6 +82,7 @@ import {
 	moveFromAde,
 	readConfig,
 	whereHouse,
+	dockerBridge,
 } from './modules.js'
 import { DEFAULT_VOICE } from '../modules/bots.js'
 import { isReply } from '../client/reply.js'
@@ -624,6 +625,8 @@ const free = (candidate) =>
 	})
 if (port) while (!(await free(port))) port++
 /** The listener `tailscale serve` points at: SERVE_PORT, or the first free port after the main one; 0 when PORT is */
+/** Docker's bridge on this machine, if it has one */
+const bridge = dockerBridge()
 let servePort = Number(process.env.SERVE_PORT || was.servePort || (port && port + 1))
 if (servePort && !process.env.SERVE_PORT) while (!(await free(servePort))) servePort++
 /** The line that shares this house on the tailnet, as links, invites and Settings show it */
@@ -651,11 +654,15 @@ const loopbackHost = (req) => {
 	}
 }
 /** A name the page is reached by that this listener answers to: on the main one, any while HOST opens it to the network,
- * else only this machine's own; Serve's, a tailnet name or this machine's. A page on another name, as DNS rebinding
+ * else only this machine's own; Serve's, a tailnet name, this machine's or Docker's bridge, as boxes dial it. A page on another name, as DNS rebinding
  * makes one, gets nothing. */
 function answersTo(req, serve) {
 	if (loopbackHost(req)) return true
-	if (serve) return /\.ts\.net(:\d+)?$/.test(String(req.headers.host))
+	if (serve)
+		return (
+			/\.ts\.net(:\d+)?$/.test(String(req.headers.host)) ||
+			req.headers.host === `${bridge}:${servePort}`
+		)
 	return Boolean(process.env.HOST) && !loopback(process.env.HOST)
 }
 const cookie = (req, name) =>
@@ -5983,6 +5990,11 @@ serving.on('error', (error) => {
 })
 await new Promise((resolve) => serving.listen(servePort, '127.0.0.1', () => resolve(undefined)))
 servePort ||= /** @type {import('node:net').AddressInfo} */ (serving.address()).port
+// Docker boxes on this machine reach Serve, as the tailnet does, on Docker's bridge, where they can't reach the owner's port
+if (bridge)
+	listener(true)
+		.on('error', (error) => console.error(`Serve on Docker's bridge ${bridge}:`, error.message))
+		.listen(servePort, bridge)
 
 /**
  * The one listener meant for the internet, when a module takes hooks: POST /hooks/:id and nothing else, no page, no

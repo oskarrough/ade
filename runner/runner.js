@@ -28,12 +28,14 @@ import {
 import {
 	configDir,
 	dataDir,
+	dockerBridge,
 	houseUrl,
 	localServer,
 	load,
 	moveFromAde,
 	ownerKeyHere,
 	readConfig,
+	whereHouse,
 } from '../server/modules.js'
 import { box, boxLogin } from './box.js'
 import { runnerBundle, serveRunner } from './protocol.js'
@@ -280,7 +282,11 @@ if (args.docker) {
 					`A box can't have ${root}: it holds ${what}, which would make its agents you. Name the project folder:\n  ${again('--dir', '~/code/project')}`,
 				)
 	if (args.login) process.exit(boxLogin(name))
-	if (local)
+	// A box reaches the house over the network, never this machine's localhost, where it would count as the owner: a house
+	// here through its Serve port on Docker's bridge
+	const where = whereHouse()
+	const bridge = local && dockerBridge()
+	if (local && !(bridge && where.servePort && Number(new URL(server).port) === where.port))
 		stop(
 			`A box reaches the house over the network, never this machine's localhost, where it would count as the owner. Name the house's tailnet address, as Runners shows it:\n  ${again('--server', 'https://<machine>.ts.net')}`,
 		)
@@ -288,7 +294,7 @@ if (args.docker) {
 	save()
 	process.exit(
 		await box({
-			server,
+			server: bridge ? `http://${bridge}:${where.servePort}` : server,
 			name,
 			key: args.key,
 			dirs: roots,

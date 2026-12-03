@@ -21,7 +21,7 @@ Whoever uses the box spends that login. A subscription works, but it's yours the
 ## What it needs
 
 - Docker running on the box's machine. Docker Desktop works, and so does plain Docker on Linux.
-- The house's tailnet address, not `localhost`. The box comes in over the network with its runner key, like any other machine. On the house's machine, `localhost` would make it the owner, so `--docker` refuses it.
+- A way to the house over the network. The box comes in with its runner key, like any other machine, never through `localhost`, where it would count as the owner. From another machine, name the house's tailnet address. On the house's own Linux machine, `arbe runner --docker` alone will do: the box dials the house's Serve port on Docker's bridge, which the house also listens on, and which can't reach the owner's port. Elsewhere, name the tailnet address.
 - The house started with `arbe start --no-runner`, if it shares a machine you're protecting. Then the house lends no runner there.
 
 Ctrl+C stops the box and removes its container. The volume, with its logins, stays.

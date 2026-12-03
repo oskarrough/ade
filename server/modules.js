@@ -10,6 +10,7 @@ import {
 	symlinkSync,
 } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -102,6 +103,21 @@ export function whereHouse(store = process.env.DB_PATH || path.join(dataDir(), '
 		return JSON.parse(readFileSync(path.join(path.dirname(store), 'ports.json'), 'utf8'))
 	} catch {
 		return {}
+	}
+}
+
+/** Docker's bridge on this machine, where its boxes reach it, if Docker runs here; Node lists it only while a box runs */
+export function dockerBridge() {
+	try {
+		const [link] = JSON.parse(
+			execFileSync('ip', ['-j', '-4', 'addr', 'show', 'docker0'], {
+				encoding: 'utf8',
+				stdio: 'pipe',
+			}),
+		)
+		return link?.addr_info?.[0]?.local
+	} catch {
+		return undefined
 	}
 }
 
