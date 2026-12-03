@@ -72,7 +72,7 @@ Everything a page hears from the server comes over one versioned feed on `/ws`. 
 In `agents/<id>`, each of the thread's agents has three kinds of row, keyed by its conversation: `<agent>/live`, what it does now as `{run, message, tools, delivery}` (the message it's writing, each tool call with its `args`, and the delivery it answers with the messages it `held`); `<agent>/cut`, its newest compaction as `{id, model, first}` (the summary, and the first message it still reads whole), or `null`; and `<agent>/<entry id>`, each conversation entry, as far back as the thread's newest page, an image in it without its bytes. `agents/<id>?from=<message id>` reaches back to that message's turns instead, and `?from=0` to all of them. In `trail/<id>`, the thread's newest 200 trail steps, keyed by `id`, each as `GET /api/threads/:id/trail` gives it. Fetch earlier messages with `GET /api/threads/3?before=<id>&last=50`, and subscribe to `agents/3?from=<its oldest id>` for their agents' turns.
 
 ```
-GET    /api/server                     modules, settings, `me`, who the server takes you for, `client`, what a reload of the page gets,
+GET    /api/server                     modules, settings, `me`, who the server takes you for, `house`, its name when it's one of several on the machine (else null), `client`, what a reload of the page gets,
                                        `commit`, the checkout's or global install's commit (null for a release), and
                                        `install`, a global install's {by, from, tag, newest, checked}: its package manager,
                                        the line it was installed from, the release tag of its commit if it's one, the newer
@@ -83,15 +83,16 @@ GET    /api/server                     modules, settings, `me`, who the server t
 GET    /api/changes?since=<commit>     {commits: [{subject, at}]}: the commits since that one, newest first; without
                                        `since`, the newest 20; an installed release gives its release notes instead
 POST   /api/me                         with the owner key or an invite's as a bearer: answers {me} and keeps it as this browser's cookie
-POST   /api/link                       {link, local, fix, servePort}: the asker's own key as a link, to bring another
+POST   /api/link                       {link, local, fix, serve}: the asker's own key as a link, to bring another
                                        device in, the owner key for the owner, a guest's own invite's for them; at the
                                        address invites carry, or for the owner a Tailscale Service's when one serves
                                        the house, `local` at the one asked; `fix` as in GET /api/invites
-GET    /api/invites                    the owner's: {invites: [{name, at, link, message}], address, servePort, fix, share, machine}; link null for an
+GET    /api/invites                    the owner's: {invites: [{name, at, link, message}], address, serve, fix, share, machine}; link null for an
                                        invite from before links were kept; fix, while address is null, what Serve lacks:
                                        tailscale, magicdns, https, operator or serve, or `service` when only a Tailscale Service
-                                       serves the house, which friends on other tailnets can't reach
-POST   /api/invites {name, share?}     the owner's: {name, key, link, message, fix, servePort, share, machine}; inviting again replaces the key.
+                                       serves the house, which friends on other tailnets can't reach; `serve`, the line that shares it,
+                                       `tailscale serve --bg <port>`, or with `--https=<port>` for a named house (`arbe house`)
+POST   /api/invites {name, share?}     the owner's: {name, key, link, message, fix, serve, share, machine}; inviting again replaces the key.
                                        `message` is null until guests can reach the house. Optional `share` saves the Tailscale share link.
 POST   /api/share {share}              the owner's: save the Tailscale link for future invite messages, or clear it with an empty string
 DELETE /api/invites/:name              the owner's: from the next request the key opens nothing, their sockets close, their runners'
@@ -110,7 +111,7 @@ GET    /api/runners                    each runner's row, every one open to anyo
                                        true for one that last connected from `arbe runner --docker`'s box
 POST   /api/runners {name}             a key, and the commands that connect it: `arbe` with arbe, `connect` without; a name another's
                                        runner holds is refused. A guest's runner lists `by`, them
-                                       For a runner whose row has `box`, both commands end in `--docker`
+                                       For a runner whose row has `box`, both commands end in `--docker`. `address` and `serve` as in GET /api/invites
 DELETE /api/runners/:name              its maker's or the owner's; the name stays its maker's
 POST   /api/runners/:name/rename {name}  a new name, anyone's to give: what asks it follows, a connected one keeps working;
                                        a name a runner or a bot has is refused

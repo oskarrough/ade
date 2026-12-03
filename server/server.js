@@ -108,6 +108,7 @@ import {
 	stepText,
 	errorLine,
 	plainError,
+	serveLine,
 	unreachable,
 } from '../lib/util.js'
 import { addressed, serveImage } from './images.js'
@@ -623,6 +624,8 @@ if (port) while (!(await free(port))) port++
 /** The listener `tailscale serve` points at: SERVE_PORT, or the first free port after the main one; 0 when PORT is */
 let servePort = Number(process.env.SERVE_PORT || was.servePort || (port && port + 1))
 if (servePort && !process.env.SERVE_PORT) while (!(await free(servePort))) servePort++
+/** The line that shares this house on the tailnet, as links, invites and Settings show it */
+const serveAt = () => serveLine(servePort, process.env.ARBE_HOUSE)
 
 // ── Who's asking ──────────────────────────────────────────────────────────
 
@@ -4183,6 +4186,8 @@ async function serverInfo(viewer) {
 		install: install && { by: install.by, from: install.from, tag, newest: newer, checked },
 		/** Who the server takes the asker to be, for showing; it proves nothing */
 		me: viewer,
+		/** Its name, when it's one of several houses on this machine (`arbe house`); null for the machine's first */
+		house: process.env.ARBE_HOUSE || null,
 		modules: modules.map((module) => module.name),
 		off: Object.keys(defaults).filter((name) => !modules.some((module) => module.name === name)),
 		about: aboutModules,
@@ -4229,7 +4234,7 @@ const routes = /** @type {[string, Function][]} */ ([
 				link: `${address ?? origin(req)}/#key=${key}`,
 				local: `${origin(req)}/#key=${key}`,
 				fix,
-				servePort,
+				serve: serveAt(),
 			}
 		},
 		'POST /api/backup': async (req) => {
@@ -4282,7 +4287,7 @@ const routes = /** @type {[string, Function][]} */ ([
 			return {
 				...(await mintKey(String(body.name ?? ''), address ?? origin(req), body.key, user(req))),
 				address,
-				servePort,
+				serve: serveAt(),
 			}
 		},
 		'POST /api/runners/:name/rename': async (req, name) =>
@@ -4296,7 +4301,7 @@ const routes = /** @type {[string, Function][]} */ ([
 			const server = address ?? origin(req)
 			return {
 				address,
-				servePort,
+				serve: serveAt(),
 				fix,
 				share: settings.config.share ?? '',
 				machine: await tailscaleMachine(),
@@ -4323,7 +4328,7 @@ const routes = /** @type {[string, Function][]} */ ([
 				...invited,
 				message: address === null ? null : inviteMessage(invited.link),
 				fix,
-				servePort,
+				serve: serveAt(),
 				share: settings.config.share ?? '',
 				machine: await tailscaleMachine(),
 			}
@@ -6086,7 +6091,7 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 			console.log()
 			void ownerLink(`http://127.0.0.1:${listening.port}`).then(({ link, fix }) => {
 				if (link) say('open', link)
-				else say('reach', unreachable(fix, servePort, process.env.ARBE_HOUSE))
+				else say('reach', unreachable(fix, serveAt()))
 				console.log()
 			})
 		}

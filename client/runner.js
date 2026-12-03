@@ -323,8 +323,7 @@ function Commands() {
 			<${Show} when=${() => inBox() && unreachable()}>
 				<p class="mute">
 					A box reaches this house over the network, and nobody can yet. Run
-					<code>tailscale serve --bg ${() => minted().servePort}</code> here, then get the command
-					again.
+					<code>${() => minted().serve}</code> here, then get the command again.
 				</p>
 			<//>
 			<${Show} when=${() => !(inBox() && unreachable())}>
@@ -345,8 +344,8 @@ function Commands() {
 				<${Show} when=${unreachable}>
 					<p class="mute">
 						Nobody else can reach this house: it’s open only on this machine, so these commands work
-						only here. Run <code>tailscale serve --bg ${() => minted().servePort}</code> here, then
-						add the runner again for commands that work from another machine.
+						only here. Run <code>${() => minted().serve}</code> here, then add the runner again for
+						commands that work from another machine.
 					</p>
 				<//>
 			<//>

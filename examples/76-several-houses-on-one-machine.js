@@ -70,6 +70,26 @@ check(
 	link,
 )
 
+const asOwner = async (name, route, body) =>
+	(
+		await fetch(`http://127.0.0.1:${where(name).port}${route}`, {
+			method: body ? 'POST' : 'GET',
+			headers: { authorization: `Bearer ${key(name).trim()}`, 'content-type': 'application/json' },
+			body: body && JSON.stringify(body),
+		})
+	).json()
+const invited = await asOwner('south', '/api/invites', { name: 'sam' })
+check(
+	invited.serve ===
+		`tailscale serve --bg --https=${where('south').servePort} ${where('south').servePort}`,
+	"a named house's Serve line gives it an https port of its own, leaving the first house's address alone",
+	invited.serve,
+)
+check(
+	(await asOwner('south', '/api/server')).house === 'south',
+	'a house says its name, for its tab',
+)
+
 const before = await arbe('house', 'ls')
 await arbe('house', 'stop', 'north')
 const after = await arbe('house', 'ls')

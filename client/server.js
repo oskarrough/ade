@@ -498,6 +498,13 @@ export const {
 		const now = server().client
 		return Boolean(loadedWith && now && now !== loadedWith)
 	})
+	// One of several houses on a machine says which in its tab
+	createEffect(
+		() => server().house,
+		(house) => {
+			document.title = house ? `${house} · arbe` : 'arbe'
+		},
+	)
 	/** Client-only changes reload by themselves, once the tab is hidden or nobody has touched it for a minute; a server
 	 * that changed waits for Update, since its new page may need its new code */
 	createEffect(

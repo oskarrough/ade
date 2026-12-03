@@ -17,7 +17,7 @@ export const [invited, setInvited] = createSignal(
 /** Where someone on another machine reaches the house, null when nobody can, the port Serve should point at, and what
  * keeps Serve from giving an address: 'tailscale', 'magicdns', 'https', 'operator', 'serve', or 'service' when only a
  * Tailscale Service, which other tailnets can't reach, serves the house */
-const [reach, setReach] = createSignal({ address: '', servePort: 0, fix: null })
+const [reach, setReach] = createSignal({ address: '', serve: '', fix: null })
 /** The Tailscale share link the house keeps for every invite's message, and this machine's page in Tailscale's admin */
 const [share, setShare] = createSignal('')
 const [machine, setMachine] = createSignal('https://login.tailscale.com/admin/machines')
@@ -26,7 +26,7 @@ export const loadInvites = () =>
 	api('/api/invites')
 		.then((got) => {
 			setInvited(got.invites)
-			setReach({ address: got.address, servePort: got.servePort, fix: got.fix })
+			setReach({ address: got.address, serve: got.serve, fix: got.fix })
 			setShare(got.share)
 			setMachine(got.machine)
 		})
@@ -43,7 +43,7 @@ export const forgetLink = () => {
 const owns = () => me() === server().settings?.owner
 /** The address the house is shared at: Serve's for the owner, or the one a guest came by */
 export const houseAddress = () => (owns() ? reach().address : location.origin)
-const serveCommand = () => `tailscale serve --bg ${reach().servePort}`
+const serveCommand = () => reach().serve
 
 /** Why nobody else, or nobody on another tailnet, can reach the house, and the one step that fixes it */
 function Unreachable() {

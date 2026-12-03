@@ -429,10 +429,10 @@ const commands = {
 	 * drops it. Localhost's below it, or what to run when nothing else reaches the house */
 	async link() {
 		if (!ownerKey) throw new Error('No owner key here: run this on the house’s machine')
-		const { link, local, fix, servePort } = await api('POST', '/api/link')
+		const { link, local, fix, serve } = await api('POST', '/api/link')
 		console.log(link)
 		if (flags.qr) console.log(qr(link))
-		if (fix) console.log(unreachable(fix, servePort, process.env.ARBE_HOUSE))
+		if (fix) console.log(unreachable(fix, serve))
 		else if (local !== link) console.log(`On this machine: ${local}`)
 	},
 	/** The message the owner sends a friend: join the machine on Tailscale, then open the invite link; `--share` keeps
@@ -441,14 +441,12 @@ const commands = {
 		const name = rest[0]
 		if (!name)
 			throw new Error('arbe invite <name>: who you invite, as their messages will be signed')
-		const { link, message, fix, servePort, share, machine } = await api('POST', '/api/invites', {
+		const { link, message, fix, serve, share, machine } = await api('POST', '/api/invites', {
 			name,
 			...(flags.share !== undefined && { share: flags.share }),
 		})
 		if (!message) {
-			console.log(
-				`${unreachable(fix, servePort, process.env.ARBE_HOUSE)}\nThen run \`arbe invite ${name}\` again.`,
-			)
+			console.log(`${unreachable(fix, serve)}\nThen run \`arbe invite ${name}\` again.`)
 			return
 		}
 		console.log(
