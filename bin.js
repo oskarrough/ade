@@ -16,11 +16,14 @@ arbe --no-runner       start the server without lending this machine as a runner
 arbe link              on the house's machine: the link that opens it on your other devices,
                        or the one command to run first if nothing else can reach it yet
 arbe runner …          connect this machine to a server (runner --help)
+arbe house …           more houses on this machine, each its own: create, ls, start, stop (house --help)
+arbe --house name …    any of these for that house rather than the machine's first; or ARBE_HOUSE
 arbe <command> …       talk to a server: post, threads, read, update and the rest (post --help)
 arbe --version         show the version and where this copy came from
 
 Threads and the log live in $XDG_DATA_HOME/arbe (default ~/.local/share/arbe).
 Settings and runner keys live in $XDG_CONFIG_HOME/arbe (default ~/.config/arbe).
+A named house keeps both in its own folder, $XDG_DATA_HOME/arbe/houses/<name>.
 PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
 		return
 	}
@@ -30,12 +33,38 @@ PORT, HOST, DB_PATH and MODULES set the server; docs/server.md has the rest.`)
 		console.log(`arbe ${versionOf(copy)}, ${copy.what}`)
 		return
 	}
+	// --house <name> means that house for the server, the CLI and a runner alike: its folder, its port. Given here, it
+	// wins over an ARBE_SERVER the shell inherited, as an agent's does from its runner.
+	const at = args.findIndex((arg) => arg === '--house' || arg.startsWith('--house='))
+	if (at >= 0) {
+		const inline = args[at].startsWith('--house=')
+		process.env.ARBE_HOUSE = inline ? args[at].slice('--house='.length) : (args[at + 1] ?? '')
+		args.splice(at, inline ? 1 : 2)
+		process.argv.splice(2, Infinity, ...args)
+		delete process.env.ARBE_SERVER
+		if (!process.env.ARBE_HOUSE) {
+			delete process.env.ARBE_HOUSE
+			throw new Error('--house needs a name: arbe house ls lists them')
+		}
+	}
+	if (process.env.ARBE_HOUSE && args[0] !== 'house') {
+		const { existsSync } = await import('node:fs')
+		const { houseDir } = await import('./server/modules.js')
+		const dir = houseDir()
+		if (dir && !existsSync(dir)) {
+			const name = process.env.ARBE_HOUSE
+			// so the log below goes to the first house's folder, not a new one under the mistyped name
+			delete process.env.ARBE_HOUSE
+			throw new Error(`there's no house called ${name} here; arbe house create ${name} makes one`)
+		}
+	}
 	// Every start, the house's own after a crash or a restart included, and every command: a checkout brought up to a
 	// commit with a new package would otherwise stop on importing it
 	const { installed } = await import('./server/install.js')
 	const failed = await installed(import.meta.dirname, 'start')
 	if (failed) throw new Error(`arbe didn't start, since ${failed}`)
-	if (args[0] === 'runner' && args[1] !== 'rename') {
+	if (args[0] === 'house') await import('./cli/house.js')
+	else if (args[0] === 'runner' && args[1] !== 'rename') {
 		process.argv.splice(2, 1)
 		await import('./runner/runner.js')
 	} else {

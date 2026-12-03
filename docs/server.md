@@ -33,6 +33,23 @@ On a server, install arbe as a command, `npm i -g --allow-git=all 'github:oskarr
 
 [SECURITY.md](../SECURITY.md) says who gets in and what they can do. To let in your other devices and friends, point `tailscale serve` at the port the server prints marked `serve`, never the first one, then bring each of your devices in with the owner link and each friend with an invite, from Settings' Sharing or `arbe link` and `arbe invite`. When a Tailscale Service serves the house as well, the owner's links and runner commands use the Service's name, while invites keep the machine's, since a friend on another tailnet can't reach a Service; with only a Service, Sharing says to serve the machine too. The server prints the owner link as it starts, marked `open`, and until another machine can reach it, the one command that fixes that, marked `reach`. Your name is `owner` in arbe.json, or else your login on the server's machine.
 
+## Several houses on one machine
+
+One machine can host several houses side by side, say one for each team you lend a machine to. Each has its own threads, settings, owner key, invites and runners, and none of them sees another. The house plain `arbe` starts is the machine's first; the others have names.
+
+```sh
+arbe house create team-a                 # its folder, and two ports it keeps
+arbe house start team-a --no-runner      # in the background; `arbe --house team-a` keeps it in this terminal
+arbe house ls                            # which are up, where, and their folders
+arbe link --house team-a                 # you, into it as its owner
+arbe invite sam --house team-a           # and anyone else
+arbe house stop team-a
+```
+
+Every arbe command takes `--house <name>`, or `ARBE_HOUSE` from the environment: the server, the CLI and `arbe runner` alike. A named house keeps everything in `~/.local/share/arbe/houses/<name>` (under `$XDG_DATA_HOME`), its `arbe.json` and `.env` included, and listens on the ports `create` picked, by tens from 3100. To share one, `create` prints its line, `tailscale serve --bg --https=3101 3101`: it gets an address of its own, `https://<machine>.<tailnet>.ts.net:3101`, and leaves the first house's alone. Settings' Sharing and Runners still suggest the plain `tailscale serve --bg <port>` line, which would take the first house's address; use the one `create` and `arbe link --house` print.
+
+Whoever you invite into any house reaches this machine on your tailnet, so they see each house's door, though only an invite opens one. A runner on this machine, the house's own included, runs everyone's agents as you; start a lent house with `--no-runner` and let its people bring their own.
+
 ## Settings
 
 Settings live in `~/.config/arbe/arbe.json` (or under `$XDG_CONFIG_HOME`), wherever you start. For example, to turn web search on and talk off:

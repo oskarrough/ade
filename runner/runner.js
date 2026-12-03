@@ -26,7 +26,9 @@ import {
 	SettingsManager,
 } from '@earendil-works/pi-coding-agent'
 import {
+	configDir,
 	dataDir,
+	houseUrl,
 	localServer,
 	load,
 	moveFromAde,
@@ -79,7 +81,7 @@ if (args.help) {
   Once it connects, \`arbe runner --name <name>\` alone starts it again with the same
   --server, --dir and --docker; a flag you give replaces the one it remembers.
 
-  --server url      server to dial (ARBE_SERVER or http://localhost:3000)
+  --server url      server to dial (ARBE_SERVER, else this machine's house, --house's or its first)
   --name name       runner's name, how threads address it (this folder's name)
   --dir folder      folder threads start in (current folder); repeat to suggest more
   --discover-dirs   offer git and jj checkouts beneath the folders
@@ -118,7 +120,7 @@ const stop = (message) => {
 	process.exit(1)
 }
 moveFromAde()
-const config = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'arbe')
+const config = configDir()
 const keyFile = args['key-file'] || path.join(config, `key.${name}`)
 const lent = Boolean(process.env.ARBE_LENT)
 /** Started by an updater that can update it: an updater from before the rename, which never updates itself, says so as ADE_LAUNCHER */
@@ -147,12 +149,14 @@ const roots = [
 ]
 const dir = roots[0]
 const server = new URL(
-	args.server ?? remembered?.server ?? (process.env.ARBE_SERVER || 'http://localhost:3000'),
+	args.server ?? remembered?.server ?? (process.env.ARBE_SERVER || houseUrl('localhost')),
 ).origin
 /** The house is on this machine, dialled by its localhost name */
 const local = localServer(server)
-// What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine
+// What agents run carries the server they work for, so it can tell their requests from the owner's on the same machine,
+// and so their `arbe` talks to the house they work in, not whichever one this machine starts first
 process.env.ARBE_AGENT_OF = server
+process.env.ARBE_SERVER = server
 /**
  * The keys to try, in turn: one given by flag or file alone; else the one saved for this name on this server, then
  * ARBE_KEY. A key saved for another server is never tried, and one saved before keys named their server comes after

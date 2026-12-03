@@ -69,13 +69,48 @@ const alive = (pid) => {
 	}
 }
 
-/** $XDG_CONFIG_HOME/arbe/.env, loaded into process.env at start-up if it exists; a shell var wins. Returns its path once loaded, otherwise nothing. */
-export function loadEnvFile() {
-	const file = path.join(
-		process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
-		'arbe',
-		'.env',
+/** arbe.json, .env and runner keys: $XDG_CONFIG_HOME/arbe, or the folder of the house ARBE_HOUSE names */
+export function configDir() {
+	return (
+		houseDir() ||
+		path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'arbe')
 	)
+}
+
+/** Where this machine's houses other than its first live, a folder each */
+export const housesDir = () =>
+	path.join(
+		process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'),
+		'arbe',
+		'houses',
+	)
+
+/** A house's name: lowercase letters, digits and dashes, so it's its folder and its tailnet name too */
+export const houseName = /^[a-z0-9][a-z0-9-]{0,40}$/
+
+/** The folder of the house ARBE_HOUSE names, which holds its store, settings and keys; '' for the machine's first */
+export function houseDir(name = process.env.ARBE_HOUSE) {
+	if (!name || name === 'default') return ''
+	if (!houseName.test(name))
+		throw new Error(`${name} isn't a house name: lowercase letters, digits and dashes`)
+	return path.join(housesDir(), name)
+}
+
+/** Where the house beside this store last listened, which it writes each start: `{port, servePort, pid}` */
+export function whereHouse(store = process.env.DB_PATH || path.join(dataDir(), 'arbe.sqlite')) {
+	try {
+		return JSON.parse(readFileSync(path.join(path.dirname(store), 'ports.json'), 'utf8'))
+	} catch {
+		return {}
+	}
+}
+
+/** The house's address on this machine: where it last listened, or 3000 */
+export const houseUrl = (host = '127.0.0.1') => `http://${host}:${whereHouse().port || 3000}`
+
+/** arbe.json's folder's .env, loaded into process.env at start-up if it exists; a shell var wins. Returns its path once loaded, otherwise nothing. */
+export function loadEnvFile() {
+	const file = path.join(configDir(), '.env')
 	if (!existsSync(file)) return undefined
 	process.loadEnvFile(file)
 	return file
@@ -94,19 +129,18 @@ export function ownerKeyHere() {
 	}
 }
 
-/** Default store and log folder: $XDG_DATA_HOME/arbe */
+/** Default store and log folder: $XDG_DATA_HOME/arbe, or the folder of the house ARBE_HOUSE names */
 export function dataDir() {
-	const dir = path.join(
-		process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'),
-		'arbe',
-	)
+	const dir =
+		houseDir() ||
+		path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'arbe')
 	mkdirSync(dir, { recursive: true })
 	return dir
 }
 
 /** arbe.json: its settings, which env vars override */
 export async function readConfig() {
-	const dir = path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'arbe')
+	const dir = configDir()
 	mkdirSync(dir, { recursive: true })
 	const file = path.join(dir, 'arbe.json')
 	const text = await readFile(file, 'utf8').catch((error) => {

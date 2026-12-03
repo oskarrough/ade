@@ -81,6 +81,7 @@ import {
 	moveBack,
 	moveFromAde,
 	readConfig,
+	whereHouse,
 } from './modules.js'
 import { DEFAULT_VOICE } from '../modules/bots.js'
 import { isReply } from '../client/reply.js'
@@ -609,8 +610,10 @@ const { values: flags } = parseArgs({
 		'no-runner': { type: 'boolean', default: false },
 	},
 })
-/** PORT, or 3000, and up to the first free one; PORT=0 lets the system pick */
-let port = Number(process.env.PORT || 3000)
+/** A named house keeps the ports it had, which `arbe house create` picked; the machine's first starts at 3000 */
+const was = process.env.ARBE_HOUSE ? whereHouse(file) : {}
+/** PORT, or where it was, or 3000, and up to the first free one; PORT=0 lets the system pick */
+let port = Number(process.env.PORT || was.port || 3000)
 const free = (candidate) =>
 	new Promise((resolve) => {
 		const probe = http.createServer().once('error', () => resolve(false))
@@ -618,7 +621,7 @@ const free = (candidate) =>
 	})
 if (port) while (!(await free(port))) port++
 /** The listener `tailscale serve` points at: SERVE_PORT, or the first free port after the main one; 0 when PORT is */
-let servePort = Number(process.env.SERVE_PORT || (port && port + 1))
+let servePort = Number(process.env.SERVE_PORT || was.servePort || (port && port + 1))
 if (servePort && !process.env.SERVE_PORT) while (!(await free(servePort))) servePort++
 
 // ── Who's asking ──────────────────────────────────────────────────────────
@@ -6057,9 +6060,15 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 				: [host === '::1' ? '[::1]' : host]
 		// Keep listening on IPv6 localhost without printing a second local URL.
 		if (process.env.HOST || host !== '::1') {
+			// Where it listens, for the CLI and `arbe house ls`
+			writeFileSync(
+				path.join(path.dirname(file), 'ports.json'),
+				JSON.stringify({ port: listening.port, servePort, pid: process.pid }),
+			)
 			const urls = addresses.map((address) => `http://${address}:${listening.port}`)
 			console.log(`arbe  ${urls.join('\n     ')}`)
 			console.log()
+			if (process.env.ARBE_HOUSE) say('house', process.env.ARBE_HOUSE)
 			say('config', tilde(settings.file))
 			say('data', tilde(file))
 			if (envFile) say('env', tilde(envFile))
@@ -6077,7 +6086,7 @@ for (const host of process.env.HOST ? [process.env.HOST] : ['127.0.0.1', '::1'])
 			console.log()
 			void ownerLink(`http://127.0.0.1:${listening.port}`).then(({ link, fix }) => {
 				if (link) say('open', link)
-				else say('reach', unreachable(fix, servePort))
+				else say('reach', unreachable(fix, servePort, process.env.ARBE_HOUSE))
 				console.log()
 			})
 		}

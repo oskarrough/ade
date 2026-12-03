@@ -1,0 +1,93 @@
+/**
+ * One machine runs several houses side by side, each with its own threads, owner key and port, and every arbe command
+ * reaches the one `--house` names: `arbe house create` makes one, `start` and `stop` run it in the background, `ls`
+ * says which are up
+ */
+import { execFile } from 'node:child_process'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { check, done, repo } from './lib.js'
+
+const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'arbe-houses-')))
+const env = { ...process.env, XDG_DATA_HOME: tmp, XDG_CONFIG_HOME: tmp, HOME: tmp }
+for (const name of ['PORT', 'DB_PATH', 'ARBE_HOUSE', 'HOST']) delete env[name]
+const started = new Set()
+process.on('exit', () => {
+	for (const pid of started)
+		try {
+			process.kill(pid, 'SIGKILL')
+		} catch {}
+	rmSync(tmp, { recursive: true, force: true })
+})
+
+const arbe = async (...args) => {
+	const { stdout } = await promisify(execFile)(
+		process.execPath,
+		[path.join(repo, 'bin.js'), ...args],
+		{
+			cwd: tmp,
+			env,
+			timeout: 40_000,
+		},
+	)
+	return stdout
+}
+const where = (name) =>
+	JSON.parse(readFileSync(path.join(tmp, 'arbe', 'houses', name, 'ports.json'), 'utf8'))
+
+await arbe('house', 'create', 'north')
+await arbe('house', 'create', 'south')
+const refused = await arbe('house', 'create', 'north').catch((error) => error)
+check(refused.code === 1, 'a name is one house: creating it again is refused', refused.stdout)
+check(where('north').port !== where('south').port, 'each house keeps a port of its own')
+
+for (const name of ['north', 'south']) {
+	const said = await arbe('house', 'start', name, '--no-runner')
+	started.add(where(name).pid)
+	check(
+		said.includes(`${name} is up at http://127.0.0.1:${where(name).port}`),
+		`${name} starts in the background`,
+		said,
+	)
+}
+
+await arbe('post', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
+const north = await arbe('threads', '--house', 'north')
+const south = await arbe('threads', '--house', 'south')
+check(
+	north.includes('about the north') && !south.includes('about the north'),
+	"a thread in one house isn't in the other",
+	`${north}\n${south}`,
+)
+const key = (name) => readFileSync(path.join(tmp, 'arbe', 'houses', name, 'owner.key'), 'utf8')
+check(key('north') !== key('south'), 'each house has its own owner key')
+const link = await arbe('link', '--house', 'south')
+check(
+	link.includes(`http://127.0.0.1:${where('south').port}/#key=${key('south').trim()}`),
+	"the owner link is the named house's own",
+	link,
+)
+
+const before = await arbe('house', 'ls')
+await arbe('house', 'stop', 'north')
+const after = await arbe('house', 'ls')
+const row = (list, name) => list.split('\n').find((line) => line.startsWith(`${name} `)) ?? ''
+check(
+	/ up /.test(row(before, 'north')) &&
+		/ down /.test(row(after, 'north')) &&
+		/ up /.test(row(after, 'south')),
+	'ls says which are up, and stopping one leaves the other running',
+	`${before}\n${after}`,
+)
+await arbe('house', 'stop', 'south')
+
+await arbe('house', 'start', 'north', '--no-runner')
+started.add(where('north').pid)
+check(
+	(await arbe('threads', '--house', 'north')).includes('about the north'),
+	'a house started again has its threads, on the port it kept',
+)
+await arbe('house', 'stop', 'north')
+done()

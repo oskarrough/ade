@@ -7,12 +7,12 @@ import os from 'node:os'
 import path from 'node:path'
 import WebSocket from 'ws'
 import { renderUnicodeCompact } from 'uqr'
-import { localServer, moveFromAde, ownerKeyHere } from '../server/modules.js'
+import { houseUrl, localServer, moveFromAde, ownerKeyHere } from '../server/modules.js'
 import { copyAt, versionOf } from '../server/install.js'
 
 moveFromAde()
 
-const usage = `arbe [--server url] <command>
+const usage = `arbe [--server url | --house name] <command>
 
   You write as whoever the server takes you for: the owner on its own machine, by the key beside its
   store, your login through tailscale serve, or the owner anywhere with ARBE_OWNER_KEY set to the key
@@ -93,7 +93,7 @@ const {
 } = parse({
 	server: {
 		type: 'string',
-		default: process.env.ARBE_SERVER || 'http://127.0.0.1:3000',
+		default: process.env.ARBE_SERVER || houseUrl(),
 	},
 	thread: { type: 'string' },
 	to: { type: 'string', multiple: true },
@@ -432,7 +432,7 @@ const commands = {
 		const { link, local, fix, servePort } = await api('POST', '/api/link')
 		console.log(link)
 		if (flags.qr) console.log(qr(link))
-		if (fix) console.log(unreachable(fix, servePort))
+		if (fix) console.log(unreachable(fix, servePort, process.env.ARBE_HOUSE))
 		else if (local !== link) console.log(`On this machine: ${local}`)
 	},
 	/** The message the owner sends a friend: join the machine on Tailscale, then open the invite link; `--share` keeps
@@ -446,7 +446,9 @@ const commands = {
 			...(flags.share !== undefined && { share: flags.share }),
 		})
 		if (!message) {
-			console.log(`${unreachable(fix, servePort)}\nThen run \`arbe invite ${name}\` again.`)
+			console.log(
+				`${unreachable(fix, servePort, process.env.ARBE_HOUSE)}\nThen run \`arbe invite ${name}\` again.`,
+			)
 			return
 		}
 		console.log(
