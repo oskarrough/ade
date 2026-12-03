@@ -180,26 +180,29 @@ export function Inbox() {
 	`
 }
 
-/** An item's first line: its thread as the link that opens it, who, when, and the way to put it aside */
+/** An item's first line: its thread as the link that opens it, who, when, and the way to put it aside; under a row,
+ * which already names the thread and when, only who */
 function Meta(props) {
 	const thread = untrack(() => props.item.thread)
 	return html`
 		<small class="meta">
 			${() => props.children}
-			<span class="title"
-				><a
-					class="thread-link"
-					href=${hrefOf(thread)}
-					onClick=${(event) => followThread(event, thread)}
-					>${() => titleOf(thread)}</a
-				>,</span
+			<${Show} when=${() => !props.row}>
+				<span class="title"
+					><a
+						class="thread-link"
+						href=${hrefOf(thread)}
+						onClick=${(event) => followThread(event, thread)}
+						>${() => titleOf(thread)}</a
+					>,</span
+				> <//
 			><span
 				title=${() => props.data.author}
 				style=${() => tintOf(homeOf(props.data)) || (isPerson(props.data.author) ? colorOf(props.data.author) : '')}
 				>${() => authorLabel(props.data.author)}</span
-			>${() => props.says ?? ''}${', '}<${Stamp}
-				time=${() => props.data.createdAt && Date.parse(props.data.createdAt)}
-			/>
+			>${() => props.says ?? ''}<${Show} when=${() => !props.row}
+				>${', '}<${Stamp} time=${() => props.data.createdAt && Date.parse(props.data.createdAt)}
+			/><//>
 			<button
 				type="button"
 				class="ghost small dismiss"
@@ -246,6 +249,7 @@ function Question(props) {
 				<${Meta}
 					item=${() => props.item}
 					data=${data}
+					row
 					says=" asks"
 					dismiss="Close this question without answering it"
 				/>
@@ -287,7 +291,7 @@ function Finished(props) {
 	const data = () => props.item.message.data
 	const [open, setOpen] = createSignal(false)
 	return html`
-		<li class="finished" data-thread=${thread}>
+		<li class=${() => ({ finished: true, open: open() })} data-thread=${thread}>
 			<div class="line">
 				<${Dot} state="done" />
 				<a

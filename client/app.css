@@ -3504,13 +3504,25 @@ body.resizing {
 	margin-inline: calc((var(--dot) - var(--icon)) / 2);
 }
 
-/* The inbox: a column in the threads' place. One sentence says how things stand; each question waiting on you is a line, its name, which opens to the whole question with the thread's own composer under it; a failure comes in full; what finished is a line each, at the foot of the pane while something waits, so the top is what needs you. */
+/* The inbox: a column in the threads' place. One sentence says how things stand, then rows as the sidebar draws them: a dot, words in ink, more muted, and when. A question's row opens in place to the whole question with the thread's own composer under it, indented to where the row's words start; a failure comes in full; what finished sits at the foot of the pane while something waits, so the top is what needs you. */
 .thread.inbox {
 	--compose-height: 0px;
+	--indent: calc(var(--space-2) + var(--dot) + var(--space-2));
+	--step: color-mix(in srgb, CanvasText 4%, transparent);
 
 	> ul {
 		display: flex;
 		flex-direction: column;
+	}
+
+	> ul > li:is(.question, .finished) {
+		margin: 0;
+		border-radius: var(--radius-small);
+		white-space: normal;
+	}
+
+	> ul > li.brief {
+		padding-bottom: var(--space-4);
 	}
 
 	> ul:has(> li.question) > li.band {
@@ -3518,33 +3530,99 @@ body.resizing {
 		padding-top: var(--space-5);
 	}
 
-	> ul > li:is(.brief, .question.open, .question:not([data-question])) {
-		padding-bottom: var(--space-5);
+	> ul > li.band > h3 {
+		margin: 0;
+		padding: 0 var(--space-2) var(--space-1);
+		color: var(--mute);
+		font-size: var(--text-small);
+		font-weight: 400;
 	}
 
-	> ul > li.question[data-question] {
-		padding-top: var(--space-1);
+	/* A row, as the sidebar's: the whole line answers the pointer. */
+	> ul > li > .line {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 0;
+		padding: var(--space-2);
+		border-radius: var(--radius-small);
+		font-size: var(--text-ui);
+		line-height: var(--text-ui-line);
 
-		> .line > button.in {
+		> a {
+			flex: none;
+			max-width: 40%;
+			color: var(--ink);
+			text-decoration: none;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		> button.in {
+			flex: 1;
+			min-width: 0;
+			padding: 0;
+			border: 0;
+			overflow: hidden;
+			background: none;
+			color: var(--mute);
+			font: inherit;
+			text-align: start;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		> small {
+			flex: none;
+			margin: 0;
+			color: var(--mute);
+			font-size: var(--text-small);
+		}
+
+		@media (hover: hover) and (pointer: fine) {
+			&:hover {
+				background: var(--step);
+			}
+		}
+	}
+
+	/* A question's name is what you act on, so it's the ink; its thread follows, muted. */
+	> ul > li.question > .line {
+		> button.in {
 			color: var(--ink);
 		}
 
-		> .line > a {
+		> a {
 			color: var(--mute);
 		}
+	}
 
-		&.open > .line {
-			padding-bottom: var(--space-2);
+	/* Open, the question keeps its row where it was and unfolds under it, in the sidebar's selected tint. */
+	> ul > li.question.open {
+		padding: 0 0 var(--space-3);
+		background: var(--tint);
+
+		> .line:hover {
+			background: none;
+		}
+
+		> :not(.line) {
+			margin-inline: var(--indent) var(--space-2);
+		}
+
+		/* The composer's box reaches out past what you type, so it keeps the indent on its right too, inside the tint. */
+		> form:not(.line) {
+			margin-inline-end: var(--indent);
 		}
 	}
 
 	> ul > li.question {
-		border-bottom: 1px solid var(--line);
-
 		> small.meta {
 			display: flex;
 			align-items: baseline;
 			min-width: 0;
+			margin-bottom: var(--space-2);
 			white-space: pre;
 
 			> * {
@@ -3575,60 +3653,21 @@ body.resizing {
 		}
 
 		form {
-			width: 100%;
-			margin: var(--space-3) 0 0;
+			width: auto;
+			margin-block: var(--space-3) 0;
 		}
 	}
 
-	> ul > li.band > h3 {
-		margin: var(--space-3) 0 0;
-		color: var(--mute);
-		font-size: var(--text-small);
-		font-weight: 400;
+	/* A failure has no row to open: its line and what went wrong, at a row's padding. */
+	> ul > li.question:not([data-question]) {
+		padding: var(--space-2) var(--space-2) var(--space-4);
 	}
 
-	> ul > li.finished {
-		margin-top: 0;
-		padding-block: var(--space-1);
-	}
+	> ul > li.finished.open {
+		padding-bottom: var(--space-3);
 
-	> ul > li:is(.finished, .question) {
-		> .line {
-			display: flex;
-			align-items: baseline;
-			gap: var(--space-2);
-			min-width: 0;
-
-			> .dot {
-				flex: none;
-			}
-
-			> a {
-				flex: none;
-				max-width: 40%;
-				color: var(--ink);
-				overflow: hidden;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-			}
-
-			> button.in {
-				flex: 1;
-				min-width: 0;
-				padding: 0;
-				overflow: hidden;
-				background: none;
-				color: var(--mute);
-				font: inherit;
-				text-align: start;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-			}
-
-			> small {
-				flex: none;
-				color: var(--mute);
-			}
+		> :not(.line) {
+			margin-inline: var(--indent) var(--space-2);
 		}
 	}
 }
