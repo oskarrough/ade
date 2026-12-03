@@ -1088,20 +1088,23 @@ registry.install(
 					"List the house's runners, the machines agents work and run commands on: name, machine, online, folder.",
 				parameters: obj({}),
 				replay: 'safe',
-				execute: async (_args, api) => {
+				execute: async (_args, api, { abortSignal }) => {
 					const own = api.env?.id.replace(/^runner:/, '')
 					const all = await known()
-					const lines = Object.entries(all).map(([name, runner]) =>
-						[
-							name,
-							`machine ${runner.host || '?'}`,
-							runners.isOnline(name) ? 'online' : 'offline',
-							`folder ${runner.dir}`,
-							runner.readOnly && 'read-only',
-							name === own && '(yours)',
-						]
-							.filter(Boolean)
-							.join(', '),
+					const lines = await Promise.all(
+						Object.entries(all).map(async ([name, runner]) =>
+							[
+								name,
+								`machine ${runner.host || '?'}`,
+								runners.isOnline(name) ? 'online' : 'offline',
+								`folder ${runner.dir}`,
+								runner.readOnly && 'read-only',
+								name === own && '(yours)',
+								await limitsLine?.(name, abortSignal),
+							]
+								.filter(Boolean)
+								.join(', '),
+						),
 					)
 					return { output: [{ type: 'text', text: lines.join('\n') }] }
 				},
@@ -3999,6 +4002,7 @@ const withdrawn = modules.flatMap((module) => module.withdrawn ?? [])
 /** Task kinds of modules' own work in a thread, counted as the thread working */
 const moduleWork = modules.flatMap((module) => module.work ?? [])
 const archiving = modules.flatMap((module) => module.archiving ?? [])
+const limitsLine = hook('limitsLine')
 const direct = hook('direct')
 const directing = hook('directing')
 const supersede = hook('supersede')
@@ -5707,7 +5711,7 @@ async function upgrade(req, raw, head, serve = false) {
  * the director's a small model on each thread's runner; the director's `jev` is kept only as false. `bots.voice` empty means no shared instruction; equal to
  * DEFAULT_VOICE it's left out of arbe.json, since that's what every bot reads without one.
  */
-async function saveSettings({ modules: wanted = {}, memory, director, bots, owner: name }) {
+async function saveSettings({ modules: wanted = {}, usage, memory, director, bots, owner: name }) {
 	const known = [
 		...Object.keys(defaults),
 		...customModules.map((entry) => path.basename(entry, '.js')),
@@ -5741,6 +5745,10 @@ async function saveSettings({ modules: wanted = {}, memory, director, bots, owne
 		if (next[section] && !Object.keys(next[section]).length) delete next[section]
 	}
 	const trimmed = (value) => (typeof value === 'string' ? value.trim() : '')
+	if (usage?.limits !== undefined) {
+		if (typeof usage.limits !== 'boolean') throw new Error('usage.limits must be true or false')
+		put('usage', 'limits', true, !usage.limits)
+	}
 	if (memory?.model !== undefined) {
 		const model = trimmed(memory.model)
 		if (model && !model.includes('@'))

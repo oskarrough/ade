@@ -4,8 +4,9 @@
  */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { current, feedItem, openThread, threadOf, titleOf } from './server.js'
+import { current, feedItem, openThread, server, threadOf, titleOf } from './server.js'
 import { shortLabel } from './agent.js'
+import { Limits } from '../modules/usage/client.js'
 import { Icon } from './icons.js'
 
 /** How far back a view counts, from local midnight `days - 1` days ago */
@@ -184,6 +185,7 @@ export function Usage() {
 				</button>
 			</header>
 			<ul>
+				<${Show} when=${() => server().settings?.usage?.limits}><${Limits} /><//>
 				<li class="usage-range">
 					<${Range} range=${range} onPick=${setRange} />
 				</li>

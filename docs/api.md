@@ -48,7 +48,7 @@ With the `inbox` module on, the agent's `ask_person({body})` tool posts a messag
 
 With `notes` on, `GET /api/threads/:id/notes` and the feed's `notes/<id>` row give the pad's `text`, last editor `by`, time `at`, revision `rev`, and `mentions: [{id, title, state}]`. A mention names a thread by its quoted title. Its state is `working`, `waiting` (on a person), `offline` (waiting on its runner), `failed`, `done` or `idle` (no outcome yet, or stopped). A thread's latest run outcome still counts after someone reads it; a change to the mentioned thread sends a feed update without changing the note's revision. `POST` to the same URL with `{text, base}` to merge an edit from `base`, or `{add, tick, edit, remove}` to change named lines. The pad also reports `lineEdits: [{by, at, rev, lines}]`: the last editor, time and revision of its current nonblank lines that have tracked edits, grouped by edit with zero-based line numbers. No earlier text or deleted lines are kept.
 
-Everything a page hears from the server comes over one versioned feed on `/ws`. Subscribe with `{"sub": "<view>", "after": <seq?>, "boot": "<boot?>"}`, unsubscribe with `{"unsub": "<view>"}`, or ask to catch up to a write's version with `{"sync": "<view>", "seq": <seq>}`. Views are `server`, `runners`, `bots`, `inbox`, `threads`, `archived`, `schedule`, `schedule/<id>`, `recap/<id>`, `memory/<id>?room=<n>`, `usage?since=<ms>&timeZone=<zone>`, `usage/<id>?since=<ms>`, `thread/<id>`, `agents/<id>`, `trail/<id>`, and your own `draft/<id>` and `draft/new`. The server sends ordered envelopes:
+Everything a page hears from the server comes over one versioned feed on `/ws`. Subscribe with `{"sub": "<view>", "after": <seq?>, "boot": "<boot?>"}`, unsubscribe with `{"unsub": "<view>"}`, or ask to catch up to a write's version with `{"sync": "<view>", "seq": <seq>}`. Views are `server`, `runners`, `bots`, `inbox`, `threads`, `archived`, `schedule`, `schedule/<id>`, `recap/<id>`, `memory/<id>?room=<n>`, `usage-limits`, `usage?since=<ms>&timeZone=<zone>`, `usage/<id>?since=<ms>`, `thread/<id>`, `agents/<id>`, `trail/<id>`, and your own `draft/<id>` and `draft/new`. The server sends ordered envelopes:
 
 ```json
 {
@@ -192,6 +192,7 @@ Modules add routes under their own names. Each of these needs its module on:
 ```
 GET    /api/context?runner=name&dir=folder    the skills there; leave out dir for the runner’s folder
 GET    /api/search?q=words                    matching messages across threads, best first
+GET    /api/usage?limits                     subscription windows by runner and provider: status, fetchedAt, windows (label, remaining percent, resetsAt); times in epoch milliseconds, unknown times null
 GET    /api/usage?since=ms&until=ms&timeZone=   tokens and cost across the house; days by timeZone's clock
 GET    /api/threads/:id/usage                 this thread’s totals by model, and `withChildren` with every thread under it; since and until narrow either read
 POST   /api/threads/:id/auto-title            asks for a fresh title: {title}, or an error if none comes back

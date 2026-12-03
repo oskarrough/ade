@@ -25,7 +25,14 @@ import {
 	SessionManager,
 	SettingsManager,
 } from '@earendil-works/pi-coding-agent'
-import { dataDir, localServer, load, moveFromAde, ownerKeyHere } from '../server/modules.js'
+import {
+	dataDir,
+	localServer,
+	load,
+	moveFromAde,
+	ownerKeyHere,
+	readConfig,
+} from '../server/modules.js'
 import { box, boxLogin } from './box.js'
 import { runnerBundle, serveRunner } from './protocol.js'
 
@@ -419,7 +426,12 @@ const { version } = await runnerBundle(path.dirname(import.meta.dirname)).catch(
 	version: '',
 }))
 
-const modules = await load('runner', { name, server, dir })
+const settings = await readConfig()
+const modules = await load(
+	'runner',
+	{ name, server, dir, lent, readOnly: args['read-only'], config: settings.config },
+	settings,
+)
 
 function folders() {
 	const found = []

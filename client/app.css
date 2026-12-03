@@ -3666,6 +3666,43 @@ body.resizing {
 	}
 }
 
+.thread.usage .limits {
+	white-space: normal;
+	max-width: 33rem;
+
+	h3,
+	.provider {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+	small {
+		margin: 0;
+		color: var(--mute);
+		font-weight: normal;
+	}
+	.budget-window {
+		display: grid;
+		grid-template-columns: minmax(4em, 1fr) minmax(1.5em, 5em) 5em minmax(5em, 8em);
+		gap: var(--space-2);
+		align-items: center;
+		font-size: var(--text-ui);
+		line-height: var(--text-ui-line);
+		font-variant-numeric: tabular-nums;
+	}
+	.bar {
+		height: 4px;
+		border-radius: 2px;
+		background: var(--line);
+		overflow: hidden;
+		i {
+			display: block;
+			height: 100%;
+			background: var(--ok);
+		}
+	}
+}
+
 /* What the tokens were: one bar in four parts, named under it in the same colours. */
 .usage-mix {
 	--cacheRead: color-mix(in srgb, var(--ok) 45%, Canvas);

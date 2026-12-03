@@ -130,7 +130,7 @@ modules/                 one file each, or a folder with its server.js and clien
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked, showMessage
   jump.js                Cmd-K's switch; the client does the rest
-  usage.js               tokens and cost: spend, build, entryStored, settle, spent; serve
+  usage.js, usage/       ledger.js counts tokens and cost; optional limits.js snapshot and limitsLine, sources.js reads CLI limits, client.js Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, MAKE, REMOVE, ownCheckout (before the thread), prepare
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
   pi-sessions.js         threads as pi session files (push, sync, changed, writePiSession) and back (bring);

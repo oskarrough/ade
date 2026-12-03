@@ -22,6 +22,8 @@ const RUNNER_FILES = [
 	'server/modules.js',
 	'modules/status.js',
 	'modules/context.js',
+	'modules/usage.js',
+	'modules/usage/sources.js',
 	'modules/pi-sessions.js',
 ]
 const RUNNER_PACKAGES = [
@@ -131,7 +133,7 @@ const FS = [
  * calls; an outdated one that can update itself goes `updating` once it has none open, and takes no more. One map holds
  * each name's current connection. A name belongs to one runner process: its own reconnect replaces its old
  * connection, while another process under the name is refused until the first is gone. A closed one never comes back.
- * @typedef {{ name: string, instance: string, updates: boolean, outdated?: boolean, phase: 'authenticating' | 'registering' | 'online' | 'updating' | 'closed', end: (code?: number, reason?: string) => void, calls: Set<number>, send?: (value: unknown) => void, held?: Map<string, unknown[]> }} Connection
+ * @typedef {{ name: string, instance: string, connectionId: symbol, updates: boolean, outdated?: boolean, phase: 'authenticating' | 'registering' | 'online' | 'updating' | 'closed', end: (code?: number, reason?: string) => void, calls: Set<number>, send?: (value: unknown) => void, held?: Map<string, unknown[]> }} Connection
  */
 export function createRunners() {
 	/** @type {Map<string, Connection>} */
@@ -232,6 +234,7 @@ export function createRunners() {
 		call,
 		online,
 		isOnline: (name) => Boolean(current(name)),
+		connectionId: (name) => current(name)?.connectionId,
 		tell: (name, message) => current(name)?.send(message),
 		working: (name) =>
 			[...calls.values()]
@@ -248,6 +251,7 @@ export function createRunners() {
 			instance,
 			updates,
 			phase: 'authenticating',
+			connectionId: Symbol(),
 			end,
 			calls: new Set(),
 		}),

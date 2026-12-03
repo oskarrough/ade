@@ -1,6 +1,7 @@
 /** When things were said: a row's time on hover, and the quiet lines where a day changes or an hour passes */
 import html from '@solidjs/html'
 import { createSignal, Show } from 'solid-js'
+import { span } from './clock.js'
 
 /** One clock for every time on screen, a minute at a time */
 const [minute, setMinute] = createSignal(Date.now())
@@ -35,6 +36,14 @@ export const lasted = (time) => {
 	if (passed < HOUR) return `${Math.floor(passed / 60_000)}m`
 	if (passed < 24 * HOUR) return `${Math.floor(passed / HOUR)}h`
 	return `${Math.floor(passed / (24 * HOUR))}d`
+}
+
+/** A subscription reset, to the minute today and to the hour further out. */
+export const countdown = (time) => {
+	const left = time - minute()
+	if (left <= 0) return 'Reset due'
+	const unit = left >= 24 * HOUR ? HOUR : 60_000
+	return `Resets in ${span(Math.max(unit, Math.floor(left / unit) * unit)).replace(/([dh])(?=\d)/g, '$1 ')}`
 }
 
 /** How far off a time ahead is: in 4m, in 2h today, else its weekday and clock time */

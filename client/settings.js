@@ -424,9 +424,28 @@ export function Settings() {
 			id: 'usage',
 			label: 'Usage',
 			module: 'usage',
-			find: () => [{ id: 'usage', label: 'Open usage', text: 'tokens cost spend' }],
+			find: () => [
+				{ id: 'usage', label: 'Open usage', text: 'tokens cost spend subscription limits' },
+			],
 			page: () =>
 				html`<ul class="rows">
+					<${Show} when=${owns}>
+						<li data-find="limits">
+							<div>
+								<span>Share subscription limits</span
+								><small
+									>Everyone in this house, including guests and agents, can see the remaining
+									allowance and reset times on participating runners.</small
+								>
+							</div>
+							<${Switch}
+								on=${() => setting('usage', 'limits')}
+								title="Share subscription limits"
+								disabled=${() => !editable()}
+								onToggle=${(value) => setDraft((store) => void (store.usage.limits = value))}
+							/>
+						</li>
+					<//>
 					<li data-find="usage">
 						<div>
 							<span>Open usage</span>
@@ -630,11 +649,12 @@ const shown = (text) => {
 /** Changes not saved yet, kept if the settings close before saving: module switches, then each section's fields */
 const [draft, setDraft] = createStore({
 	modules: {},
+	usage: {},
 	memory: {},
 	director: {},
 	bots: {},
 })
-const SECTIONS = ['memory', 'director', 'bots']
+const SECTIONS = ['usage', 'memory', 'director', 'bots']
 /** Drops every change not saved yet */
 const discard = () =>
 	setDraft((store) => {
@@ -643,6 +663,7 @@ const discard = () =>
 	})
 /** What the server runs for a field it may leave unset */
 const DEFAULTS = {
+	usage: { limits: false },
 	memory: { model: '', compactAt: 100000 },
 	director: {},
 	bots: { voice: '' },
