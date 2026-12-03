@@ -29,10 +29,11 @@ const operator = (user) =>
 operator(os.userInfo().username)
 const env = { PATH: `${bin}:${process.env.PATH}` }
 
-const link = async () =>
+const cli = async (...args) =>
 	(
-		await promisify(execFile)(process.execPath, ['bin.js', '--server', base, 'link'], {
+		await promisify(execFile)(process.execPath, ['bin.js', '--server', base, ...args], {
 			cwd: repo,
+			env: { ...process.env, DB_PATH: db },
 			timeout: 8000,
 		})
 	).stdout
@@ -44,7 +45,7 @@ let srv = await server(env)
 const ownerKey = readFileSync(path.join(path.dirname(db), 'owner.key'), 'utf8').trim()
 const fix = `Run \`tailscale serve --bg ${servePort}\` here.`
 {
-	const printed = await link()
+	const printed = await cli('link')
 	check(
 		printed.startsWith(`${base}/#key=${ownerKey}\n`) && printed.includes(fix),
 		'unserved, `arbe link` gives the localhost link and the command that lets other devices in',
@@ -57,7 +58,7 @@ const fix = `Run \`tailscale serve --bg ${servePort}\` here.`
 // On Linux only root and the operator change Serve; anyone else's `tailscale serve` is refused
 if (process.platform === 'linux' && process.getuid?.() !== 0) {
 	operator('')
-	const printed = await link()
+	const printed = await cli('link')
 	check(
 		printed.includes(
 			`Tailscale lets only root and its operator change Serve: run \`sudo tailscale set --operator=$USER\` once, then \`tailscale serve --bg ${servePort}\`.`,
@@ -78,7 +79,7 @@ writeFileSync(
 	}),
 )
 check(
-	(await link()) ===
+	(await cli('link')) ===
 		`https://box.tail1.ts.net/#key=${ownerKey}\nOn this machine: ${base}/#key=${ownerKey}\n`,
 	'served, `arbe link` gives the link at Serve’s address, then the localhost one',
 )
@@ -89,24 +90,17 @@ const web = (host) => ({
 	TCP: { 443: { HTTPS: true } },
 	Web: { [`${host}:443`]: { Handlers: { '/': { Proxy: `http://127.0.0.1:${servePort}` } } } },
 })
-const invite = async (name) =>
-	(
-		await promisify(execFile)(process.execPath, ['bin.js', '--server', base, 'invite', name], {
-			cwd: repo,
-			timeout: 8000,
-		})
-	).stdout
 writeFileSync(
 	path.join(bin, 'serve.json'),
 	JSON.stringify({ Services: { 'svc:arbe': web('arbe.tail1.ts.net') } }),
 )
 check(
-	(await link()) ===
+	(await cli('link')) ===
 		`https://arbe.tail1.ts.net/#key=${ownerKey}\nOn this machine: ${base}/#key=${ownerKey}\n`,
 	'served through a Tailscale Service, `arbe link` gives the link at the Service’s address',
 )
 {
-	const printed = await invite('sam')
+	const printed = await cli('invite', 'sam')
 	check(
 		printed.includes(
 			`friends on other tailnets can’t reach a Service. Run \`tailscale serve --bg ${servePort}\` here`,
@@ -124,11 +118,11 @@ writeFileSync(
 	}),
 )
 check(
-	(await link()).startsWith(`https://arbe.tail1.ts.net/#key=${ownerKey}\n`),
+	(await cli('link')).startsWith(`https://arbe.tail1.ts.net/#key=${ownerKey}\n`),
 	'served both ways, `arbe link` still opens the Service',
 )
 {
-	const printed = await invite('sam')
+	const printed = await cli('invite', 'sam')
 	check(
 		printed.includes('Open arbe: https://box.tail1.ts.net/#key=') &&
 			!printed.includes('arbe.tail1'),

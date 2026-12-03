@@ -53,9 +53,5 @@ check(
 	(await api('GET', `/api/threads/${id}/schedule`)).json.length === 1,
 	'the task still waits after the restart',
 )
-check(
-	said.trim() === '' && !/install/.test(srv.printed),
-	'the restart printed no errors and installed nothing',
-	said,
-)
+check(said.trim() === '', 'the restart printed no errors', said)
 done()

@@ -92,6 +92,14 @@ check((await api('POST', '/api/restart')).json.restarts, 'Update restarts it')
 await until(async () => /^ +modules /m.test(srv.printed.slice(printed)), 30000)
 check(installs() === 2 && (await runnerBack()), 'Update installs first, and the runner comes back')
 
+printed = srv.printed.length
+await api('POST', '/api/restart')
+const restarted = await until(async () => /^ +modules /m.test(srv.printed.slice(printed)), 30000)
+check(
+	restarted && (await runnerBack()) && installs() === 2,
+	'an unchanged checkout restarts without installing',
+)
+
 moveTo('new-for-the-cli')
 const said = await promisify(execFile)(
 	process.execPath,
