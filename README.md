@@ -56,4 +56,5 @@ In a terminal, `arbe thread fix the login bug` starts a thread whose agent works
 - [Sharing a runner in a Docker box](docs/sandboxes.md)
 - [Modules](docs/modules.md): bots, scheduled tasks, search and the rest
 - [The API and CLI](docs/api.md)
+- [Asking the house about itself](docs/observability.md): how long threads take, what fails, what it costs, and how many tool calls a thread made, asked in SQL by you or an agent
 - [Security](SECURITY.md): who gets in and what they can do

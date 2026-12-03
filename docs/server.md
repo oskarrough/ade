@@ -90,23 +90,22 @@ For the machine's first house, the server's address, port, Serve port and data f
 
 ## The house as SQL
 
-Arbe's database also holds the house as ordinary tables, beside the records Pi Durable keeps there: `arbe_threads`, `arbe_bots`, `arbe_agents`, `arbe_messages` (with `arbe_asks`, `arbe_replies` and `arbe_reads`), `arbe_runs` (with `arbe_run_messages`), `arbe_turns`, `arbe_spend`, `arbe_trail` and `arbe_schedules`, and a full-text index over the messages. Open it with `sqlite3 ~/.local/share/arbe/arbe.sqlite` and `.schema arbe_runs` says what each column is. Everything of ours starts with `arbe_`; the rest is Pi's.
+Arbe's database also holds the house as ordinary tables, beside the records Pi Durable keeps there: `arbe_threads`, `arbe_bots`, `arbe_agents`, `arbe_messages` (with `arbe_asks`, `arbe_replies` and `arbe_reads`), `arbe_runs` (with `arbe_run_messages`), `arbe_turns`, `arbe_spend`, `arbe_tool_calls`, `arbe_trail` and `arbe_schedules`, and a full-text index over the messages. Open it with `sqlite3 ~/.local/share/arbe/arbe.sqlite` and `.schema arbe_runs` says what each column is. Everything of ours starts with `arbe_`; the rest is Pi's.
 
 Pi's records stay the truth; arbe works these tables out from them, and reads them itself for the threads list. A start keeps them when they're true as of Pi's last commit, as a clean stop leaves them; after a crash, or once arbe changes what they hold, it makes them again from Pi's records, in the background (about six seconds for 90,000 entries), and the list reads Pi's records meanwhile. From then each commit goes into them within a twentieth of a second, or at once when the list asks in between; if one ever fails to apply, `arbe_projection` says `broken` and they're made again. The owner's `POST /api/read {"rebuild": true}` drops them and makes them again now. Ids are Pi's own: a message's id here is its entry id everywhere else. Times are ISO text in UTC, and null where Pi holds none, as for messages older than their timestamps.
 
 SQLite lets one writer in at a time, and Pi's commits come first: the tables are written from a thread of their own, in short transactions a few times a second, so a commit seldom finds them being written and then waits milliseconds.
 
-A run is messages handed to an agent and what came of it: `waiting`, `running`, `answered`, `failed`, `stopped`, or `silent` when it posted nothing itself, usually because its messages joined a turn another run answered. A turn is one stretch of the agent working, and the model calls in `arbe_spend` belong to turns. A run names its turn only once Pi's own record of the input says which entry answered it; where that can't be shown, `turn_id` is null rather than a guess.
+A run is messages handed to an agent and what came of it: `waiting`, `running`, `answered`, `failed`, `stopped`, or `silent` when it posted nothing itself, usually because its messages joined a turn another run answered. A turn is one stretch of the agent working, and the model calls in `arbe_spend` belong to turns, each with how long it took and why it stopped; each tool call in `arbe_tool_calls` names the model call that asked for it, the tool, whether it failed and how long it took. With `house` on, agents and the API ask these tables in SQL through a few named views (see [modules](modules.md)). A run names its turn only once Pi's own record of the input says which entry answered it; where that can't be shown, `turn_id` is null rather than a guess.
 
 The tables are what the house is now. What a thread, a bot or a scheduled task used to be is in `arbe_trail`, which keeps a step for each change (see [the trail](api.md#the-trail)).
 
 Why did this fail? The failed runs since a date, with what was asked, and one message's whole story:
 
 ```sql
-select runs.started_at, threads.title, agents.name as agent, substr(asked.body, 1, 40) as asked, runs.error
+select runs.started_at, threads.title, (select agent from arbe_trail where run_id = runs.id and kind = 'started') as agent, substr(asked.body, 1, 40) as asked, runs.error
 from arbe_runs runs
 join arbe_threads threads on threads.id = runs.thread_id
-left join arbe_agents agents on agents.conversation_id = runs.conversation_id
 left join arbe_messages asked on asked.id = (select max(message_id) from arbe_run_messages where run_id = runs.id)
 where runs.status = 'failed' and runs.started_at >= '2026-11-22'
 order by runs.id desc;
@@ -117,11 +116,10 @@ select at, text from arbe_trail where message_id = 194709 order by id;
 What's still running, on what, and how many model calls in:
 
 ```sql
-select runs.id, threads.title, agents.name as agent, runs.status, runs.started_at, turns.model, turns.runner,
+select runs.id, threads.title, (select agent from arbe_trail where run_id = runs.id and kind = 'started') as agent, runs.status, runs.started_at, turns.model, turns.runner,
   (select count(*) from arbe_spend where turn_id = turns.id) as calls
 from arbe_runs runs
 join arbe_threads threads on threads.id = runs.thread_id
-left join arbe_agents agents on agents.conversation_id = runs.conversation_id
 left join arbe_turns turns on turns.conversation_id = runs.conversation_id and turns.status = 'running'
 where runs.status in ('waiting', 'running')
 order by runs.id;

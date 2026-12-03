@@ -65,7 +65,7 @@ server/
   read.js                the `arbe_` tables, the house as SQL in arbe's database: SCHEMA, projector (one function per kind of
                          Pi record, apply, know), snapshot (Pi's records at one commit), recordsOf, fill; keep, the worker
                          that writes them (resume, make, apply on a beat, closed, settle, fail, check with againstRebuild
-                         and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
+                         and FACTS); createRead: told of every commit from when Pi opens, exact for the list, caughtUp for search and house (core.caughtUp), stop, serve (GET /api/read, ?check, POST {rebuild})
   feed.js                createFeed: versioned /ws views, subscriptions, row deltas, replay and eviction
   images.js              addressed, serveImage: image URLs and dimensions in thread pages, cached bytes at GET /api/threads/:id/images/:entry-:n
   image-store.js         openImageStorage, convertImages: one payload per identical image in Pi entries, moved at startup after a backup; withImages restores them for Pi's reads and replay
@@ -136,6 +136,8 @@ modules/                 one file each, or a folder with its server.js and clien
     server.js            search, matchOf; serve, the `search` tool
     client.js            SearchField, Search, Result, marked, showMessage
   jump.js                Cmd-K's switch; the client does the rest
+  house.js               the house asked about itself: VIEWS (house_threads, house_runs, house_questions, house_tool_calls,
+                         house_days), CHILD (the process a query runs in, read-only, its authorizer), query, schema; serve, the `house` tool
   usage.js, usage/       ledger.js counts tokens and cost; optional limits.js snapshot and limitsLine, sources.js reads CLI limits, client.js Limits
   checkouts.js           a thread's own checkout: Checkout doc, DETECT, MAKE, REMOVE, ownCheckout (before the thread), prepare
                          (in Admit, before its agent runs), Remove task (archiving), the `checkout/` feed; serve
