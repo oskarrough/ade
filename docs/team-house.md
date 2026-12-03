@@ -1,41 +1,31 @@
 # A house for a team
 
-One machine, a house per team, each with its own runner in a Docker box and its own address on your tailnet. A team reaches its own house and nothing else of yours. Linux with Docker and Tailscale; the teams join your tailnet as members.
+One machine, a house per team, each with its own runner in a Docker box and its own small machine on your tailnet, shared with that team alone. Teammates stay on their own tailnets; they reach their house and nothing else of yours. Linux with Docker and Tailscale.
 
 ## Once
 
-In the admin console's Access controls, replace any grant that gives `autogroup:member` everything with one for you, since team members are members too, and add the tag that hosts the houses:
+In the admin console's Access controls, add the tag the houses' machines wear, and let people you share one with reach it over HTTPS:
 
 ```json
 "tagOwners": { "tag:arbe": ["you@github"] },
-"grants": [{ "src": ["you@github"], "dst": ["*"], "ip": ["*"] }]
-```
-
-Then start a small Tailscale node here that hosts every team's address, and open the link it prints:
-
-```sh
-docker run -d --name arbe-houses --restart unless-stopped --network host -v arbe-houses-tailscale:/var/lib/tailscale \
-  --entrypoint tailscaled tailscale/tailscale --statedir=/var/lib/tailscale --socket=/var/lib/tailscale/tailscaled.sock --tun=userspace-networking
-docker exec arbe-houses tailscale --socket=/var/lib/tailscale/tailscaled.sock up --hostname=arbe-houses --advertise-tags=tag:arbe --timeout=30m
+"grants": [{ "src": ["autogroup:shared"], "dst": ["tag:arbe"], "ip": ["tcp:443"] }]
 ```
 
 ## Per team
-
-In Access controls, add the team, its grant and its Service's approval:
-
-```json
-"groups": { "group:acme": ["alice@github"] },
-"grants": [{ "src": ["group:acme"], "dst": ["svc:acme"], "ip": ["tcp:443"] }],
-"autoApprovers": { "services": { "svc:acme": ["tag:arbe"] } }
-```
-
-Under Services, add `acme` on port 443. Then here, with the Serve port `house create` prints:
 
 ```sh
 arbe house create acme
 echo '{ "address": "https://acme.<tailnet>.ts.net" }' > ~/.local/share/arbe/houses/acme/arbe.json
 arbe start --house acme -d --no-runner
-docker exec arbe-houses tailscale --socket=/var/lib/tailscale/tailscaled.sock serve --service=svc:acme --https=443 http://127.0.0.1:3101
+```
+
+Then its machine, a Tailscale node in a container, named after the house. Open the link `up` prints, and point it at the Serve port `house create` printed:
+
+```sh
+docker run -d --name arbe-acme --restart unless-stopped --network host -v arbe-acme-tailscale:/var/lib/tailscale \
+  --entrypoint tailscaled tailscale/tailscale --statedir=/var/lib/tailscale --socket=/var/lib/tailscale/tailscaled.sock --tun=userspace-networking --port=0
+docker exec arbe-acme tailscale --socket=/var/lib/tailscale/tailscaled.sock up --hostname=acme --advertise-tags=tag:arbe --timeout=30m
+docker exec arbe-acme tailscale --socket=/var/lib/tailscale/tailscaled.sock serve --bg --https=443 http://127.0.0.1:3101
 ```
 
 The runner, in the folder the team works in:
@@ -56,10 +46,10 @@ Then `exit`, and run the same line without `--login`. `arbe link --house acme` b
 
 ## Bringing someone in
 
-1. Invite her to your tailnet (Users → Invite), and once she's joined, add her login to `group:acme`. Now she reaches the house's address, and nothing else.
-2. `arbe invite alice --house acme`, and send her the message it prints. Its link is hers alone; opened on a device on your tailnet, it lets her in.
+1. In Machines, share `acme` with her. She accepts it in her own tailnet, without leaving it.
+2. `arbe invite alice --house acme`, and send her the message it prints. Its link is hers alone.
 
-`arbe invites --house acme` lists who holds one; `arbe uninvite alice --house acme` takes hers back at once.
+`arbe invites --house acme` lists who holds one. To take someone out, unshare the machine and `arbe uninvite alice --house acme`.
 
 ## What the team can and can't reach
 

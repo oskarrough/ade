@@ -48,7 +48,7 @@ In a terminal, `arbe thread fix the login bug` starts a thread whose agent works
 ## More
 
 - [Running the server](docs/server.md): other machines, friends, several houses on one machine, settings, where your data lives
-- [A house for a team](docs/team-house.md): a house of its own, its runner in a Docker box, shared over Tailscale
+- [A house for a team](docs/team-house.md): a house of its own, its runner in a Docker box, its own machine on your tailnet shared with that team alone
 - [Sharing a runner in a Docker box](docs/sandboxes.md)
 - [Modules](docs/modules.md): bots, scheduled tasks, search and the rest
 - [The API and CLI](docs/api.md)
