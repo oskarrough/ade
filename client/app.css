@@ -2450,6 +2450,17 @@ svg.ring {
 		}
 	}
 
+	[data-find='identity'] {
+		h3 {
+			margin: 0;
+			font-size: inherit;
+		}
+
+		small {
+			overflow-wrap: anywhere;
+		}
+	}
+
 	/* A section's rows: what it is and what it does on the left, its control on the right, a hairline between. */
 	section + section .rows {
 		gap: 0;

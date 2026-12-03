@@ -151,7 +151,7 @@ a[href] {
 	-webkit-touch-callout: none;
 }
 
-a.selectable {
+.selectable {
 	-webkit-user-select: text;
 	user-select: text;
 }

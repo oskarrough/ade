@@ -8,7 +8,6 @@ import { busy, Busy } from './busy.js'
 import { report } from './notice.js'
 import { tidyName } from './runner.js'
 import { unmarked } from './agent.js'
-import { shortVersion } from './version.js'
 import { Popover } from './popover.js'
 import { renderSVG } from 'uqr'
 
@@ -43,7 +42,7 @@ export const forgetLink = () => {
 
 const owns = () => me() === server().settings?.owner
 /** The address the house is shared at: Serve's for the owner, or the one a guest came by */
-const address = () => (owns() ? reach().address : location.origin)
+export const houseAddress = () => (owns() ? reach().address : location.origin)
 const serveCommand = () => `tailscale serve --bg ${reach().servePort}`
 
 /** Why nobody else, or nobody on another tailnet, can reach the house, and the one step that fixes it */
@@ -134,7 +133,7 @@ function OwnLink() {
 			type="button"
 			class="small"
 			disabled=${() =>
-				ownLink.state() === 'busy' || (!address() && !(owns() && reach().fix === 'service'))}
+				ownLink.state() === 'busy' || (!houseAddress() && !(owns() && reach().fix === 'service'))}
 			onClick=${(_event) => ownLink()}
 		>
 			<${Busy} state=${ownLink.state}>Open on another device<//>
@@ -179,13 +178,6 @@ export function Sharing() {
 		await loadInvites()
 	})
 	return html`
-		<header data-find="house">
-			<span>${() => `${server().settings?.owner}’s house`}</span>
-			<small>
-				${() => (shortVersion() ? `arbe ${shortVersion()}` : 'arbe')}
-				<${Show} when=${address}> · <span class="selectable">${address}</span><//>
-			</small>
-		</header>
 		<ul class="rows">
 			<li class="connect-runner" data-find="person-owner">
 				<div>

@@ -3,7 +3,7 @@
 import html from '@solidjs/html'
 import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
 import { me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
-import { forgetLink, invited, loadInvites, Sharing } from './people.js'
+import { forgetLink, houseAddress, invited, loadInvites, Sharing } from './people.js'
 import { ModelPicker } from './model-picker.js'
 import { Sections } from './sections.js'
 import { agentTo, formatAgent, writtenTo } from './agent.js'
@@ -205,12 +205,119 @@ export function Settings() {
 		memory: 'One short line per message, so an agent reads the lines instead of every word.',
 		director: 'Picks who answers a group message that names no one.',
 	}
+	const address = () => houseAddress() || location.origin
+	const copyAddress = busy(() => navigator.clipboard.writeText(address()))
 	const sections = [
+		{
+			id: 'house',
+			label: 'House',
+			find: () => [
+				{ id: 'identity', label: 'This house', text: 'name copy address server' },
+				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
+				{ id: 'changes', label: 'What changed', text: 'changelog news' },
+				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
+				...(house()
+					? [
+							{
+								id: 'start-when-down',
+								label: 'Start the house automatically',
+								text: 'server auto',
+							},
+							{ id: 'log', label: 'Open house log', text: 'server crash startup' },
+						]
+					: []),
+				...(joinHouse
+					? [
+							{
+								id: 'join',
+								label: 'Join another house',
+								text: 'invite link switch server friend desktop',
+							},
+						]
+					: []),
+				{ id: 'story', label: 'Story', text: 'walkthrough' },
+			],
+			page: () =>
+				html`<ul class="rows">
+					<li data-find="identity">
+						<div>
+							<h3>${() => `${server().settings?.owner}’s house`}</h3>
+							<small class="selectable">${address}</small>
+						</div>
+						<button type="button" class="small" onClick=${(_e) => copyAddress()}>
+							<${Busy} state=${copyAddress.state}>Copy address<//>
+						</button>
+					</li>
+					<${Show} when=${() => joinHouse}>
+						<li data-find="join">
+							<div>
+								<span>Join another house</span>
+								<small>Paste the invite link a friend sent you, or a house’s address.</small>
+							</div>
+							<button type="button" class="small" onClick=${(_event) => joinHouse()}>Join…</button>
+						</li>
+					<//>
+					<${VersionRows} onChanges=${(_e) => setOpen('changes')} />
+					<${Show} when=${owns}>
+						<li data-find="restart">
+							<div>
+								<span>Restart</span>
+								<small
+									>${() =>
+										restarting() === 'stopped'
+											? 'The server stopped: it can’t restart itself here. Start it again with node bin.js.'
+											: 'Stops the server and starts it again. Threads pick up where they were.'}</small
+								>
+							</div>
+							<button
+								type="button"
+								class="small"
+								data-fuzz-skip
+								disabled=${() => Boolean(restarting()) || restartNow.state() === 'busy'}
+								onClick=${(_e) => restartNow()}
+							>
+								<${Busy} state=${() => (restarting() ? 'busy' : restartNow.state())}>Restart<//>
+							</button>
+						</li>
+					<//>
+					<${Show} when=${house}>
+						<li data-find="start-when-down">
+							<div>
+								<span>Start the house automatically</span>
+								<small
+									>When nothing answers at a localhost address, Arbe starts the house on this
+									machine.</small
+								>
+							</div>
+							<${Switch}
+								on=${() => house()?.startsWhenDown}
+								title=${() => `Start the house automatically: ${house()?.startsWhenDown ? 'on' : 'off'}`}
+								onToggle=${(on) => houseControls.startWhenDown(on)}
+							/>
+						</li>
+						<li data-find="log">
+							<div>
+								<span>Open house log</span>
+								<small>What the house printed as it started, crashes included.</small>
+							</div>
+							<button type="button" class="small" onClick=${(_event) => houseControls.openLog()}>
+								Open
+							</button>
+						</li>
+					<//>
+					<li data-find="story">
+						<div>
+							<span>Story</span>
+							<small>The walkthrough, with the live house around this chat.</small>
+						</div>
+						<button type="button" class="small" onClick=${(_event) => setChat(false)}>Story</button>
+					</li>
+				</ul>`,
+		},
 		{
 			id: 'sharing',
 			label: 'Sharing',
 			find: () => [
-				{ id: 'house', label: 'This house', text: 'address version tailscale serve share' },
 				{
 					id: 'person-owner',
 					label: 'Open on another device',
@@ -465,102 +572,6 @@ export function Settings() {
 				</ul>`,
 		},
 		{
-			id: 'house',
-			label: 'House',
-			find: () => [
-				{ id: 'version', label: 'Version', text: 'update about arbe desktop' },
-				{ id: 'changes', label: 'What changed', text: 'changelog news' },
-				...(owns() ? [{ id: 'restart', label: 'Restart', text: 'server' }] : []),
-				...(house()
-					? [
-							{
-								id: 'start-when-down',
-								label: 'Start the house automatically',
-								text: 'server auto',
-							},
-							{ id: 'log', label: 'Open house log', text: 'server crash startup' },
-						]
-					: []),
-				...(joinHouse
-					? [
-							{
-								id: 'join',
-								label: 'Join another house',
-								text: 'invite link switch server friend desktop',
-							},
-						]
-					: []),
-				{ id: 'story', label: 'Story', text: 'walkthrough' },
-			],
-			page: () =>
-				html`<ul class="rows">
-					<${VersionRows} onChanges=${(_e) => setOpen('changes')} />
-					<${Show} when=${() => joinHouse}>
-						<li data-find="join">
-							<div>
-								<span>Join another house</span>
-								<small>Paste the invite link a friend sent you, or a house’s address.</small>
-							</div>
-							<button type="button" class="small" onClick=${(_event) => joinHouse()}>Join…</button>
-						</li>
-					<//>
-					<${Show} when=${owns}>
-						<li data-find="restart">
-							<div>
-								<span>Restart</span>
-								<small
-									>${() =>
-										restarting() === 'stopped'
-											? 'The server stopped: it can’t restart itself here. Start it again with node bin.js.'
-											: 'Stops the server and starts it again. Threads pick up where they were.'}</small
-								>
-							</div>
-							<button
-								type="button"
-								class="small"
-								data-fuzz-skip
-								disabled=${() => Boolean(restarting()) || restartNow.state() === 'busy'}
-								onClick=${(_e) => restartNow()}
-							>
-								<${Busy} state=${() => (restarting() ? 'busy' : restartNow.state())}>Restart<//>
-							</button>
-						</li>
-					<//>
-					<${Show} when=${house}>
-						<li data-find="start-when-down">
-							<div>
-								<span>Start the house automatically</span>
-								<small
-									>When nothing answers at a localhost address, Arbe starts the house on this
-									machine.</small
-								>
-							</div>
-							<${Switch}
-								on=${() => house()?.startsWhenDown}
-								title=${() => `Start the house automatically: ${house()?.startsWhenDown ? 'on' : 'off'}`}
-								onToggle=${(on) => houseControls.startWhenDown(on)}
-							/>
-						</li>
-						<li data-find="log">
-							<div>
-								<span>Open house log</span>
-								<small>What the house printed as it started, crashes included.</small>
-							</div>
-							<button type="button" class="small" onClick=${(_event) => houseControls.openLog()}>
-								Open
-							</button>
-						</li>
-					<//>
-					<li data-find="story">
-						<div>
-							<span>Story</span>
-							<small>The walkthrough, with the live house around this chat.</small>
-						</div>
-						<button type="button" class="small" onClick=${(_event) => setChat(false)}>Story</button>
-					</li>
-				</ul>`,
-		},
-		{
 			id: 'changes',
 			label: 'What changed',
 			parent: 'house',
@@ -601,7 +612,7 @@ export function Settings() {
 			<${Sections}
 				title="Settings"
 				sections=${() => shownSections()}
-				start=${() => (owns() ? 'sharing' : 'house')}
+				start="house"
 				open=${open}
 				onOpen=${setOpen}
 				onClose=${(_event) => panel.hidePopover()}

@@ -200,8 +200,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle
-  settings.js            Settings: Sharing, Runners, Bots, Memory, Director, Modules, House (version, Update, What changed, Restart; in arbe desktop Join another house, Start arbe when it's down, Open house log) and Send feedback as Sections; the unsaved bar
-  people.js              Settings' Sharing, for everyone: the house's name, version and address, or Unreachable with the step that fixes Serve (server.js serveFix); OwnLink, the viewer's own device link (POST /api/link); Link and QR show a scannable code beside that link or the new invite's Copy message. The owner can copy a guest's link, remove guests, invite someone and save the Tailscale share link
+  settings.js            Settings: House first (name, copyable address, version, Update, What changed, Restart; in arbe desktop Join another house, Start arbe when it's down, Open house log), Sharing, Runners, Bots, Memory, Director, Modules and Send feedback as Sections; the unsaved bar
+  people.js              Settings' Sharing, for everyone: houseAddress supplies House with the shared address; Unreachable with the step that fixes Serve (server.js serveFix); OwnLink, the viewer's own device link (POST /api/link); Link and QR show a scannable code beside that link or the new invite's Copy message. The owner can copy a guest's link, remove guests, invite someone and save the Tailscale share link
   sections.js            Sections: a search over a list of sections and the open one's page, side by side when wide, list then page on a phone (Settings, and the side column's list of pages)
   desktop.js             desktopMenu, arbe desktop's native menus; clearOfControls, pane headers clear of the window buttons
   menu.js                Menu, withMenu, MoreButton: a thing's menu on right-click, long press or Shift-F10, the title pill's …
