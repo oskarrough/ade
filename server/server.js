@@ -1665,11 +1665,13 @@ const busiest = (statuses) =>
  * Whatever works right now, from Pi's live tasks: each agent answering, once for every list
  * @returns {Promise<{ thread: number, conversation?: number, runner?: string, row?: string, status: string }[]>}
  */
-async function work() {
+async function work(threads = undefined) {
 	const tasks = (await harness.inspect(context)).tasks
 	return Promise.all(
 		tasks
-			.filter(({ record }) => isWork(record.kind))
+			.filter(
+				({ record }) => isWork(record.kind) && (!threads || threads.has(record.conversationId)),
+			)
 			.map(async ({ record }) => {
 				const task = /** @type {any} */ (record)
 				// A module's own work in a thread, like the director's pick, keeps it working and its Stop in reach
@@ -2467,7 +2469,11 @@ async function faulted({ task, reason }) {
 
 /** Whether a question waits on a person in the thread: the tables' `facts` say none, else its messages say which */
 const questionWaits = async (id, row, facts) =>
-	Boolean(openQuestions && (!facts || facts.question) && (await openQuestions(id, row)).length)
+	Boolean(
+		openQuestions &&
+		(!facts || facts.question) &&
+		(await openQuestions(id, row ?? (await thread(id)))).length,
+	)
 
 /** A thread's own status, or when idle, `done` or `error` for an answer its reader hasn't read in a thread they wrote in; with no reader, anyone's read counts */
 async function status(id, row, busy, reader, facts = undefined, asked = undefined) {
@@ -2476,21 +2482,55 @@ async function status(id, row, busy, reader, facts = undefined, asked = undefine
 	const now = busiest(busy.map((job) => job.status))
 	if (now !== 'idle') return now
 	const seen = new Set(reader ? [reads[reader]] : Object.values(reads))
-	/** An answer or error unread, or a read since: the newest entries say, unless none of them does */
-	const said = (entry) => {
-		if (seen.has(entry.id)) return 'idle'
-		if (entry.data?.answer || entry.data?.error) return entry.data.error ? 'error' : 'done'
-	}
-	const found = facts
-		? !facts.said || [...seen].some((read) => read >= facts.said)
-			? 'idle'
-			: facts.failed
-				? 'error'
-				: 'done'
-		: ((await back(id, KIND, said)) ?? 'idle')
+	const found = await answerStatus(id, facts, seen)
 	// An answer or failure is the reader's only where they wrote; in a thread agents keep among themselves, its asker got it
 	return found !== 'idle' && !(await concerns(id, reader, facts)) ? 'idle' : found
 }
+
+/** The latest answer or failure, or idle if that answer has already been seen (for an unread dot). */
+async function answerStatus(id, facts, seen = new Set()) {
+	if (facts) {
+		if (!facts.said || [...seen].some((read) => read >= facts.said)) return 'idle'
+		return facts.failed ? 'error' : 'done'
+	}
+	return (
+		(await back(id, KIND, (entry) => {
+			if (seen.has(entry.id)) return 'idle'
+			if (entry.data?.answer || entry.data?.error) return entry.data.error ? 'error' : 'done'
+		})) ?? 'idle'
+	)
+}
+
+/** For a reference to a thread, an answer or failure stays visible after it's been read. */
+async function threadStates(ids) {
+	const jobs = await work(ids)
+	return new Map(
+		await Promise.all(
+			[...ids].map(async (id) => {
+				const facts = await factsOf(id)
+				if (await questionWaits(id, undefined, facts)) return /** @type {const} */ ([id, 'waiting'])
+				const running = busiest(jobs.filter((job) => job.thread === id).map((job) => job.status))
+				if (running !== 'idle')
+					return /** @type {const} */ ([id, running === 'blocked' ? 'offline' : running])
+				const trail = (await thread(id)).trail
+				const last =
+					trail &&
+					(await back(trail, TRAIL, (step) => {
+						const kind = step.data?.kind
+						return ['answered', 'failed', 'stopped'].includes(kind) && kind
+					}))
+				if (last)
+					return /** @type {const} */ ([
+						id,
+						last === 'answered' ? 'done' : last === 'stopped' ? 'idle' : last,
+					])
+				const answered = await answerStatus(id, facts)
+				return /** @type {const} */ ([id, answered === 'error' ? 'failed' : answered])
+			}),
+		),
+	)
+}
+
 /** Whether a thread's failures and answers are `reader`'s to read: they wrote there; with no reader, any person did. The sidebar's dots and the inbox both ask this. */
 async function concerns(id, reader, facts = undefined) {
 	const wrote = facts ? persons(facts.writers) : await authors(id)
@@ -3673,7 +3713,7 @@ async function compact(id) {
 
 // ── Feed: one versioned stream per socket ────────────────────────────────
 
-/** Each thread's place, kept from its doc as it changes: archived or not, and its parent */
+/** Each thread's place and title, kept from its doc as it changes. */
 const placed = new Map()
 /** Each thread's work tasks heard start and not yet end */
 const workIn = new Map()
@@ -3723,7 +3763,7 @@ const familyField = (id) => {
 const place = (id, value, record = records.get(id)) => {
 	const before = placed.get(id)
 	const parent = value.parent ?? record?.parent?.conversationId ?? before?.parent ?? null
-	const now = { hidden: Boolean(value.hidden), parent }
+	const now = { hidden: Boolean(value.hidden), parent, title: value.title }
 	const moved = !before || before.hidden !== now.hidden || before.parent !== now.parent
 	const roots = () => [familyOf(id)[0]?.id, parent && familyOf(parent)[0]?.id].filter(Boolean)
 	const prevRoots = moved && movedFamilies ? roots() : []
@@ -3820,6 +3860,19 @@ const core = {
 	home,
 	threadList,
 	threadRows,
+	threadStates,
+	/** For title mentions, pick an open thread first, then the newest of that title. */
+	async titledThreads() {
+		const homes = (await homesOf?.()) ?? {}
+		const titles = new Map()
+		for (const [id, { title, hidden }] of placed) {
+			const named = homes[id] ?? title
+			const prior = titles.get(named)
+			if (prior === undefined || (placed.get(prior).hidden === hidden ? id > prior : !hidden))
+				titles.set(named, id)
+		}
+		return titles
+	},
 	/** The threads a commit's change touches: their ids, `true` for all of them, or `false` */
 	threadMatch: (change) => threadMatch(change),
 	entries,

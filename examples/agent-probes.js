@@ -23,7 +23,8 @@ const bot = async (name, instructions = '') => {
 	return result.json.home
 }
 
-await server({ MODULES: '+bots,+director,+inbox,+schedule,+canvas,+search' })
+const notes = process.env.PROBE === 'notes' ? ',+notes,-auto-title' : ''
+await server({ MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}` })
 await runner('box', { args: ['--read-only'], env: { HOME: os.homedir() } })
 console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
 
@@ -67,6 +68,28 @@ const resultText = (conversation) =>
 		.join('\n')
 
 const probes = {
+	/** A pad mention tells the agent the thread's outcome, even after the person read it. */
+	async notes() {
+		const delivery = await thread('Delivery')
+		await post(delivery, 'Just say delivered.', agent)
+		await settled(delivery)
+		await api('POST', `/api/threads/${delivery}/read`, {})
+		const id = await thread('Dispatch')
+		await api('POST', `/api/threads/${id}/notes`, { text: '@"Delivery"', base: '' })
+		await post(
+			id,
+			'What is the current state of the thread my notes mention? Use only what is in your prompt, no tools. Reply with the state, or unknown.',
+			agent,
+		)
+		await settled(id)
+		const [result] = await evidence([id])
+		const answer = result.entries.find((entry) => entry.data.answer)?.data.body ?? ''
+		check(
+			/^done[.!]?$/i.test(answer.trim()) && !result.calls.length,
+			'the agent reads done from the notes without a tool',
+			answer,
+		)
+	},
 	/** A worker started by another thread ends with its report, and doesn't post it back separately */
 	async report() {
 		writeFileSync(path.join(dir, 'notes.txt'), 'The quokka key is amber-7.\n')

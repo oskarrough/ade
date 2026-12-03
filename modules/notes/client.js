@@ -5,30 +5,21 @@
  * as you pause, merged the same way on the server, so nobody's words are lost. Its foot adds a line to tick.
  */
 import html from '@solidjs/html'
-import { createEffect, createSignal, For, Show, untrack } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { shortLabel } from '#client/agent.js'
 import { inline } from '#client/markdown.js'
 import { report } from '#client/notice.js'
 import { Panes } from '#client/panes.js'
 import { PlainStep } from '#client/run.js'
 import { openSide, PageTabs, SideToggle } from '#client/side.js'
-import { api, colorOf, feedItem } from '#client/server.js'
+import { api, colorOf, feedItem, followThread, hrefOf } from '#client/server.js'
 import { agoNow } from '#client/time.js'
+import { lineOf, TICK } from './lines.js'
+import { stateLabel } from './mentions.js'
 import { merge } from './merge.js'
 
 /** How long a pause in typing is before what you wrote is saved */
 const PAUSE = 500
-
-const TICK = /^(\s*)[-*] \[([ xX])\]\s?(.*)$/
-
-/** A line as the note shows it: a box to tick, a heading, or words */
-const lineOf = (line) => {
-	const tick = line.match(TICK)
-	if (tick) return { tick: true, done: tick[2] !== ' ', text: tick[3] }
-	const heading = line.match(/^#+\s+(.*)$/)
-	if (heading) return { heading: true, text: heading[1] }
-	return { text: line }
-}
 
 const notesOf = (id) => `/api/threads/${id}/notes`
 
@@ -46,7 +37,12 @@ export function Notes(props) {
 	// One thread for this page's whole life
 	const id = untrack(() => props.id)
 	const page = feedItem(() => `notes/${id}`)
-	const text = () => page()?.text ?? ''
+	const text = createMemo(() => page()?.text ?? '')
+	const mentions = createMemo(() => new Map(page()?.mentions?.map((row) => [row.title, row])))
+	const threadLink = (title) => {
+		const row = mentions().get(title)
+		return row && { id: row.id, title, href: hrefOf(row.id), label: stateLabel[row.state] }
+	}
 	const [editing, setEditing] = createSignal(false)
 	let box,
 		/** The text as the server last had it, which what's typed is an edit of, and its revision */
@@ -107,7 +103,7 @@ export function Notes(props) {
 		() => (editing() ? page() : null),
 		(now) => {
 			// A save's answer is merged first; what came meanwhile follows it
-			if (!now || saving) return
+			if (!now || saving || now.rev <= rev) return
 			heard(now)
 			if (box && box.value !== base) timer = setTimeout(save, PAUSE)
 		},
@@ -153,11 +149,20 @@ export function Notes(props) {
 				.join('\n'),
 		)
 	const [adding, setAdding] = createSignal('')
-	const add = (event) => {
+	let addingLine = false
+	const add = async (event) => {
 		event.preventDefault()
-		if (!adding().trim()) return
-		addNotes(id, adding()).catch((error) => report(error))
-		setAdding('')
+		const line = adding()
+		if (addingLine || !line.trim()) return
+		addingLine = true
+		try {
+			await addNotes(id, line)
+			if (adding() === line) setAdding('')
+		} catch (error) {
+			report(error)
+		} finally {
+			addingLine = false
+		}
 	}
 	return html`
 		<aside class="side notes" aria-label="Notes">
@@ -183,7 +188,9 @@ export function Notes(props) {
 							<div
 								class="written"
 								onClick=${(event) => {
-									if (event.target.closest('a, input')) return
+									const link = event.target.closest('a')
+									if (link?.dataset.thread) return followThread(event, Number(link.dataset.thread))
+									if (link || event.target.closest('input')) return
 									const row = event.target.closest('[data-line]')
 									edit(row ? Number(row.dataset.line) : undefined)
 								}}
@@ -193,7 +200,7 @@ export function Notes(props) {
 									fallback=${html`<p class="empty">Nothing yet. Jot down what not to forget.</p>`}
 								>
 									<${For} each=${() => text().split('\n')} keyed=${false}>
-										${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} />`}
+										${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} threadLink=${threadLink} />`}
 									<//>
 								<//>
 							</div>
@@ -204,6 +211,7 @@ export function Notes(props) {
 							aria-label="Notes"
 							spellcheck="true"
 							onInput=${() => {
+								refused = undefined
 								clearTimeout(timer)
 								timer = setTimeout(save, PAUSE)
 							}}
@@ -255,7 +263,9 @@ function Line(props) {
 					onChange=${(_event) => props.onToggle(props.at)}
 				/>
 			<//>
-			<span innerHTML=${() => inline(seen().text) || '&nbsp;'}></span>
+			<span
+				innerHTML=${() => inline(seen().text, { threadLink: props.threadLink }) || '&nbsp;'}
+			></span>
 		</div>
 	`
 }

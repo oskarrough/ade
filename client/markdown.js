@@ -5,7 +5,7 @@
  */
 import { marked } from 'marked'
 
-/** @typedef {import('marked').MarkedOptions & { mermaid?: boolean, threadLink?: (title: string) => { href: string, id: number, title: string }, botColor?: (name: string) => string }} LinkOptions */
+/** @typedef {import('marked').MarkedOptions & { mermaid?: boolean, threadLink?: (title: string) => { href: string, id: number, title: string, label?: string }, botColor?: (name: string) => string }} LinkOptions */
 
 const escape = (text) =>
 	text.replace(
@@ -43,8 +43,8 @@ marked.use({
 						}
 				}
 			},
-			renderer: ({ href, id, title }) =>
-				`<a class="thread-link" href="${escape(href)}" data-thread="${id}">${escape(title)}</a>`,
+			renderer: ({ href, id, title, label }) =>
+				`<a class="thread-link" href="${escape(href)}" data-thread="${id}">${escape(title)}${label ? ` <small>${escape(label)}</small>` : ''}</a>`,
 		},
 		{
 			name: 'botMention',

@@ -6,6 +6,9 @@
  */
 import { arr, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineDoc, defineExtension, defineTool } from '@earendil-works/pi-durable'
+import { inline, threadMention } from '../../client/markdown.js'
+import { lineOf } from './lines.js'
+import { stateLabel } from './mentions.js'
 import { merge } from './merge.js'
 
 export const on = false
@@ -49,13 +52,64 @@ export function server(core) {
 		})
 	}
 
+	/** Resolve exactly the mentions the pad's inline markdown will turn into links. */
+	async function mentionsOf(text, view) {
+		if (view) view.mentionText = text.includes('@"') ? text : ''
+		const found = new Map()
+		if (text.includes('@"')) {
+			const titles = await core.titledThreads()
+			for (const line of text.split('\n')) {
+				if (!line.includes('@"')) continue
+				inline(lineOf(line).text, {
+					threadLink(title) {
+						const id = titles.get(title)
+						if (id === undefined) return
+						found.set(title, id)
+						return { id, title, href: '' }
+					},
+				})
+			}
+		}
+		const ids = new Set(found.values())
+		if (view) view.mentioned = ids
+		if (!ids.size) return []
+		const states = await core.threadStates(ids)
+		return [...found].map(([title, id]) => ({ title, id, state: states.get(id) }))
+	}
+
+	const pad = async (id, view = undefined) => {
+		const note = await read(id)
+		return { ...note, mentions: await mentionsOf(note.text, view) }
+	}
+
 	core.feed.define('notes/', {
 		keyOf: () => 'notes',
-		all: async (_viewer, param) => [{ key: 'notes', ...(await read(Number(param))) }],
-		match: (change, param) =>
-			change.type === 'document' &&
-			change.record.kind === Notes.definition.kind &&
-			change.conversationId === Number(param),
+		async all(_viewer, param, _query, view) {
+			const seq = core.feed.seq()
+			const row = await pad(Number(param), view)
+			// The feed ignores commits during a first read. Catch up before it sends its first frame.
+			if (!view.ready && core.feed.seq() !== seq) view.touch(true)
+			return [{ key: 'notes', ...row }]
+		},
+		match(change, param, view) {
+			if (change.type === 'document') {
+				const { kind } = change.record
+				if (kind === Notes.definition.kind) return change.conversationId === Number(param)
+				// A newly named thread can resolve a mention that had no target yet.
+				if (
+					kind === 'arbe.thread' &&
+					change.kind === 'change' &&
+					change.value.title &&
+					view.mentionText?.includes(threadMention(change.value.title))
+				)
+					return true
+			}
+			if (!view.mentionText) return false
+			if (change.type === 'entry' && change.value.kind === 'arbe.trail')
+				return view.mentioned?.has(change.value.data.thread)
+			const touched = core.threadMatch(change)
+			return touched === true || (touched && touched.some((id) => view.mentioned?.has(id)))
+		},
 	})
 
 	const section = {
@@ -63,10 +117,10 @@ export function server(core) {
 		render: async (input) => {
 			const home = await core.home(input.conversationId)
 			if (!home) return undefined
-			const { text, by } = await read(home.thread)
+			const { text, by, mentions } = await pad(home.thread)
 			// Empty rather than gone, so it keeps its place for when someone writes
 			if (!text.trim()) return ''
-			return `Your thread's notes, a scratchpad the people here and you keep together; last changed by ${by}. Keep to what they say, and when something on them gets done, by anyone, tick its line with your \`notes\` tool.\n\n${text}`
+			return `Your thread's notes, a scratchpad the people here and you keep together; last changed by ${by}. Keep to what they say, and when something on them gets done, by anyone, tick its line with your \`notes\` tool.\n\n${text}${mentions.length ? `\n\nMentioned threads now:\n${mentions.map(({ title, state }) => `${threadMention(title)}: ${stateLabel[state].toLowerCase()}`).join('\n')}` : ''}`
 		},
 	}
 
@@ -105,9 +159,10 @@ export function server(core) {
 		extension: defineExtension({ name: 'arbe.notes', tools: [tool], sections: [section] }),
 		/** The notes change as people type, so they go after every other module's section */
 		volatility: 3,
+		runner: () => core.feed.touch('notes'),
 		async serve(threadId, query, body, user) {
 			if (threadId === undefined) throw new Error("A thread's notes are at /api/threads/:id/notes")
-			if (body === undefined) return read(threadId)
+			if (body === undefined) return pad(threadId)
 			if (typeof body.text === 'string') {
 				const base = typeof body.base === 'string' ? body.base : undefined
 				if (body.text.length > MOST || (base?.length ?? 0) > MOST)

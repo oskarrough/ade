@@ -3317,6 +3317,20 @@ body.resizing {
 		a {
 			color: inherit;
 		}
+
+		.thread-link {
+			text-decoration: underline;
+			text-underline-offset: 0.13em;
+
+			> small {
+				display: inline-block;
+				margin-inline-start: var(--space-1);
+				padding-inline: var(--space-1);
+				border-radius: var(--radius-small);
+				background: color-mix(in srgb, currentColor 9%, transparent);
+				font-size: var(--text-small);
+			}
+		}
 	}
 
 	.empty {
