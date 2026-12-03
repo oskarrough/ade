@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.20
+
+- Opening or updating Arbe on Linux and macOS gives you the `arbe` command, without replacing one you already have. The Linux one-liner adds it right away.
+- The macOS part hasn't been run on a Mac yet; tell us if `arbe` isn't found.
+
 ## 0.1.19
 
 - When your house isn't running, start it or join another one, with no error screen.
