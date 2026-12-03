@@ -14,6 +14,7 @@ import { Notes } from '../modules/notes/client.js'
 import { Recap } from './recap.js'
 import { Trail } from './trail.js'
 import { SidePages, sideOf } from './side.js'
+import { isOut, pinned } from '../modules/notes/float.js'
 import { DetailsPage } from './thread-details.js'
 import { ThreadList } from './thread-list.js'
 import { ListToggle } from './panel-toggle.js'
@@ -28,6 +29,12 @@ export function System() {
 		const here = page()
 		return here.kind !== 'threads' && server().modules.includes(here.kind) ? here.kind : 'threads'
 	}
+	/** The notes floating over the threads on screen, and the pinned one wherever you are */
+	const floating = createMemo(() => {
+		if (!server().modules.includes('notes')) return []
+		const ids = (activePage() === 'threads' ? columns() : []).filter(isOut)
+		return pinned() && isOut(pinned()) && !ids.includes(pinned()) ? [...ids, pinned()] : ids
+	})
 	const shown = createMemo(
 		() => columns().map(threadOf).filter(Boolean),
 		// `columns` keeps its own ids stable; `.map`/`.filter` doesn't, so an unrelated thread update still rebuilt
@@ -141,6 +148,7 @@ export function System() {
 								<//>
 							`}<//
 						>
+						<${For} each=${floating}>${(id) => html`<${Notes} id=${id} floating />`}<//>
 					</div>
 				</div>
 			</div>

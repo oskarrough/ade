@@ -114,6 +114,8 @@ modules/                 one file each, or a folder with its server.js and clien
     merge.js             merge: two edits of one text, line by line, both kept where they clash; lineEdits keeps current provenance
     mentions.js          stateLabel, the words on a thread mention in the pad and prompt
     lines.js             lineOf, the text and tickbox of a line
+    float.js             the note out of the column: floatNote, dockNote, pinNote, placeOf (kept whole in the window), track
+                         (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow
   inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
@@ -245,7 +247,7 @@ Where a feature lives:
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
 - Recaps: modules/recap.js, client recap.js, side.js.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
-- Notes: modules/notes/, side.js, composer.js note (Alt+Enter), thread.js and run.js LASTING for its row.
+- Notes: modules/notes/, side.js, composer.js note (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.

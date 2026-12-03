@@ -11,8 +11,19 @@ import { inline } from '#client/markdown.js'
 import { report } from '#client/notice.js'
 import { Panes } from '#client/panes.js'
 import { PlainStep } from '#client/run.js'
-import { openSide, PageTabs, SideToggle } from '#client/side.js'
-import { api, colorOf, feedItem, followThread, hrefOf, me } from '#client/server.js'
+import { Icon } from '#client/icons.js'
+import { onPhone, openSide, PageTabs, SideToggle } from '#client/side.js'
+import {
+	api,
+	colorOf,
+	columns,
+	feedItem,
+	followThread,
+	hrefOf,
+	me,
+	titleOf,
+} from '#client/server.js'
+import { dockNote, floatNote, isOut, pinned, pinNote, placeOf, track } from './float.js'
 import { agoNow } from '#client/time.js'
 import { lineOf, TICK } from './lines.js'
 import { stateLabel } from './mentions.js'
@@ -204,89 +215,176 @@ export function Notes(props) {
 			addingLine = false
 		}
 	}
+	const clearTicked = html`<${Show} when=${ticked}>
+		<button
+			type="button"
+			class="ghost small"
+			title="Clear the ticked lines"
+			onClick=${(_event) => clear()}
+		>
+			Clear ticked
+		</button>
+	<//>`
+	const pad = html`
+		<div class="sticky">
+			<${Show}
+				when=${editing}
+				fallback=${html`
+					<div
+						class="written"
+						onClick=${(event) => {
+							const link = event.target.closest('a')
+							if (link?.dataset.thread) return followThread(event, Number(link.dataset.thread))
+							if (link || event.target.closest('input')) return
+							const row = event.target.closest('[data-line]')
+							edit(row ? Number(row.dataset.line) : undefined)
+						}}
+					>
+						<${Show} when=${() => changed().summary}>
+							<p class="line-edits" role="status">${() => changed().summary}</p>
+						<//>
+						<${Show}
+							when=${() => text().trim()}
+							fallback=${html`<p class="empty">Nothing yet. Jot down what not to forget.</p>`}
+						>
+							<${For} each=${() => text().split('\n')} keyed=${false}>
+								${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} threadLink=${threadLink} by=${() => changed().lines.get(at)} />`}
+							<//>
+						<//>
+					</div>
+				`}
+			>
+				<textarea
+					ref=${(element) => (box = element)}
+					aria-label="Notes"
+					spellcheck="true"
+					onInput=${() => {
+						refused = undefined
+						clearTimeout(timer)
+						timer = setTimeout(save, PAUSE)
+					}}
+					onBlur=${() => done()}
+					onKeyDown=${(event) => {
+						if (event.key !== 'Escape') return
+						event.preventDefault()
+						event.stopPropagation()
+						box.blur()
+					}}
+				></textarea>
+			<//>
+			<form class="add" onSubmit=${add}>
+				<span aria-hidden="true">+</span>
+				<input
+					type="text"
+					aria-label="Add a line to tick"
+					placeholder="Add a line"
+					enterkeyhint="done"
+					value=${adding}
+					onInput=${(event) => setAdding(event.currentTarget.value)}
+				/>
+			</form>
+			<${Show} when=${() => page()?.by}>
+				<small class="by"
+					><span style=${() => colorOf(page().by)}>${() => shortLabel(page().by)}</span>,
+					${() => agoNow(Date.parse(page().at))}</small
+				>
+			<//>
+		</div>
+	`
+	if (untrack(() => props.floating))
+		return html`<${Floating} id=${id} actions=${clearTicked}>${pad}<//>`
 	return html`
 		<aside class="side notes" aria-label="Notes">
 			<${Panes}
 				title="Notes"
 				head=${html`<${PageTabs} id=${id} />`}
-				actions=${html`<${Show} when=${ticked}>
-					<button
-						type="button"
-						class="ghost small"
-						title="Clear the ticked lines"
-						onClick=${(_event) => clear()}
-					>
-						Clear ticked
-					</button>
-				<//>`}
+				actions=${html`${clearTicked}
+					<${Show} when=${() => !onPhone()}>
+						<button
+							type="button"
+							class="ghost small"
+							aria-label="Float the note over the thread"
+							title="Float the note over the thread"
+							onClick=${(_event) => {
+								openSide(id, null)
+								// Placed once the column is gone, beside the thread at its new width
+								requestAnimationFrame(() => floatNote(id))
+							}}
+						>
+							<${Icon} name="float" />
+						</button>
+					<//>`}
 				closer=${(_) => html`<${SideToggle} id=${id} />`}
 			>
-				<div class="sticky">
-					<${Show}
-						when=${editing}
-						fallback=${html`
-							<div
-								class="written"
-								onClick=${(event) => {
-									const link = event.target.closest('a')
-									if (link?.dataset.thread) return followThread(event, Number(link.dataset.thread))
-									if (link || event.target.closest('input')) return
-									const row = event.target.closest('[data-line]')
-									edit(row ? Number(row.dataset.line) : undefined)
-								}}
-							>
-								<${Show} when=${() => changed().summary}>
-									<p class="line-edits" role="status">${() => changed().summary}</p>
-								<//>
-								<${Show}
-									when=${() => text().trim()}
-									fallback=${html`<p class="empty">Nothing yet. Jot down what not to forget.</p>`}
-								>
-									<${For} each=${() => text().split('\n')} keyed=${false}>
-										${(line, at) => html`<${Line} line=${line} at=${at} onToggle=${toggle} threadLink=${threadLink} by=${() => changed().lines.get(at)} />`}
-									<//>
-								<//>
-							</div>
-						`}
-					>
-						<textarea
-							ref=${(element) => (box = element)}
-							aria-label="Notes"
-							spellcheck="true"
-							onInput=${() => {
-								refused = undefined
-								clearTimeout(timer)
-								timer = setTimeout(save, PAUSE)
-							}}
-							onBlur=${() => done()}
-							onKeyDown=${(event) => {
-								if (event.key !== 'Escape') return
-								event.preventDefault()
-								event.stopPropagation()
-								box.blur()
-							}}
-						></textarea>
-					<//>
-					<form class="add" onSubmit=${add}>
-						<span aria-hidden="true">+</span>
-						<input
-							type="text"
-							aria-label="Add a line to tick"
-							placeholder="Add a line"
-							enterkeyhint="done"
-							value=${adding}
-							onInput=${(event) => setAdding(event.currentTarget.value)}
-						/>
-					</form>
-					<${Show} when=${() => page()?.by}>
-						<small class="by"
-							><span style=${() => colorOf(page().by)}>${() => shortLabel(page().by)}</span>,
-							${() => agoNow(Date.parse(page().at))}</small
-						>
-					<//>
-				</div>
+				${pad}
 			<//>
 		</aside>
+	`
+}
+
+/** The note out of the column, over the thread: moved by its top edge, sized by its corner, pinned or put back from its top edge */
+function Floating(props) {
+	const id = untrack(() => props.id)
+	const place = () => placeOf(id)
+	const elsewhere = () => !columns().includes(id)
+	return html`
+		<section
+			class="notes floating"
+			aria-label="Notes"
+			style=${() => ({
+				left: `${place().x}px`,
+				top: `${place().y}px`,
+				width: `${place().w}px`,
+				height: `${place().h}px`,
+			})}
+		>
+			<header
+				onPointerDown=${(event) => {
+					if (event.button !== 0 || event.target.closest('button, a')) return
+					event.preventDefault()
+					track(id, event, 'move')
+				}}
+			>
+				<${Show} when=${elsewhere}>
+					<a href=${() => hrefOf(id)} onClick=${(event) => followThread(event, id)}
+						>${() => titleOf(id)}</a
+					>
+				<//>
+				${() => props.actions}
+				<button
+					type="button"
+					class="ghost small"
+					aria-pressed=${() => String(pinned() === id)}
+					aria-label=${() => (pinned() === id ? 'Unpin: show it only in its thread' : 'Pin: keep it open in every thread')}
+					title=${() => (pinned() === id ? 'Unpin: show it only in its thread' : 'Pin: keep it open in every thread')}
+					onClick=${(_event) => pinNote(pinned() === id ? null : id)}
+				>
+					<${Icon} name="pin" />
+				</button>
+				<button
+					type="button"
+					class="ghost small"
+					aria-label="Put the note back in the side panel"
+					title="Put the note back in the side panel"
+					onClick=${(_event) => {
+						dockNote(id)
+						openSide(id, 'notes')
+					}}
+				>
+					<${Icon} name="panel-right" />
+				</button>
+			</header>
+			${() => props.children}
+			<div
+				class="corner"
+				aria-hidden="true"
+				onPointerDown=${(event) => {
+					if (event.button !== 0) return
+					event.preventDefault()
+					track(id, event, 'resize')
+				}}
+			></div>
+		</section>
 	`
 }
 
@@ -337,7 +435,7 @@ export function NotesRow(props) {
 				<button
 					type="button"
 					class="ghost small"
-					onClick=${(_event) => openSide(props.thread, 'notes')}
+					onClick=${(_event) => isOut(props.thread) || openSide(props.thread, 'notes')}
 				>
 					Show the notes
 				</button>

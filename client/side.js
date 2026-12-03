@@ -10,9 +10,10 @@ import { Icon } from './icons.js'
 import { PanelToggle } from './panel-toggle.js'
 import { Sections } from './sections.js'
 import { server, titleOf } from './server.js'
+import { dockNote, isOut } from '../modules/notes/float.js'
 
 const phone = matchMedia('(max-width: 700px)')
-const [onPhone, setOnPhone] = createSignal(phone.matches)
+export const [onPhone, setOnPhone] = createSignal(phone.matches)
 phone.addEventListener('change', () => setOnPhone(phone.matches))
 
 const PAGES = [
@@ -48,6 +49,8 @@ const keepLast = (id, key) => {
 }
 /** Shows a page in the thread's column, or closes it with none */
 export const openSide = (id, key) => {
+	// The note is in one place at a time: opened in the column, a floating one comes back to it
+	if (key === 'notes' && isOut(id)) dockNote(id)
 	if (id && key && key !== 'list') keepLast(id, key)
 	setShown((pages) => {
 		const next = new Map(pages)
@@ -59,7 +62,14 @@ export const openSide = (id, key) => {
 export const toggleSide = (id, key) => openSide(id, sideOf(id)?.key === key ? null : key)
 /** Opens the column where the toggle does, or shuts it: the list on a phone, else the page last used */
 export const toggleShown = (id) =>
-	openSide(id, sideOf(id) ? null : onPhone() ? 'list' : (lastOf(id) ?? 'details'))
+	openSide(
+		id,
+		sideOf(id)
+			? null
+			: onPhone()
+				? 'list'
+				: ((isOut(id) && lastOf(id) === 'notes' ? null : lastOf(id)) ?? 'details'),
+	)
 
 /**
  * The column's head: a page's name, or the tabs between its pages, the active one closing the column. Where the tabs

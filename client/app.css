@@ -3180,7 +3180,7 @@ body.resizing {
 
 /* A thread's notes are one sticky note: paper in either theme, ink on it, a soft lift off the column. Read, its lines
  * tick; clicked, the same paper takes the text as it is, so writing never jumps. */
-.side.notes .sticky {
+.notes .sticky {
 	--paper-ink: #3a3410;
 	color-scheme: light;
 	display: flex;
@@ -3327,6 +3327,87 @@ body.resizing {
 		opacity: 0.6;
 		font-size: var(--text-small);
 		text-align: right;
+	}
+}
+
+/* A note out of the column floats over the thread as the same paper, its top edge the strip a post-it sticks by: it
+ * moves the note, and holds pin and put-back. The paper fills the rest and scrolls; its lower right corner sizes it. */
+.notes.floating {
+	position: fixed;
+	z-index: 7;
+	display: flex;
+	flex-direction: column;
+	border-radius: 2px 2px 3px 3px;
+	box-shadow:
+		0 1px 2px rgb(0 0 0 / 0.14),
+		0 18px 36px -16px rgb(0 0 0 / 0.5);
+
+	> header {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-1);
+		min-height: 28px;
+		padding: 2px var(--space-1) 0 var(--space-3);
+		border-radius: 2px 2px 0 0;
+		background: #f7e98c;
+		color: #3a3410;
+		color-scheme: light;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+
+		&:active {
+			cursor: grabbing;
+		}
+
+		> a {
+			margin-right: auto;
+			overflow: hidden;
+			color: inherit;
+			font-size: var(--text-small);
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			opacity: 0.7;
+		}
+
+		/* Its buttons show on the strip only as you reach for it, or once pinned */
+		> button {
+			opacity: 0;
+			transition: opacity 0.15s;
+		}
+
+		> button[aria-pressed='true'] {
+			opacity: 0.8;
+		}
+	}
+
+	&:hover > header > button,
+	&:focus-within > header > button {
+		opacity: 1;
+	}
+
+	.sticky {
+		flex: 1;
+		min-height: 0;
+		margin: 0;
+		padding-top: var(--space-2);
+		overflow-y: auto;
+		border-radius: 0 0 3px 3px;
+		box-shadow: none;
+		background: linear-gradient(176deg, #fff7b5 0%, #fdf09e 72%, #f5e48a 100%);
+	}
+
+	> .corner {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		width: 16px;
+		height: 16px;
+		cursor: nwse-resize;
+		touch-action: none;
+		background: linear-gradient(135deg, transparent 50%, rgb(58 52 16 / 0.18) 50%);
 	}
 }
 

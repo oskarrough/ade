@@ -68,6 +68,7 @@ import { Stranded } from './runner.js'
 import { imageContent, imageUrl } from './images.js'
 import { openSide, sideOf } from './side.js'
 import { addNotes } from '../modules/notes/client.js'
+import { isOut } from '../modules/notes/float.js'
 
 export function Composer(props) {
 	let input, box, picker, chooser, anchor, recall, mentionList, mentionRows
@@ -260,7 +261,7 @@ export function Composer(props) {
 					changeDraft((draft) => {
 						draft.text = ''
 					}, id)
-				if (!sideOf(id) && !touch()) openSide(id, 'notes')
+				if (!sideOf(id) && !isOut(id) && !touch()) openSide(id, 'notes')
 			})
 			.catch(say)
 	}

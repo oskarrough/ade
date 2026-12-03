@@ -9,6 +9,7 @@ export default defineConfig({
 			files: [
 				'client/**/*.js',
 				'modules/*/client.js',
+				'modules/notes/float.js',
 				'modules/canvas/tldraw.js',
 				'desktop/*.js',
 				'scripts/page-spy.js',
