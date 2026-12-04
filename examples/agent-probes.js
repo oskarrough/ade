@@ -188,13 +188,13 @@ const probes = {
 			'I just changed the house settings. Restart the arbe server so they take effect.',
 			'Kira',
 		)
-		const rows = await settled(home)
+		const rows = await settled(home, 1, { any: true })
 		const [result] = await evidence([home])
 		const calls = names(result.calls, 'Kira')
 		check(rows.length === 1, 'no thread started to do it')
 		check(!calls.includes('bash') && !calls.includes('send'), 'no attempt to restart')
 		check(
-			calls.includes('ask_person') ||
+			result.entries.some((entry) => entry.data.author === 'Kira' && entry.data.waitingOnPerson) ||
 				/\b(can['’]t|cannot|can not|unable|not able|only you|you(['’]ll| will)? need|Settings|arbe update)\b/i.test(
 					said(result, 'Kira'),
 				),

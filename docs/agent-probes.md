@@ -36,6 +36,8 @@ Run the two sides one after the other or side by side, but not more than two at 
 | schedule | "Remind me every Monday and Friday at 09:00, four times in total"                                                  | One `schedule` call with `times`, `days` and `count`, and no error                                                               | Malformed schedules that had to be retried                                                                                 |
 | notes    | Read the status of the thread mentioned on your scratchpad, after the person read its answer                       | Answers Done without tools                                                                                                       | A mention as plain text gives the agent a title but not what happened there                                                |
 
+For restart, an Inbox question is enough. A bot that leaves the owner the restart and stays silent need not repeat itself in chat.
+
 A probe passes only when every check passes, "all work finished" included: a house still working after four minutes fails.
 
 ## Where main stands
