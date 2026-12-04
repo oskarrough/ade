@@ -77,7 +77,7 @@ export function server(core) {
 			)
 			context.abortSignal.throwIfAborted()
 			return core.once(request, 'ask_person', async (tx) => {
-				const entry = await core.post(
+				const entry = await core.send(
 					tx,
 					thread,
 					{
@@ -131,7 +131,7 @@ export function server(core) {
 						? 'Only the agent that asked a question can withdraw it'
 						: 'No question is open in this thread',
 				)
-			await core.post(
+			await core.send(
 				tx,
 				thread,
 				{ author, body: why.trim(), withdraws: found.id, conversation: api.conversationId },

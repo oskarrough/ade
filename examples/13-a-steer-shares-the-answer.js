@@ -2,7 +2,7 @@
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	answers,
 	api,
@@ -90,7 +90,7 @@ const dee = await scriptedRunner('dee', async (request) => {
 	const t = text(last)
 	if (last.role === 'toolResult') return say(t.startsWith('Posted') ? '' : 'dee answered both')
 	if (t.includes('tell thread'))
-		return call('post', { thread: Number(t.match(/thread (\d+)/)[1]), body: 'news' })
+		return call('send', { thread: Number(t.match(/thread (\d+)/)[1]), body: 'news' })
 	if (t.includes('work')) {
 		await busyReply.wait()
 		return call('bash', { command: 'true' })
@@ -100,9 +100,9 @@ const dee = await scriptedRunner('dee', async (request) => {
 const toDee = { runner: 'dee', model: 'echo/echo' }
 const busy = await createThread('busy')
 const teller = await createThread('teller')
-const work = (await postEntry(busy, 'work', toDee)).json.entry
+const work = (await sendEntry(busy, 'work', toDee)).json.entry
 check(await busyReply.started(), 'the busy agent is answering')
-await postEntry(teller, `tell thread ${busy}`, toDee)
+await sendEntry(teller, `tell thread ${busy}`, toDee)
 const news = await until(
 	async () => (await view(busy)).entries.find((e) => e.data.from === teller),
 	8000,
@@ -148,9 +148,9 @@ const cyInputs = async () =>
 	(await conversationOf(await view(gap), 'echo/echo@cy')).entries
 		?.filter((e) => e.kind === 'arbe.delivery')
 		.map((e) => text(e.model[0])) ?? []
-await postEntry(gap, 'work', toCy)
+await sendEntry(gap, 'work', toCy)
 check(await workReply.started(), 'cy is answering work')
-const followUp = (await postEntry(gap, 'and a follow-up', toCy)).json.entry
+const followUp = (await sendEntry(gap, 'and a follow-up', toCy)).json.entry
 const steer = (
 	await api('POST', `/api/threads/${gap}/entries`, { body: 'steer now', to: toCy, steer: true })
 ).json.entry
@@ -169,7 +169,7 @@ check(
 	'the steer was placed, the follow-up withdrawn',
 	JSON.stringify(before),
 )
-await postEntry(gap, 'again', toCy)
+await sendEntry(gap, 'again', toCy)
 await answered(gap, 1)
 const last = (await cyInputs()).at(-1)
 check(
@@ -190,9 +190,9 @@ const eve = await scriptedRunner('eve', async (request) => {
 })
 const toEve = { runner: 'eve', model: 'echo/echo' }
 const failing = await createThread('failed run')
-await postEntry(failing, 'first', toEve)
+await sendEntry(failing, 'first', toEve)
 check(await failingReply.started(), 'eve is answering the first input')
-const queued = (await postEntry(failing, 'second', toEve)).json.entry
+const queued = (await sendEntry(failing, 'second', toEve)).json.entry
 check(await admitted(failing, queued), 'the second input is queued before the failure')
 failingReply.release()
 const failed =
@@ -222,10 +222,10 @@ const fay = await scriptedRunner('fay', async (request) => {
 })
 const toFay = { runner: 'fay', model: 'echo/echo' }
 const taking = await createThread('take back')
-await postEntry(taking, 'work', toFay)
+await sendEntry(taking, 'work', toFay)
 check(await waitingReply.started(), 'fay is answering work')
-const regret = (await postEntry(taking, 'regret', toFay)).json.entry
-const kept = (await postEntry(taking, 'kept', toFay)).json.entry
+const regret = (await sendEntry(taking, 'regret', toFay)).json.entry
+const kept = (await sendEntry(taking, 'kept', toFay)).json.entry
 check(await admitted(taking, regret), 'the message to take back is queued')
 check(await admitted(taking, kept), 'the message to keep is queued behind it')
 const notMine = await api('POST', `/api/threads/${taking}/withdraw`, { entry: regret }, 'bo')

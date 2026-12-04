@@ -179,7 +179,7 @@ const TRIES = {
 		fresh()
 		if (!one) throw new Error('Pick a model first.')
 		return ask(
-			`With your post tool, start two threads at once: one asking ${named(one)}, one asking ${named(two)}, which machine and folder it is in, in one line. Wait for both answers, then tell me in two lines.`,
+			`With your send tool, start two threads at once: one asking ${named(one)}, one asking ${named(two)}, which machine and folder it is in, in one line. Wait for both answers, then tell me in two lines.`,
 			one,
 			null,
 		)

@@ -2,7 +2,7 @@
 import WebSocket from 'ws'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	base,
 	api,
@@ -26,7 +26,7 @@ await scriptedRunner('laptop', (request) => {
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'boom' })
 	const told = text(last).match(/^tell (\d+)(?: to (\S+))?: (.*)$/m)
 	if (told)
-		return call('post', {
+		return call('send', {
 			thread: Number(told[1]),
 			body: told[3],
 			...(told[2] ? { to: told[2] } : {}),
@@ -38,7 +38,7 @@ await scriptedRunner('laptop', (request) => {
 	const asked = text(last).match(/ask: ([^\n]*)\s*$/)?.[1]
 	return asked ? call('ask_person', { body: asked }) : say(`got: ${text(last)}`)
 })
-const post = (id, body) => postEntry(id, body, 'echo/echo@laptop')
+const post = (id, body) => sendEntry(id, body, 'echo/echo@laptop')
 /** Questions only: what this example checks first */
 const inbox = async () =>
 	(await api('GET', '/api/inbox')).json.filter((item) => item.kind === 'question')
@@ -149,7 +149,7 @@ check(
 	JSON.stringify([await inbox(), await trailOf()]),
 )
 // The lead asks here; the thread's agent answers it with post, which copies its answer into this thread too
-await postEntry(leadHome, `tell ${review}: tell ${leadHome}: Worker report.`, 'lead')
+await sendEntry(leadHome, `tell ${review}: tell ${leadHome}: Worker report.`, 'lead')
 await until(async () => {
 	const { entries } = await view(review)
 	const asked = entries.find((entry) => entry.data.from === leadHome)
@@ -183,11 +183,11 @@ check(
 // answered. The lead relays both attempts, so no person writes in the thread meanwhile
 await api('POST', '/api/bots', { name: 'wick', to: 'echo/echo@laptop' })
 const elsewhere = await createThread('elsewhere')
-await postEntry(elsewhere, 'ask: tray menu or window?', 'wick')
+await sendEntry(elsewhere, 'ask: tray menu or window?', 'wick')
 const wicks = await until(async () => (await inbox()).find((item) => item.thread === elsewhere))
 const stepsOf = async (kind) =>
 	(await api('GET', `/api/threads/${elsewhere}/trail`)).json.filter((step) => step.kind === kind)
-await postEntry(leadHome, `tell ${elsewhere} to echo/echo@laptop: withdraw: not mine`, 'lead')
+await sendEntry(leadHome, `tell ${elsewhere} to echo/echo@laptop: withdraw: not mine`, 'lead')
 const refused = await until(async () =>
 	(await view(elsewhere)).entries.find(
 		(entry) => entry.data.answer && entry.data.body.includes('Only the agent that asked'),
@@ -203,7 +203,7 @@ check(
 	'another agent cannot withdraw a question it did not ask',
 	JSON.stringify([refused?.data.body, await inbox(), (await rowOf()).status]),
 )
-await postEntry(
+await sendEntry(
 	leadHome,
 	`tell ${elsewhere} to wick: withdraw: answered in the lead's thread`,
 	'lead',
@@ -251,7 +251,7 @@ await answered(ship, 3)
 // An answer from the inbox goes to the agent that asked: the item names its conversation
 await api('POST', '/api/bots', { name: 'bot1', to: 'echo/echo@laptop' })
 const room = await createThread('room')
-await postEntry(room, 'ask: tabs or spaces?', 'bot1')
+await sendEntry(room, 'ask: tabs or spaces?', 'bot1')
 items = await until(async () =>
 	((list) => list.some((item) => item.thread === room) && list)(await inbox()),
 )
@@ -359,7 +359,7 @@ check(
 	JSON.stringify(kinds(await everything(), ids)),
 )
 const friendThread = await createThread('agents among themselves')
-await postEntry(friendThread, 'hi', 'echo/echo@laptop', 'ida')
+await sendEntry(friendThread, 'hi', 'echo/echo@laptop', 'ida')
 await answered(friendThread)
 check(
 	!(await everything()).some((item) => item.thread === friendThread),
@@ -422,7 +422,7 @@ startSocket.close()
 await api('POST', '/api/bots', { name: 'wren', to: 'echo/echo@laptop' })
 const wrenHome = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'wren').home
 const child = (await api('POST', '/api/threads', { title: 'wren asked', parent: wrenHome })).json.id
-await postEntry(child, 'fail please', 'echo/echo@laptop', 'ida')
+await sendEntry(child, 'fail please', 'echo/echo@laptop', 'ida')
 await until(
 	async () => !(await view(child)).busy && (await view(child)).entries.some((e) => e.data.error),
 )
@@ -442,7 +442,7 @@ check(
 
 const chat = (await api('POST', '/api/threads', { title: 'wren chatted', parent: wrenHome })).json
 	.id
-await postEntry(chat, 'say hi', 'echo/echo@laptop', 'ida')
+await sendEntry(chat, 'say hi', 'echo/echo@laptop', 'ida')
 await until(
 	async () => !(await view(chat)).busy && (await view(chat)).entries.some((e) => e.data.answer),
 )

@@ -1,7 +1,7 @@
-/** Threads talking: an agent's `post` and `threads` tools */
+/** Threads talking: an agent's `send` and `threads` tools */
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answers,
 	api,
 	brief,
@@ -28,25 +28,25 @@ const bot = await scriptedRunner('bot', (request) => {
 	if (last.role === 'toolResult') return say(`tool said: ${t}`)
 	if (t.includes(' answering>')) return say(`Got it: ${t.split('\n')[0]}`)
 	if (t.includes('post again to'))
-		return call('post', { thread: Number(t.match(/again to (\d+)/)[1]), body: 'more news' })
+		return call('send', { thread: Number(t.match(/again to (\d+)/)[1]), body: 'more news' })
 	if (t.includes('delegate by post'))
-		return call('post', { title: 'by post', body: 'answer by post', to: 'echo/echo@bot' })
+		return call('send', { title: 'by post', body: 'answer by post', to: 'echo/echo@bot' })
 	if (t.includes('answer by post'))
-		return call('post', { thread: Number(t.match(/thread="(\d+)"/)[1]), body: 'by post: 5' })
+		return call('send', { thread: Number(t.match(/thread="(\d+)"/)[1]), body: 'by post: 5' })
 	if (t.includes('delegate'))
-		return call('post', { title: 'sum', body: 'compute 2+2', to: 'echo/echo@bot' })
+		return call('send', { title: 'sum', body: 'compute 2+2', to: 'echo/echo@bot' })
 	if (t.includes('compute 2+2')) return say('4, after some thought '.repeat(20))
 	if (t.includes('list threads')) return call('threads', {})
 	if (t.includes('read child'))
 		return call('threads', { thread: Number(t.match(/child (\d+)/)[1]) })
 	if (t.includes('own thread'))
-		return call('post', { thread: Number(t.match(/thread (\d+)/)[1]), body: 'hi me' })
+		return call('send', { thread: Number(t.match(/thread (\d+)/)[1]), body: 'hi me' })
 	return say(`heard: ${t}`)
 })
 const to = { runner: 'bot', model: 'echo/echo' }
 
 const parent = await createThread('parent')
-await postEntry(parent, 'please delegate this', to)
+await sendEntry(parent, 'please delegate this', to)
 
 /** Kill the server the moment the child appears, so the tool call or the child's answer replays */
 const child = await until(
@@ -121,7 +121,7 @@ const results = async () =>
 		.filter((e) => e.kind === 'pi.tool-result')
 		.map((e) => text(e.model[0]))
 const idle = () => until(async () => (await view(parent)).status !== 'working')
-await postEntry(parent, 'list threads')
+await sendEntry(parent, 'list threads')
 const listed = await until(async () => (await results()).find((t) => t.includes('(yours)')))
 check(
 	Boolean(listed) && listed.includes(`#${child.id} sum, child of #${parent}`),
@@ -129,7 +129,7 @@ check(
 	listed,
 )
 await idle()
-await postEntry(parent, `read child ${child.id}`)
+await sendEntry(parent, `read child ${child.id}`)
 const read = await until(async () => (await results()).find((t) => t.includes('compute 2+2')))
 check(
 	Boolean(read) &&
@@ -141,7 +141,7 @@ check(
 await idle()
 
 // Posting to its own thread is refused, as a tool error the model sees
-await postEntry(parent, `post to own thread ${parent}`)
+await sendEntry(parent, `post to own thread ${parent}`)
 check(
 	Boolean(await until(async () => (await results()).find((t) => t.includes('your own thread')))),
 	'posting to its own thread is refused',
@@ -152,7 +152,7 @@ await idle()
 const {
 	json: { id: human },
 } = await api('POST', '/api/threads', { title: 'by hand', parent })
-await postEntry(human, 'hello there', to)
+await sendEntry(human, 'hello there', to)
 check(
 	Boolean(await until(async () => (await view(human)).entries.find((e) => e.data.answer))),
 	'a human in a child gets the answer there',
@@ -165,7 +165,7 @@ check(
 
 /** A note that asks nobody, then a restart */
 const settledParent = await view(parent)
-await postEntry(parent, 'just a note', null)
+await sendEntry(parent, 'just a note', null)
 await kill(srv, 'SIGKILL')
 srv = await server()
 // Once the runner is back, an old reply asking again would be a live delivery
@@ -178,9 +178,9 @@ check(
 	brief(still),
 )
 
-/** Answering a post with the post tool is the answer */
+/** Answering a post with the send tool is the answer */
 const asker = await createThread('asker')
-await postEntry(asker, 'delegate by post', to)
+await sendEntry(asker, 'delegate by post', to)
 const byPost = await until(async () => {
 	const v = await view(asker)
 	return v.entries.some((e) => e.data.body === 'by post: 5') && v.status !== 'working' ? v : null
@@ -189,13 +189,13 @@ await quiet()
 const back = (await view(asker)).entries.filter((e) => e.data.from && e.data.from !== asker)
 check(
 	Boolean(byPost) && back.length === 1 && back[0].data.body === 'by post: 5',
-	'a post answered with the post tool comes back once',
+	'a post answered with the send tool comes back once',
 	brief(await view(asker)),
 )
 
 /** Once answered, the next post to that thread is news, not a second answer */
 const byPostThread = (await api('GET', '/api/threads')).json.find((t) => t.parent === asker).id
-await postEntry(byPostThread, `post again to ${asker}`)
+await sendEntry(byPostThread, `post again to ${asker}`)
 const news = await until(
 	async () => (await view(asker)).entries.find((e) => e.data.body === 'more news'),
 	10000,

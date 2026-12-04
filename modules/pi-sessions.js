@@ -232,7 +232,7 @@ export async function server(core) {
 						})
 						const said = textOf(message.content)
 						if (said.trim() && !message.content.some((part) => part.type === 'toolCall'))
-							await core.post(tx, threadId, {
+							await core.send(tx, threadId, {
 								author: label,
 								body: said,
 								createdAt: new Date(message.timestamp).toISOString(),

@@ -20,7 +20,7 @@ import {
 	keyFor,
 	kill,
 	online,
-	postEntry,
+	sendEntry,
 	repo,
 	runner,
 	server,
@@ -32,7 +32,7 @@ const machine = await runner('osk1')
 const saved = JSON.parse(readFileSync(path.join(configDir, 'key.osk1'), 'utf8'))
 
 const id = await createThread('on osk1')
-await postEntry(id, 'hello', 'echo/echo@osk1')
+await sendEntry(id, 'hello', 'echo/echo@osk1')
 await answered(id)
 await api('POST', '/api/bots', { name: 'wren', to: 'echo/echo@osk1' })
 const task = (
@@ -76,7 +76,7 @@ check(
 	JSON.stringify([renamed.stdout, listed.map((one) => [one.name, one.online])]),
 )
 
-await postEntry(id, 'still there?')
+await sendEntry(id, 'still there?')
 let thread = await answered(id, 2)
 check(
 	thread.agents[0]?.to?.runner === 'hetzner' &&
@@ -86,7 +86,7 @@ check(
 )
 
 const asked = await createThread('ask wren')
-await postEntry(asked, 'hi wren', 'wren')
+await sendEntry(asked, 'hi wren', 'wren')
 thread = await answered(asked)
 const wren = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'wren')
 check(
@@ -139,7 +139,7 @@ check(
 	"the server's own runner starts again under its new name, and a renamed runner reconnects under its own",
 	JSON.stringify(after.map((one) => [one.name, one.own, one.online])),
 )
-await postEntry(id, 'after the restart')
+await sendEntry(id, 'after the restart')
 thread = await answered(id, 3)
 check(
 	answers(thread).at(-1)?.data.body === 'echo@hetzner heard: after the restart',

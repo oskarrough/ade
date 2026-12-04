@@ -220,7 +220,7 @@ export function Thread(props) {
 	}
 	/**
 	 * The thread's messages with each agent turn after the last message its delivery held, and a live one while it works.
-	 * A turn that only answered is its answer; an answer to a post shows in the post.
+	 * A turn that only answered is its answer; an answer to an ask shows with its ask.
 	 */
 	let built = new Map()
 	/** The newest compaction's cut, once the messages on screen reach it */
@@ -306,14 +306,12 @@ export function Thread(props) {
 					lastingOf(row.turn.steps).map((step, index) => {
 						const at = row.at + (index + 1) / 1000
 						const time = step.result.time
-						const kind =
-							{ canvas_act: 'drew', notes: 'noted', schedule: 'scheduled', post: 'ask' }[
-								step.name
-							] ?? 'changed'
-						if (kind !== 'ask')
+						const otherThread = askedThread(step)
+						if (!otherThread)
 							return {
 								key: `${row.key}:${step.name}:${step.key}`,
-								[kind]: step,
+								[{ canvas_act: 'drew', notes: 'noted', schedule: 'scheduled' }[step.name] ??
+								'changed']: step,
 								agent: row.agent,
 								at,
 								time,
@@ -324,7 +322,6 @@ export function Thread(props) {
 							perConversation(row.agent.conversation)
 								.turns()
 								.find((turn) => turn.held.includes(answer.id))?.start
-						const otherThread = askedThread(step)
 						const otherAuthor =
 							answer?.data.author ??
 							homeBot(otherThread)?.name ??

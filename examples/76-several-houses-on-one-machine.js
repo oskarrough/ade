@@ -76,7 +76,7 @@ for (const name of ['north', 'south']) {
 	)
 }
 
-await arbe('post', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
+await arbe('send', '--house', 'north', '--to', 'nobody', '--no-wait', 'about the north')
 env.DB_PATH = path.join(tmp, 'arbe', 'houses', 'north', 'arbe.sqlite')
 env.ARBE_AGENT_OF = env.ARBE_SERVER
 const north = await arbe('threads', '--house', 'north')

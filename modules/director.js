@@ -538,7 +538,7 @@ export function server(core) {
 		render: async ({ conversationId }) => {
 			const at = await core.home(conversationId)
 			if (!at || at.key === AGENT) return undefined
-			return 'To bring in another bot here, start your answer with @ and its name; it answers after you. An @name later on only refers to it. Post only to ask in another thread.'
+			return 'To bring in another bot here, start your answer with @ and its name; it answers after you. An @name later on only refers to it. Use send only to ask in another thread.'
 		},
 	}
 

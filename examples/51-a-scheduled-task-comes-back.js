@@ -7,7 +7,7 @@ import path from 'node:path'
 import WebSocket from 'ws'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	base,
 	answered,
 	answers,
@@ -43,7 +43,7 @@ await scriptedRunner('laptop', (request) => {
 		: say(`got: ${text(last)}`)
 })
 const id = await createThread('ci')
-const postIn = (thread, body) => postEntry(thread, body, 'echo/echo@laptop')
+const postIn = (thread, body) => sendEntry(thread, body, 'echo/echo@laptop')
 const post = (body) => postIn(id, body)
 const tasksIn = async (thread) => (await api('GET', `/api/threads/${thread}/schedule`)).json
 const tasks = () => tasksIn(id)

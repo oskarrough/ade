@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	answers,
 	api,
@@ -23,7 +23,7 @@ await runner('laptop')
 
 const id = await createThread('test')
 const echo = { runner: 'laptop', model: 'echo/echo' }
-const posted = await postEntry(id, 'hello', echo)
+const posted = await sendEntry(id, 'hello', echo)
 check(
 	posted.status === 201 && posted.json.entry > 0,
 	'posting returns its entry',
@@ -80,7 +80,7 @@ check(
 	"the agent's conversation is no thread",
 )
 
-await postEntry(id, 'me too', undefined, 'ana')
+await sendEntry(id, 'me too', undefined, 'ana')
 const v2 = await answered(id, 2)
 const ana = v2?.entries.find((e) => e.data.author === person('ana'))
 check(
@@ -96,7 +96,7 @@ check(
 )
 
 // Cy names the model as pi would let him, by its id with a thinking level, one that thinks
-await postEntry(id, 'think hard', { runner: 'laptop', model: 'try:high' }, 'cy')
+await sendEntry(id, 'think hard', { runner: 'laptop', model: 'try:high' }, 'cy')
 const v3 = await answered(id, 3)
 const cy = v3?.entries.find((e) => e.data.author === person('cy'))
 check(
@@ -119,7 +119,7 @@ check(
 	JSON.stringify(desk?.model),
 )
 const id2 = await createThread('default')
-await postEntry(id2, 'hi', { runner: 'desk' }, 'dee')
+await sendEntry(id2, 'hi', { runner: 'desk' }, 'dee')
 const v4 = await answered(id2)
 check(
 	answers(v4 ?? { entries: [] })[0]?.data.author === 'echo:off@desk',

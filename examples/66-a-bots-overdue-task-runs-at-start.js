@@ -10,7 +10,7 @@ import {
 	createThread,
 	done,
 	kill,
-	postEntry,
+	sendEntry,
 	say,
 	scriptedRunner,
 	server,
@@ -31,7 +31,7 @@ await scriptedRunner('laptop', (request) => {
 })
 await api('POST', '/api/bots', { name: 'wren', to: 'echo/echo@laptop' })
 const id = await createThread('ci')
-await postEntry(id, 'schedule 2s check CI on #412', 'wren')
+await sendEntry(id, 'schedule 2s check CI on #412', 'wren')
 await answered(id)
 const [task] = (await api('GET', `/api/threads/${id}/schedule`)).json
 

@@ -11,7 +11,7 @@ import {
 	check,
 	createThread,
 	done,
-	postEntry,
+	sendEntry,
 	repo,
 	say,
 	scriptedRunner,
@@ -37,11 +37,11 @@ const cli = async (...args) =>
 const source = await createThread('the failure')
 // Longer than a thread's tail shows a message, so whole means whole
 const long = `The build failed at step 3.\n${'x'.repeat(3000)}\nEND OF LOG`
-const posted = (await postEntry(source, long)).json.entry
-const later = (await postEntry(source, 'a later message, not the one')).json.entry
+const posted = (await sendEntry(source, long)).json.entry
+const later = (await sendEntry(source, 'a later message, not the one')).json.entry
 
 const reader = await createThread('the worker')
-await postEntry(reader, `open ${source}/${posted}`, { runner: 'laptop', model: 'echo/echo' })
+await sendEntry(reader, `open ${source}/${posted}`, { runner: 'laptop', model: 'echo/echo' })
 const read = (await answered(reader)).entries.at(-1).data.body
 check(
 	read.includes('The build failed at step 3.') &&

@@ -385,10 +385,10 @@ export function server(core) {
 			// Empty rather than gone, so it keeps its place when a thread joins
 			return [
 				where.length &&
-					`You're also in thread${where.length > 1 ? 's' : ''} ${where.join(', ')}; ${core.modulesOn?.includes('recap') ? "read one's recap to see where it stands, " : 'read one when it matters, '}and post to one to speak there yourself.`,
+					`You're also in thread${where.length > 1 ? 's' : ''} ${where.join(', ')}; ${core.modulesOn?.includes('recap') ? "read one's recap to see where it stands, " : 'read one when it matters, '}and send a message to one to speak there yourself.`,
 				others.length &&
-					input.agent.tools.some((tool) => tool.name === 'post') &&
-					`The other bot${others.length > 1 ? 's are' : ' is'} ${others.join(', ')}; post with \`to\` set to ${others.length > 1 ? 'a name' : `"${others[0]}"`} to ask ${others.length > 1 ? 'one' : 'it'}.`,
+					input.agent.tools.some((tool) => tool.name === 'send') &&
+					`The other bot${others.length > 1 ? 's are' : ' is'} ${others.join(', ')}; send with \`to\` set to ${others.length > 1 ? 'a name' : `"${others[0]}"`} to ask ${others.length > 1 ? 'one' : 'it'}.`,
 			]
 				.filter(Boolean)
 				.join('\n\n')

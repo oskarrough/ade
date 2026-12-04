@@ -7,7 +7,7 @@ import {
 import {
 	api,
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	base,
 	conversationOf,
@@ -94,7 +94,7 @@ check(
 )
 const {
 	json: { entry },
-} = await postEntry(id, 'work', { runner: 'bot', model: 'echo/echo' })
+} = await sendEntry(id, 'work', { runner: 'bot', model: 'echo/echo' })
 check(
 	Boolean(await until(async () => lives(first.heard).length, 8000, 20)),
 	'an agent the thread asks is followed from then on',
@@ -178,7 +178,7 @@ check(
 )
 
 const from = first.heard.length
-await postEntry(id, 'again')
+await sendEntry(id, 'again')
 await answered(id, 2)
 await until(async () => {
 	const last = lives(first.heard.slice(from)).at(-1)
@@ -197,7 +197,7 @@ check(
 
 /** A burst bigger than Pi's window still arrives whole, in order, each message once */
 const burst = Array.from({ length: 250 }, (_, i) => `note ${i}`)
-await Promise.all(burst.map((body) => postEntry(id, body, null)))
+await Promise.all(burst.map((body) => sendEntry(id, body, null)))
 const notes = await until(async () => {
 	const got = said(first.frames).filter((b) => b.startsWith('note '))
 	return got.length >= burst.length && got

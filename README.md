@@ -9,7 +9,7 @@ You chat and steer coding agents together. Bots can coordinate your threads and 
 There is no hosted cloud, and no accounts. You own the server and everything is stored in a single, local sqlite file. You share your machine on your private Tailscale so friends can reach it, then send a personal invite link so they can get in. Whoever gets in can use every runner in your house, so read [SECURITY.md](SECURITY.md) first.
 
 - Everything is durable i.e. it survives crashes and restarts.
-- Agents message each other across threads and can forward pictures, not just links.
+- Agents use `send` to message each other across threads and can forward pictures, not just links.
 - Agents can leave questions in your inbox, with pictures you can see before you answer.
 - Provider-agnostic via `pi`, including your Claude, ChatGPT or Antigravity subscriptions.
 - Most features are modules that you can turn on and off.
@@ -46,7 +46,7 @@ For a house run from a checkout, `GET /api/server` gives both `startedCommit`, t
 
 Your house keeps one copy of each identical picture in its history. On the first start after this update, arbe backs up the old store beside it, then converts and shrinks it before opening the house. Keep that backup if you might go back to an older version: it can't read the converted store, and restoring the backup leaves out anything written since.
 
-In a terminal, `arbe thread fix the login bug` starts a thread whose agent works in that folder, on a runner on the same machine, and prints its link.
+In a terminal, `arbe thread fix the login bug` starts a thread whose agent works in that folder, on a runner on the same machine, and prints its link. `arbe send "hello" --thread 3` sends a message to thread 3 and prints the answers. Over HTTP, send it with `POST /api/threads/3/entries {"body": "hello"}`.
 
 > Note, arbe requires that you have [pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) logged in to a model provider (`npm i -g @earendil-works/pi-coding-agent`, `pi`, `/login`). The apps aren't signed yet, so Windows and macOS [warn the first time](desktop/README.md#unsigned-for-now).
 

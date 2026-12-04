@@ -10,7 +10,7 @@ import {
 	conversationOf,
 	dir,
 	done,
-	postEntry,
+	sendEntry,
 	repo,
 	say,
 	scriptedRunner,
@@ -39,7 +39,7 @@ await api('POST', '/api/bots', { name: 'Sal', to: 'echo/echo@review' })
 const code = ['The syntax is `![](first.png)`:', '', '~~~md', '![](first.png)', '~~~'].join('\n')
 await scriptedRunner('laptop', (request) =>
 	text(request.messages.at(-1)).includes('Forward the screenshots to Lens.')
-		? call('post', {
+		? call('send', {
 				title: 'Design review',
 				to: 'Lens',
 				body: [
@@ -54,7 +54,7 @@ const { json: scout } = await api('POST', '/api/bots', {
 	name: 'Scout',
 	to: { runner: 'laptop', model: 'echo/echo', dir: 'screenshots' },
 })
-const sent = await postEntry(scout.home, 'Forward the screenshots to Lens.', 'Scout')
+const sent = await sendEntry(scout.home, 'Forward the screenshots to Lens.', 'Scout')
 if (sent.status !== 201) throw new Error(JSON.stringify(sent))
 const target = await until(
 	async () =>

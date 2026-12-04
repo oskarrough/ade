@@ -6,7 +6,7 @@
  * `node scripts/try.js --detach` starts it in the background and returns once it's up, printing its address; `node scripts/try.js stop`,
  * from the same folder, stops it. In the foreground, `node scripts/try.js` stops on Ctrl-C. Every server it starts goes with it.
  * The bot's model, echo/try, thinks, writes, reads, edits and runs a command in its folder, then answers in markdown.
- * A message with "post" in it makes it post to a new thread too, or to a bot it names; "slow" makes the command take five seconds, to watch live work, and passes on to the thread it posts to.
+ * A message with "send" in it makes it send a message to a new thread too, or to a bot it names; "slow" makes the command take five seconds, to watch live work, and passes on to the thread it posts to.
  * With inbox on, a message starting "ask " makes it ask you the rest with `ask_person`.
  * Everything the server and runner print goes in server.log where it starts, each line stamped with the time. */
 import { spawn } from 'node:child_process'
@@ -108,6 +108,6 @@ await api('POST', `/api/threads/${thread.id}/entries`, {
 
 console.log(`arbe at ${lib.base}/?thread=${thread.id}
 serve http://127.0.0.1:${lib.servePort} (people come in with an invite’s key)${lib.hookPort ? `\nhooks http://127.0.0.1:${lib.hookPort}/hooks/<task id> (outside events, with hooks on)` : ''}
-the bot works in ${process.cwd()}; send to echo/try@bot, "post" or "slow" in a message for more
-bots: ${Object.keys(personas).join(', ')}; from a terminal: export ARBE_SERVER=${lib.base}; node bin.js post --to bot1 hi
+the bot works in ${process.cwd()}; send to echo/try@bot, "send" or "slow" in a message for more
+bots: ${Object.keys(personas).join(', ')}; from a terminal: export ARBE_SERVER=${lib.base}; node bin.js send --to bot1 hi
 stop: kill ${process.pid}`)

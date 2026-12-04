@@ -10,7 +10,7 @@ import {
 	createThread,
 	dir,
 	done,
-	postEntry,
+	sendEntry,
 	repo,
 	say,
 	scriptedRunner,
@@ -29,7 +29,7 @@ await scriptedRunner('laptop', () =>
 	),
 )
 const id = await createThread('show me')
-await postEntry(id, 'show me the icon', 'echo/echo@laptop')
+await sendEntry(id, 'show me the icon', 'echo/echo@laptop')
 await answered(id)
 const [answer] = answers(await view(id))
 const [picture] = answer?.data.images ?? []

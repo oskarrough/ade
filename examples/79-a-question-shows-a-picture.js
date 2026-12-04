@@ -10,7 +10,7 @@ import {
 	createThread,
 	dir,
 	done,
-	postEntry,
+	sendEntry,
 	repo,
 	say,
 	scriptedRunner,
@@ -39,7 +39,7 @@ await new Promise((resolve) => (socket.onopen = resolve))
 socket.send(JSON.stringify({ sub: 'inbox' }))
 await until(async () => ready.some((message) => message.view === 'inbox' && message.reset))
 const thread = await createThread('New icon')
-await postEntry(thread, 'Ask me to approve the mockup.', 'echo/echo@laptop')
+await sendEntry(thread, 'Ask me to approve the mockup.', 'echo/echo@laptop')
 const item = await until(async () =>
 	(await api('GET', '/api/inbox')).json.find(
 		(item) => item.thread === thread && item.kind === 'question',

@@ -4,7 +4,7 @@ import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxProvider } from '@earendil-works/pi-ai/providers/faux'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	api,
 	check,
@@ -50,13 +50,13 @@ await localRunner('google-only', {
 })
 const id = await createThread('memory without the small models')
 await api('POST', `/api/threads/${id}/memory`, { on: true })
-await postEntry(id, 'hi', {
+await sendEntry(id, 'hi', {
 	runner: 'google-only',
 	model: 'google/thread-model',
 	thinkingLevel: 'high',
 })
 await answered(id)
-await postEntry(id, 'Keep the orchard gate locked. '.repeat(40), null)
+await sendEntry(id, 'Keep the orchard gate locked. '.repeat(40), null)
 await api('GET', `/api/threads/${id}/memory`)
 const written = await until(async () =>
 	(await linesOf(id)).find(
@@ -73,7 +73,7 @@ check(
 	'a writer’s answer to the request never becomes a line',
 )
 
-await postEntry(id, 'Water the plum tree on Sundays. '.repeat(40), null)
+await sendEntry(id, 'Water the plum tree on Sundays. '.repeat(40), null)
 await api('GET', `/api/threads/${id}/memory`)
 await until(async () => requests.length >= 4)
 const view = await until(async () => {

@@ -12,7 +12,7 @@ import {
 	createThread,
 	dir,
 	done,
-	postEntry,
+	sendEntry,
 	runner,
 	server,
 	until,
@@ -32,7 +32,7 @@ export default function(pi) {
 			const last = context.messages.at(-1)
 			const said = typeof last.content === 'string' ? last.content : last.content.map((part) => part.text ?? '').join('')
 			if (last.role === 'user' && said.includes('ask same'))
-				return fauxAssistantMessage([fauxToolCall('post', {to: 'same@desk', body: 'from ' + name})], {stopReason: 'toolUse'})
+				return fauxAssistantMessage([fauxToolCall('send', {to: 'same@desk', body: 'from ' + name})], {stopReason: 'toolUse'})
 			return fauxAssistantMessage([fauxText(last.role === 'toolResult' ? 'posted' : name)])
 		}
 		faux.setResponses(Array.from({length: 50}, () => reply))
@@ -46,12 +46,12 @@ const modelOf = async (id) => (await view(id)).agents.find((agent) => !agent.to?
 // Both providers have run `same` here, so neither is the one model of that id the runner knows
 for (const provider of ['alpha', 'beta']) {
 	const id = await createThread(`${provider} by name`)
-	await postEntry(id, 'hi', `${provider}/same@desk`)
+	await sendEntry(id, 'hi', `${provider}/same@desk`)
 	await answered(id)
 }
 
 const nobody = await createThread('nothing in use')
-const refused = await postEntry(nobody, 'hi', 'same@desk')
+const refused = await sendEntry(nobody, 'hi', 'same@desk')
 const said = refused.json.error ?? ''
 check(
 	refused.status >= 400 &&
@@ -64,9 +64,9 @@ check(
 )
 
 const switched = await createThread('a person switches by name')
-await postEntry(switched, 'hi', 'alpha/alpha-own@desk')
+await sendEntry(switched, 'hi', 'alpha/alpha-own@desk')
 await answered(switched)
-await postEntry(switched, 'again', 'same@desk')
+await sendEntry(switched, 'again', 'same@desk')
 const thread = await answered(switched, 2)
 check(
 	(await modelOf(switched)) === 'alpha/same' &&
@@ -77,7 +77,7 @@ check(
 )
 
 const asker = await createThread('an agent asks by name')
-await postEntry(asker, 'ask same', 'beta/beta-own@desk')
+await sendEntry(asker, 'ask same', 'beta/beta-own@desk')
 await answered(asker)
 const child = await until(async () =>
 	(await api('GET', '/api/threads')).json.find((row) => row.parent === asker),

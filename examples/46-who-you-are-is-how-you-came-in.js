@@ -8,7 +8,7 @@ import WebSocket from 'ws'
 import { createTLSchema } from '@tldraw/tlschema'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	answers,
 	api,
@@ -191,7 +191,7 @@ const wrong = await fetch(`${tailnet}/api/me`, {
 })
 check(!wrong.ok && !wrong.headers.get('set-cookie'), 'a wrong key gets no cookie', wrong.status)
 
-await postEntry(id, 'hi from ana', 'echo/one@laptop', 'ana')
+await sendEntry(id, 'hi from ana', 'echo/one@laptop', 'ana')
 let thread = await answered(id)
 check(
 	thread?.entries.find((entry) => entry.data.body === 'hi from ana')?.data.author === person('ana'),
@@ -216,7 +216,7 @@ check(
 )
 
 // Stop: whoever ends the thread's work, everyone sees it was them
-await postEntry(id, 'shell sleep 30', 'echo/one@laptop')
+await sendEntry(id, 'shell sleep 30', 'echo/one@laptop')
 await until(async () => (await view(id)).busy)
 await api('POST', `/api/threads/${id}/stop`, {}, 'ana')
 const stopped = await until(async () =>
@@ -330,7 +330,7 @@ check(minted.status === 400, 'a runner name is letters, digits, dot, dash or und
 // An agent's command on the server's machine reads but never writes as a person, even holding the owner's key
 const shelled = await createThread('an agent’s shell')
 const keyFile = path.join(path.dirname(db), 'owner.key')
-await postEntry(
+await sendEntry(
 	shelled,
 	`shell curl -s ${base}/api/threads/${shelled} -o /dev/null -w '%{http_code} '; curl -s -X POST ${base}/api/threads/${shelled}/entries -H "authorization: Bearer $(cat ${keyFile})" -H 'content-type: application/json' -d '{"body":"agent as owner","to":null}'`,
 	'echo/try@laptop',
@@ -338,7 +338,7 @@ await postEntry(
 const shell = await answered(shelled)
 const said = answers(shell)[0]?.data.body ?? ''
 check(
-	said.startsWith('200 ') && said.includes('post tool') && said.includes('in your answer'),
+	said.startsWith('200 ') && said.includes('send tool') && said.includes('in your answer'),
 	'an agent’s command reads, and its post is refused with the way to say it',
 	said,
 )
@@ -348,7 +348,7 @@ check(
 )
 // An agent on another machine comes through Serve with that machine's login, where no process can be seen
 const remote = await createThread('an agent’s shell elsewhere')
-await postEntry(
+await sendEntry(
 	remote,
 	`shell env -u ARBE_AGENT_OF curl -s -X POST ${tailnet}/api/threads/${remote}/entries -H 'tailscale-user-login: oskar@github' -H 'content-type: application/json' -d '{"body":"agent as owner","to":null}'`,
 	'echo/try@laptop',

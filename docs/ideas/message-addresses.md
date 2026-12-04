@@ -10,7 +10,7 @@ Every message already has a number, its id, and ids are counted across the whole
 http://…/?thread=141238&message=141700   the same, as a link
 ```
 
-`thread/message` is the one arbe writes, so a reader sees where it points. It reads like `12/ada`, a bot in thread 12, which `post` already takes. Rex does the same with its blocks: anything that takes a session also takes a block's full id and uses "the session that holds the block". Here a message names its thread, so the id alone is enough to find it; the thread is there for people, and for forks.
+`thread/message` is the one arbe writes, so a reader sees where it points. It reads like `12/ada`, a bot in thread 12, which `send` already takes. Rex does the same with its blocks: anything that takes a session also takes a block's full id and uses "the session that holds the block". Here a message names its thread, so the id alone is enough to find it; the thread is there for people, and for forks.
 
 A fork shows its parent's messages from before it forked, under their own ids. So `141238/141700` can open the message in a fork of the thread that wrote it, while `141700` alone opens it where it was written. A thread that doesn't show the message is an error that names the one that does: `Thread 141238 has no message 141700; thread 140002 does`. As Rex's resolver does, a miss never guesses.
 

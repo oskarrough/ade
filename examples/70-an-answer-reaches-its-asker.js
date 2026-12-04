@@ -10,7 +10,7 @@ import {
 	check,
 	createThread,
 	done,
-	postEntry,
+	sendEntry,
 	quiet,
 	say,
 	scriptedRunner,
@@ -26,7 +26,7 @@ await scriptedRunner('bot', (request) => {
 	const t = text(last)
 	if (last.role === 'toolResult') return say(last.isError ? `failed: ${t}` : 'on it')
 	if (t.includes('please delegate'))
-		return call('post', { title: 'work', body: 'check later', to: 'echo/echo@bot' })
+		return call('send', { title: 'work', body: 'check later', to: 'echo/echo@bot' })
 	if (t.includes('check later')) return call('schedule', { in: '1s', instructions: 'report back' })
 	if (t.includes('schedule mine')) return call('schedule', { in: '1s', instructions: 'ping me' })
 	if (t.includes('report back')) return say('all done')
@@ -35,7 +35,7 @@ await scriptedRunner('bot', (request) => {
 })
 
 const parent = await createThread('parent')
-await postEntry(parent, 'please delegate', { runner: 'bot', model: 'echo/echo' })
+await sendEntry(parent, 'please delegate', { runner: 'bot', model: 'echo/echo' })
 const child = await until(
 	async () => (await api('GET', '/api/threads')).json.find((t) => t.parent === parent)?.id,
 )
@@ -70,7 +70,7 @@ check(
 	brief(await view(parent)),
 )
 
-await postEntry(child, 'schedule mine', 'echo/echo@bot')
+await sendEntry(child, 'schedule mine', 'echo/echo@bot')
 check(
 	Boolean(
 		await until(

@@ -1,7 +1,7 @@
 /**
  * Each thread keeps its draft, images and pick when you move away; a new thread keeps its own.
  * Drafts are saved on the server as you type, yours alone, so they survive a reload and follow you to another device;
- * Send posts under the draft's key, which empties it there in the same step. A new thread's draft goes into the thread
+ * Send uses the draft's key, which empties it there in the same step. A new thread's draft goes into the thread
  * its Send creates, under the same key.
  * Asking a thread's agent as another model switches it. A pick is one model plus any bots; in a bot's home, it is the bot's model.
  * The bots the text's opening @s name, as it reads now, are the only ones asked, whatever is picked; a new thread's
@@ -286,10 +286,10 @@ export function Composer(props) {
 			to = snapshot(
 				!props.thread && named().length && agent(null) ? [agent(null), ...whom()] : whom(),
 			)
-		// It posts under its draft's key, so it lands once and empties that draft wherever it's open
+		// It sends under its draft's key, so it lands once and empties that draft wherever it's open
 		const sent = draft().key || requestKey()
 		const message = { body, key: sent, ...(images.length && { images }) }
-		const post = {
+		const outgoing = {
 			...message,
 			steer: true,
 			...(toDirector ? {} : { to }),
@@ -318,11 +318,11 @@ export function Composer(props) {
 		try {
 			if (id) {
 				sentRow = sending(id, message)
-				const posted = await api(`/api/threads/${id}/entries`, post)
-				sentRow?.settle(posted.seq, posted.boot)
+				const receipt = await api(`/api/threads/${id}/entries`, outgoing)
+				sentRow?.settle(receipt.seq, receipt.boot)
 			} else
 				// A new thread and its first message are made in one step, under the draft's key
-				id = going.thread = await createThread(defaultTitle(body), post)
+				id = going.thread = await createThread(defaultTitle(body), outgoing)
 			setCompose((store) => {
 				Object.assign(store.drafts[key], {
 					text: '',
@@ -849,7 +849,7 @@ const saveOnClose = (thread, body) => {
 }
 /**
  * A closing page sends what waits to be saved, and puts each send still on its way back as a draft under its key: if
- * it landed, that save does nothing; if not, the reload finds it in the box and Send posts it once.
+ * it landed, that save does nothing; if not, the reload finds the message back in the box.
  */
 addEventListener('pagehide', () => {
 	for (const thread of saving.keys()) save(thread, true)

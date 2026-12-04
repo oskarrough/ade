@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	answers,
 	api,
@@ -28,12 +28,12 @@ let srv = await server()
 let laptop = await runner('laptop')
 
 const id = await createThread('test')
-await postEntry(id, 'hello', { runner: 'laptop', model: 'echo/echo' })
+await sendEntry(id, 'hello', { runner: 'laptop', model: 'echo/echo' })
 await answered(id)
 
 laptop.kill()
 await until(() => api('GET', '/api/runners').then((r) => r.json.every((x) => !x.online)))
-await postEntry(id, 'while away', { runner: 'laptop', model: 'echo/echo' }, 'ben')
+await sendEntry(id, 'while away', { runner: 'laptop', model: 'echo/echo' }, 'ben')
 const inputs = async () =>
 	(await conversationOf(await view(id), 'echo/echo@laptop')).entries
 		.filter((e) => e.kind === 'arbe.delivery')
@@ -134,10 +134,10 @@ check(
 big.kill()
 
 const gone = await createThread('away')
-await postEntry(gone, 'hi', { runner: 'away', model: 'echo/echo' })
+await sendEntry(gone, 'hi', { runner: 'away', model: 'echo/echo' })
 await answered(gone)
 // A level the model can't use is saved as the nearest it can, as pi clamps it
-await postEntry(gone, 'think hard', { runner: 'away', model: 'echo/echo', thinkingLevel: 'max' })
+await sendEntry(gone, 'think hard', { runner: 'away', model: 'echo/echo', thinkingLevel: 'max' })
 await answered(gone)
 const clampedTo = (await api('GET', `/api/threads/${gone}`)).json.agents?.[0]?.to
 check(
@@ -150,14 +150,14 @@ away.kill()
 await until(() =>
 	api('GET', '/api/runners').then((r) => r.json.some((x) => x.name === 'away' && !x.online)),
 )
-const unknown = await postEntry(gone, 'anyone?', { runner: 'away', model: 'other' })
+const unknown = await sendEntry(gone, 'anyone?', { runner: 'away', model: 'other' })
 check(
 	unknown.status === 400 && /offline/.test(unknown.json.error),
 	"an offline runner can't resolve a model it hasn't run",
 	JSON.stringify(unknown),
 )
 // An agent is written with its model's own name, so that name finds a model the runner has run, even offline
-const known = await postEntry(gone, 'anyone?', 'echo@away')
+const known = await sendEntry(gone, 'anyone?', 'echo@away')
 check(
 	known.status === 201 && known.json.to?.join() === 'echo:off@away',
 	'an offline runner knows a model it has run by its own name, as an agent is written',

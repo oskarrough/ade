@@ -8,7 +8,7 @@ import {
 	check,
 	createThread,
 	done,
-	postEntry,
+	sendEntry,
 	say,
 	scriptedRunner,
 	server,
@@ -30,7 +30,7 @@ await scriptedRunner('laptop', (request) => {
 const house = async (sql) => api('GET', `/api/house?sql=${encodeURIComponent(sql)}`)
 
 const id = await createThread('counting')
-await postEntry(id, `how many tool calls has thread ${id} made?`, {
+await sendEntry(id, `how many tool calls has thread ${id} made?`, {
 	runner: 'laptop',
 	model: 'echo/echo',
 })

@@ -1,7 +1,7 @@
 /** MODULES=+bots: a bot is one name in many threads */
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	answers,
 	api,
@@ -43,9 +43,9 @@ const route = (runner) => (request) => {
 	if (t.includes('learn arr')) return call('bot', { append: 'Say arr.' })
 	if (t.includes('make wren')) return call('bot', { name: 'wren', instructions: 'Review diffs.' })
 	if (t.includes('ask wren'))
-		return call('post', { to: 'wren', title: 'a diff', body: 'look at this' })
-	if (t.includes('nudge wren')) return call('post', { title: 'again', body: '@wren look again' })
-	if (t.includes('ask anyone')) return call('post', { title: 'anyone', body: 'look at this' })
+		return call('send', { to: 'wren', title: 'a diff', body: 'look at this' })
+	if (t.includes('nudge wren')) return call('send', { title: 'again', body: '@wren look again' })
+	if (t.includes('ask anyone')) return call('send', { title: 'anyone', body: 'look at this' })
 	return say(`${runner}: ${t}`)
 }
 await scriptedRunner('laptop', route('laptop'))
@@ -55,14 +55,14 @@ const bots = async () => (await api('GET', '/api/bots')).json
 const made = await api('POST', '/api/bots', { name: 'bot1', to: 'echo/echo@laptop' })
 const home = made.json.home
 const homeRow = (await api('GET', '/api/threads')).json.find((t) => t.id === home)
-await postEntry(home, 'who are you?', 'bot1')
+await sendEntry(home, 'who are you?', 'bot1')
 let v = await answered(home)
 check(
 	made.status === 201 &&
 		homeRow?.title === 'bot1' &&
 		homeRow.tools?.join() === '-write,-edit,-bash' &&
 		!offered.laptop.includes('bash') &&
-		offered.laptop.includes('post') &&
+		offered.laptop.includes('send') &&
 		offered.laptop.includes('bot') &&
 		v.agents.map((a) => a.name).join() === 'bot1' &&
 		made.json.instructions === '' &&
@@ -80,7 +80,7 @@ const blank = await api('POST', '/api/bots', {
 	to: 'echo/echo@laptop',
 	instructions: '',
 })
-await postEntry(blank.json.home, 'hi', 'blank')
+await sendEntry(blank.json.home, 'hi', 'blank')
 await answered(blank.json.home)
 check(
 	blank.json.instructions === '' && prompt.laptop.includes("You're new"),
@@ -88,7 +88,7 @@ check(
 	JSON.stringify([blank.json, prompt.laptop]),
 )
 
-await postEntry(home, 'be a pirate', 'bot1')
+await sendEntry(home, 'be a pirate', 'bot1')
 v = await answered(home, 2)
 const ownAt = (await api('GET', `/api/threads/${home}`)).json.agents[0].conversation
 const rewrote = (await api('GET', `/api/conversations/${ownAt}`)).json.entries.find(
@@ -99,7 +99,7 @@ check(
 	'rewriting herself, her bot call keeps what she was before, so a thread can show old against new',
 	JSON.stringify(rewrote),
 )
-await postEntry(home, 'learn arr', 'bot1')
+await sendEntry(home, 'learn arr', 'bot1')
 v = await answered(home, 3)
 check(
 	(await bots()).find((b) => b.name === 'bot1')?.instructions === 'Answer like a pirate.\nSay arr.',
@@ -114,7 +114,7 @@ check(
 )
 
 const shed = await createThread('shed')
-await postEntry(shed, 'build it?', 'bot1')
+await sendEntry(shed, 'build it?', 'bot1')
 v = await answered(shed)
 const bot1 = v.agents.find((a) => a.name === 'bot1')
 const answeredAway = answers(v)[0]?.data.createdAt
@@ -134,10 +134,10 @@ check(
 	JSON.stringify(await bots()),
 )
 
-const handsOffAway = !offered.laptop.includes('bash') && offered.laptop.includes('post')
+const handsOffAway = !offered.laptop.includes('bash') && offered.laptop.includes('send')
 const awayTools = offered.laptop
 await api('POST', `/api/threads/${home}/tools`, { tools: null })
-await postEntry(shed, 'and now?', 'bot1')
+await sendEntry(shed, 'and now?', 'bot1')
 await answered(shed, 2)
 const handsOnAway = offered.laptop.includes('bash')
 await api('POST', `/api/threads/${home}/tools`, { tools: ['-write', '-edit', '-bash'] })
@@ -147,7 +147,7 @@ check(
 	JSON.stringify(offered),
 )
 
-await postEntry(shed, 'be a pirate', 'bot1')
+await sendEntry(shed, 'be a pirate', 'bot1')
 v = await answered(shed, 3)
 check(
 	!awayTools.includes('bot') &&
@@ -158,16 +158,16 @@ check(
 )
 
 const desk = await createThread('desk work')
-await postEntry(desk, 'and here?', 'bot1=echo/echo@desk')
+await sendEntry(desk, 'and here?', 'bot1=echo/echo@desk')
 v = await answered(desk)
 const porch = await createThread('porch')
-await postEntry(porch, 'hi', 'bot1')
+await sendEntry(porch, 'hi', 'bot1')
 await answered(porch)
 await api('POST', '/api/bots', { name: 'bot1', to: 'echo/echo@desk' })
 const yard = await createThread('yard')
-await postEntry(yard, 'hi', 'bot1')
+await sendEntry(yard, 'hi', 'bot1')
 const y = await answered(yard)
-await postEntry(porch, 'still here?', 'bot1')
+await sendEntry(porch, 'still here?', 'bot1')
 const p = await answered(porch, 2)
 check(
 	v.agents.find((a) => a.name === 'bot1')?.to.runner === 'desk' &&
@@ -181,7 +181,7 @@ check(
 )
 await api('POST', '/api/bots', { name: 'bot1', to: 'echo/echo@laptop' })
 
-await postEntry(home, 'make wren', 'bot1')
+await sendEntry(home, 'make wren', 'bot1')
 await answered(home, 4)
 const wren = (await bots()).find((b) => b.name === 'wren')
 const runnerName = await api('POST', '/api/bots', { name: 'desk', to: 'echo/echo@desk' })
@@ -196,7 +196,7 @@ check(
 	JSON.stringify([await bots(), runnerName.json, nameless.json]),
 )
 
-await postEntry(home, 'ask wren', 'bot1')
+await sendEntry(home, 'ask wren', 'bot1')
 await answered(home, 5)
 const side = (await api('GET', '/api/threads')).json.find((t) => t.parent === home)
 check(
@@ -218,7 +218,7 @@ check(
 
 // In her home, the composer asks her with her settings: a new runner there moves her, in place, and she is told
 const atHome = (await api('GET', `/api/threads/${home}`)).json.agents[0]
-await postEntry(home, 'where are you now?', { runner: 'desk', model: 'echo/echo', name: 'bot1' })
+await sendEntry(home, 'where are you now?', { runner: 'desk', model: 'echo/echo', name: 'bot1' })
 v = await answered(home, 6)
 const own = (await api('GET', `/api/conversations/${atHome.conversation}`)).json.entries
 const told = text(own.filter((e) => e.kind === 'arbe.delivery').at(-1)?.model[0])
@@ -233,10 +233,10 @@ check(
 	JSON.stringify([atHome, v.agents, told]),
 )
 
-await postEntry(home, 'nudge wren', 'bot1')
+await sendEntry(home, 'nudge wren', 'bot1')
 await answered(home, 7)
 // Wren's reply can land before or with the next message; wait for the answer to that one
-const anyone = (await postEntry(home, 'ask anyone', 'bot1')).json.entry
+const anyone = (await sendEntry(home, 'ask anyone', 'bot1')).json.entry
 await until(async () => answers(await view(home)).some((a) => a.data.re?.includes(anyone)))
 await quiet()
 v = await view(home)
@@ -263,7 +263,7 @@ check(
 )
 
 const gone = await api('DELETE', '/api/bots/bot1')
-await postEntry(shed, 'still there?', 'bot1')
+await sendEntry(shed, 'still there?', 'bot1')
 v = await answered(shed, 3)
 check(
 	gone.status === 200 &&
@@ -276,7 +276,7 @@ check(
 )
 
 // A thread's own agent works beside its bots, and reads them as agents
-await postEntry(shed, 'what did bot1 say?', 'echo/echo@desk')
+await sendEntry(shed, 'what did bot1 say?', 'echo/echo@desk')
 v = await answered(shed, 4)
 const plain = v.agents.find((a) => !a.to.name)
 const handed = (await api('GET', `/api/conversations/${plain?.conversation}`)).json.entries
@@ -289,7 +289,7 @@ check(
 	"a thread holds one agent and any bots; the agent reads a bot's words marked as an agent's",
 	JSON.stringify([v.agents, handed]),
 )
-const nameless2 = await postEntry(shed, 'hi', 'rex=echo/echo@desk')
+const nameless2 = await sendEntry(shed, 'hi', 'rex=echo/echo@desk')
 check(
 	nameless2.status === 400 && /only bots have names/.test(nameless2.json.error),
 	'a name that is no bot is refused',
@@ -307,10 +307,10 @@ const wrenBefore = (await bots()).find((b) => b.name === 'wren')
 const sideAgent = (await api('GET', `/api/threads/${side.id}`)).json.agents[0]
 const renamed = await api('POST', '/api/bots', { name: 'wren', rename: 'robin' })
 const robin = (await bots()).find((b) => b.name === 'robin')
-await postEntry(side.id, 'still you?', 'robin')
+await sendEntry(side.id, 'still you?', 'robin')
 v = await answered(side.id, 2)
 const titled = await api('POST', `/api/threads/${robin?.home}/title`, { title: 'somewhere' })
-const oldName = await postEntry(side.id, 'hi', 'wren')
+const oldName = await sendEntry(side.id, 'hi', 'wren')
 check(
 	renamed.status === 201 &&
 		!(await bots()).some((b) => b.name === 'wren') &&
@@ -335,14 +335,14 @@ const heldFor = async (thread, name) =>
 for (const name of ['maple', 'pine'])
 	await api('POST', '/api/bots', { name, to: 'echo/echo@laptop' })
 const grove = await createThread('grove')
-await postEntry(grove, 'start with maple', 'maple')
+await sendEntry(grove, 'start with maple', 'maple')
 await answered(grove)
-await postEntry(grove, 'pine only', 'pine')
+await sendEntry(grove, 'pine only', 'pine')
 v = await answered(grove, 2)
 const oldPine = answers(v).at(-1)
 await api('POST', '/api/bots', { name: 'pine', rename: 'birch' })
 await api('POST', '/api/bots', { name: 'maple', rename: 'pine' })
-await postEntry(grove, 'new pine now', 'pine')
+await sendEntry(grove, 'new pine now', 'pine')
 v = await answered(grove, 3)
 const newPine = answers(v).at(-1)
 check(
@@ -352,7 +352,7 @@ check(
 )
 await api('POST', '/api/bots', { name: 'pine', rename: 'oak' })
 await api('POST', '/api/bots', { name: 'pine', to: 'echo/echo@laptop' })
-await postEntry(grove, 'third pine here', 'pine')
+await sendEntry(grove, 'third pine here', 'pine')
 await answered(grove, 4)
 const third = await heldFor(grove, 'pine')
 check(

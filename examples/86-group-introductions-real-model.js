@@ -35,7 +35,7 @@ check(replies.length === 2, 'nobody else answers')
 check(
 	!after.calls.some(
 		(call) =>
-			call.name === 'post' &&
+			call.name === 'send' &&
 			(call.arguments.thread === room ||
 				String(call.arguments.to || '').match(new RegExp(`^${room}(?:/|$)`))),
 	),

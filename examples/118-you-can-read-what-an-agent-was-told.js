@@ -1,7 +1,7 @@
 /** MODULES=+bots: the instructions an agent's last request ran on, section by section with who adds each, a mid-thread
  * change marked where it happened, and its tools; a later compaction or a fork that hasn't answered doesn't change it */
 import { getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai/utils/transcript'
-import { answered, api, check, done, postEntry, say, scriptedRunner, server } from './lib.js'
+import { answered, api, check, done, sendEntry, say, scriptedRunner, server } from './lib.js'
 
 await server({ MODULES: '+bots' })
 /** The system prompt and tools in effect for the model's last request, as Pi replays them */
@@ -19,7 +19,7 @@ const made = await api('POST', '/api/bots', {
 	instructions: 'Answer like a pirate.',
 })
 const home = made.json.home
-await postEntry(home, 'hi', 'bot1')
+await sendEntry(home, 'hi', 'bot1')
 let thread = await answered(home)
 const conversation = (await api('GET', `/api/threads/${home}`)).json.agents[0].conversation
 const prompt = async (of = conversation) =>
@@ -43,7 +43,7 @@ check(
 
 await api('POST', '/api/bots', { name: 'bot1', instructions: 'Answer like a parrot.' })
 const before = told.at
-await postEntry(home, 'again', 'bot1')
+await sendEntry(home, 'again', 'bot1')
 thread = await answered(home, 2)
 told = await prompt()
 const bot = told.sections.find((section) => section.key === 'bot')

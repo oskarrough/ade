@@ -9,7 +9,7 @@ import {
 	createThread,
 	dir,
 	done,
-	postEntry,
+	sendEntry,
 	runner,
 	until,
 	server,
@@ -50,7 +50,7 @@ check(
 	'the picker offers the newly enabled model',
 )
 const id = await createThread('new provider')
-await postEntry(id, 'hello', { runner: 'desk', model: ref })
+await sendEntry(id, 'hello', { runner: 'desk', model: ref })
 const working = await until(async () => existsSync(path.join(dir, 'working')))
 check(working, 'the installed provider is streaming')
 if (!working) done()

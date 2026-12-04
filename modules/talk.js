@@ -1,6 +1,6 @@
 /**
- * Gives agents `post`, to ask another thread or answer one, and `threads`, to read any thread or any agent's work (experimental).
- * A `post` call does everything in one commit, with a receipt keyed by its task id, so a replay finds it.
+ * Gives agents `send`, to ask another thread or answer one, and `threads`, to read any thread or any agent's work (experimental).
+ * A `send` call does everything in one commit, with a receipt keyed by its task id, so a replay finds it.
  */
 import { num, obj, opt, str, union } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
@@ -8,6 +8,9 @@ import { messageText } from '../runner/protocol.js'
 import { AGENT, exactTo, writtenTo, said, mentioned } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { TITLE_RULES } from './auto-title.js'
+
+// The receipt namespace stays put so a replay still finds a completed send.
+const sendReceipt = 'post'
 
 export const on = true
 
@@ -30,17 +33,18 @@ export function server(core) {
 			)
 		return matches[0].id
 	}
-	/** Which of `posts`, questions from `thread`, thread `by` answered there: an answer comes after its question, so it reads back only that far */
-	const answered = async (thread, by, posts, since = undefined) =>
+	/** Which of `messages`, questions from `thread`, thread `by` answered there: an answer comes after its question, so it reads back only that far */
+	const answered = async (thread, by, messages, since = undefined) =>
 		new Set(
-			posts.length
+			messages.length
 				? (
 						await core.messages(thread, {
 							since:
 								since ??
-								posts.reduce(
-									(first, post) => (post.data.createdAt < first ? post.data.createdAt : first),
-									posts[0].data.createdAt,
+								messages.reduce(
+									(first, message) =>
+										message.data.createdAt < first ? message.data.createdAt : first,
+									messages[0].data.createdAt,
 								) ??
 								'',
 							matches: (entry) => entry.data.from === by,
@@ -50,20 +54,20 @@ export function server(core) {
 		)
 
 	/**
-	 * A thread answers the thread that started it on its own; anywhere else, an agent answers with `post`.
+	 * A thread answers the thread that started it on its own; anywhere else, an agent answers with `send`.
 	 * A new thread's omitted or blank title is the first 60 characters of the trimmed body, or "An image" for an empty one, as in the client and CLI;
 	 * it stays with auto-title off. With it on, that one and any title breaking its rules are redone as the thread starts.
 	 */
-	const post = defineTool({
-		name: 'post',
+	const send = defineTool({
+		name: 'send',
 		description:
-			'Ask an agent. Do not post requests to restart or update the house, or change its settings. Those are for the owner, not another agent. ' +
+			'Ask an agent. Do not use `send` for requests to restart or update the house, or change its settings. Those are for the owner, not another agent. ' +
 			'Leave out `thread` to start a child thread that holds only what you write; a bot starting one for other bots is in it and speaks there as itself. ' +
-			'Give a `thread` to ask whoever is there, with all they know there; posting to a thread that asked you something answers it. ' +
+			'Give a `thread` to ask whoever is there, with all they know there; sending to a thread that asked you something answers it. ' +
 			"If you ask a thread you didn't start, its agent chooses whether to send you a reply. " +
-			"A bot posting to a thread it's in speaks there as itself, and replies stay there. " +
+			"A bot sending to a thread it's in speaks there as itself, and replies stay there. " +
 			'Put `![](path)` in the body to attach a picture from your runner, as in an answer. The receiving agent sees the picture too. ' +
-			'People see posts folded; anything a person must know or do, say in your own answer.',
+			'People see messages sent with `send` folded; anything a person must know or do, say in your own answer.',
 		parameters: obj({
 			thread: opt(
 				union([num(), str()], {
@@ -100,7 +104,7 @@ export function server(core) {
 		}),
 		replay: 'safe',
 		execute: async (args, api, context) => {
-			const saved = await core.receipt(`post ${api.taskId}`, 'post')
+			const saved = await core.receipt(`${sendReceipt} ${api.taskId}`, sendReceipt)
 			if (saved) return saved.result
 			const signal = context.abortSignal
 			const { thread: from, key, name } = await home(api.conversationId)
@@ -113,7 +117,7 @@ export function server(core) {
 				)
 			const fresh = thread === undefined
 			if (/^\$\s/.test(args.body))
-				throw new Error('Run commands with your own bash tool, not as a post')
+				throw new Error('Run commands with your own bash tool, not with send')
 			if (!fresh) await core.conversation(thread)
 			const row = fresh ? undefined : await core.thread(thread)
 			const { words, images, routing } = await core.shown(api.conversationId, args.body, signal)
@@ -159,7 +163,7 @@ export function server(core) {
 			const asked = questions.findLast((entry) => !done.has(entry.id))
 			const askerKey = asked && (await core.writerKey(row, asked.data))
 			const asker = askerKey && (await agentOf(row.agents[askerKey].conversation, askerKey))
-			/** An answer goes back to its asker; any other post to a thread asks the bots it @mentions there, or with no `to`, whom the director picks */
+			/** An answer goes back to its asker; any other message to a thread asks the bots it @mentions there, or with no `to`, whom the director picks */
 			const {
 				to,
 				picked,
@@ -193,7 +197,7 @@ export function server(core) {
 			const placing = await checkout(args.checkout, fresh, to, api.conversationId, key, signal)
 			const content = { body: words, ...(images ? { images } : {}) }
 			const title = fresh ? args.title?.trim() || defaultTitle(words) : ''
-			return core.once(`post ${api.taskId}`, 'post', async (tx) => {
+			return core.once(`${sendReceipt} ${api.taskId}`, sendReceipt, async (tx) => {
 				signal?.throwIfAborted()
 				const id = thread ?? (await core.startThread(tx, title, from))
 				const before = new Set(Object.keys((await core.threadIn(tx, id)).agents))
@@ -206,7 +210,7 @@ export function server(core) {
 						args.title?.trim() || undefined,
 						api.conversationId,
 					)
-				await core.post(
+				await core.send(
 					tx,
 					id,
 					{
@@ -219,13 +223,13 @@ export function server(core) {
 						...(asked ? { re: [asked.id] } : {}),
 						...(picked ? { picked } : {}),
 					},
-					// Like a person's Enter, a post joins the run its agent is in, as answers coming back do
+					// Like a person's Enter, a message joins the run its agent is in, as answers coming back do
 					{ empty: fresh, steer: true, direct, member, opener },
 				)
 				await core.seat(tx, id, before, visitors)
 				// An answer was said here too: its own thread shows it, and its agent never reads it back
 				if (asked)
-					await core.post(tx, from, {
+					await core.send(tx, from, {
 						author: name,
 						...content,
 						re: [asked.id],
@@ -237,7 +241,7 @@ export function server(core) {
 						? `${member ? 'Said in' : 'Started'} thread ${id}, where you're a member${to.length ? `, for ${to.map(exactTo).join(', ')}` : ''}. Replies stay there, with your run in that thread; read it when you need them.`
 						: asked
 							? `Answered thread ${id}'s question, for ${who}.`
-							: `Posted to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is posted.' : ' Its agent chooses whether to send you a reply.'}`
+							: `Sent to thread ${id} for ${who}.${!to.length && !direct ? '' : child ? ' The answer will come to you here on its own; carry on, or end your turn with no text: any text you end with is sent.' : ' Its agent chooses whether to send you a reply.'}`
 				return { output: [{ type: 'text', text }], details: { thread: id } }
 			})
 		},
@@ -250,7 +254,7 @@ export function server(core) {
 		const at = to.findIndex((one) => !one.name)
 		if (!fresh || at < 0)
 			throw new Error(
-				"A checkout of its own is for a new thread's agent: post with to model@runner",
+				"A checkout of its own is for a new thread's agent: send with to model@runner",
 			)
 		const mine = await agentOf(asker, key)
 		const agent =
@@ -411,22 +415,22 @@ export function server(core) {
 		key: 'talk',
 		tag: false,
 		render: () =>
-			"Answers to your posts wake you, even mid-turn: while you wait, end your turn with no text; don't sleep, poll or read the thread to check.",
+			"Answers to messages you send with `send` wake you, even mid-turn: while you wait, end your turn with no text; don't sleep, poll or read the thread to check.",
 	}
 
 	/**
-	 * What `agent`, the conversation that answered as `name` in thread `answeredIn`, says back to the threads that posted
-	 * there; with `since`, a post answered before then is answered again, as work it set going finished
+	 * What `agent`, the conversation that answered as `name` in thread `answeredIn`, says back to the threads that sent a message
+	 * there; with `since`, a message answered before then is answered again, as work it set going finished
 	 */
-	async function reply(posts, answeredIn, agent, name, body, images, since = undefined) {
+	async function reply(messages, answeredIn, agent, name, body, images, since = undefined) {
 		const replies = []
-		for (const from of new Set(posts.map((post) => post.data.from))) {
-			const theirs = posts.filter((post) => post.data.from === from)
+		for (const from of new Set(messages.map((message) => message.data.from))) {
+			const theirs = messages.filter((message) => message.data.from === from)
 			const done = await answered(from, answeredIn, theirs, since)
-			const mine = theirs.filter((post) => !done.has(post.id))
+			const mine = theirs.filter((message) => !done.has(message.id))
 			if (!mine.length) continue
 			const row = await core.thread(from)
-			const keys = await Promise.all(mine.map((post) => core.writerKey(row, post.data)))
+			const keys = await Promise.all(mine.map((message) => core.writerKey(row, message.data)))
 			const askers = (
 				await Promise.all(
 					[...new Set(keys.filter(Boolean))].map((key) =>
@@ -443,7 +447,7 @@ export function server(core) {
 					...(images ? { images } : {}),
 					...(askers.length ? { to: askers } : {}),
 					from: answeredIn,
-					re: mine.map((post) => post.id),
+					re: mine.map((message) => message.id),
 				},
 			})
 		}
@@ -453,7 +457,7 @@ export function server(core) {
 	return {
 		extension: defineExtension({
 			name: 'arbe.talk',
-			tools: [post, threads],
+			tools: [send, threads],
 			sections: [section],
 		}),
 		reply,

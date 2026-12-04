@@ -6,7 +6,7 @@ import path from 'node:path'
 import WebSocket from 'ws'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	call,
 	api,
@@ -77,7 +77,7 @@ async function compaction(
 	const agent = { runner, model: 'echo/echo' }
 	const id = await createThread(runner)
 	await api('POST', `/api/threads/${id}/memory`, { on: true })
-	const post = (body, to = null) => postEntry(id, body, to)
+	const post = (body, to = null) => sendEntry(id, body, to)
 	let position = 0
 	// Every ninth filler is long, so the cut needs written lines as well as merges
 	const longFiller = (at) => at % 9 === 4
@@ -218,8 +218,8 @@ const ROUNDS = 4
 let answer
 for (let round = 1; round <= ROUNDS; round++) {
 	for (let k = 0; k < LONGS / ROUNDS; k++)
-		await postEntry(busy, `early ${round}.${k} ${'q'.repeat(2000)}`, null)
-	await postEntry(busy, 'go', { runner: 'early', model: 'echo/echo' })
+		await sendEntry(busy, `early ${round}.${k} ${'q'.repeat(2000)}`, null)
+	await sendEntry(busy, 'go', { runner: 'early', model: 'echo/echo' })
 	answer = await answered(busy, round, 20000)
 }
 const agentEntries = (await conversationOf(answer, 'echo/echo@early')).entries
@@ -261,8 +261,8 @@ await scriptedRunner(
 )
 const tooled = await createThread('tooled')
 await api('POST', `/api/threads/${tooled}/memory`, { on: true })
-await postEntry(tooled, 'an earlier word', null)
-await postEntry(tooled, 'review everything', { runner: 'tooled', model: 'echo/echo' })
+await sendEntry(tooled, 'an earlier word', null)
+await sendEntry(tooled, 'review everything', { runner: 'tooled', model: 'echo/echo' })
 const reviewed = await answered(tooled, 1, 30000)
 const compacted = (await conversationOf(reviewed, 'echo/echo@tooled')).entries.find(
 	(entry) => entry.kind === 'pi.compaction',

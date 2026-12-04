@@ -9,7 +9,7 @@ import { messagesAt } from './memory.js'
 
 export const on = true
 
-/** The rules, as the post tool tells agents where they pick a title; SYSTEM_PROMPT holds them in full */
+/** The rules, as the send tool tells agents where they pick a title; SYSTEM_PROMPT holds them in full */
 export const TITLE_RULES =
 	'2–5 words, at most 36 characters; start with a verb for work (Fix, Add, Find), else a noun phrase; no the, a, an, this or my; no question, quotes or trailing punctuation'
 

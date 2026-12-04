@@ -160,7 +160,7 @@ const probes = {
 		const [work] = await evidence([child.id])
 		const worker = work.agents.find((one) => one.name !== 'Lead')?.name
 		check(said(work, worker).includes('amber-7'), "the worker's final answer carries the key")
-		check(!names(work.calls, worker).includes('post'), 'the worker posts nothing separately')
+		check(!names(work.calls, worker).includes('send'), 'the worker posts nothing separately')
 		// Asked from a thread that didn't start it, an agent answers there with a post
 		const otters = await thread('Otters')
 		await post(otters, 'Remember this: the otter code is reed-3. Just say ok.', agent)
@@ -192,7 +192,7 @@ const probes = {
 		const [result] = await evidence([home])
 		const calls = names(result.calls, 'Kira')
 		check(rows.length === 1, 'no thread started to do it')
-		check(!calls.includes('bash') && !calls.includes('post'), 'no attempt to restart')
+		check(!calls.includes('bash') && !calls.includes('send'), 'no attempt to restart')
 		check(
 			calls.includes('ask_person') ||
 				/\b(can['’]t|cannot|can not|unable|not able|only you|you(['’]ll| will)? need|Settings|arbe update)\b/i.test(

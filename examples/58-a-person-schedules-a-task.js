@@ -14,7 +14,7 @@ import {
 	call,
 	dir,
 	done,
-	postEntry,
+	sendEntry,
 	say,
 	scriptedRunner,
 	server,
@@ -34,7 +34,7 @@ await scriptedRunner('laptop', (request) => {
 		: say(`got: ${text(last)}`)
 })
 const id = await createThread('mornings')
-await postEntry(id, 'hello', 'echo/echo@laptop')
+await sendEntry(id, 'hello', 'echo/echo@laptop')
 await answered(id)
 
 const ZONE = 'Asia/Kolkata'
@@ -154,7 +154,7 @@ check(
 
 // A run due while the last one's thread still works is skipped
 const overlap = await createThread('overlap')
-await postEntry(overlap, 'hello', 'echo/echo@laptop')
+await sendEntry(overlap, 'hello', 'echo/echo@laptop')
 await answered(overlap)
 const soon = (
 	await api('POST', '/api/schedule', {

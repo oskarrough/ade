@@ -3,7 +3,7 @@
  * back is no longer found, unless a fork still shows it */
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	api,
 	call,
@@ -23,7 +23,7 @@ await scriptedRunner('laptop', (request) => {
 	return call('search', { query: 'sqlite storage' })
 })
 const echo = { runner: 'laptop', model: 'echo/echo' }
-const write = async (id, body) => (await postEntry(id, body, null)).json.entry
+const write = async (id, body) => (await sendEntry(id, body, null)).json.entry
 const search = async (words) =>
 	(await api('GET', `/api/search?q=${encodeURIComponent(words)}`)).json
 
@@ -91,7 +91,7 @@ check(
 )
 
 const asking = await createThread('asking')
-await postEntry(asking, 'where did we pick a store?', echo)
+await sendEntry(asking, 'where did we pick a store?', echo)
 const answer = (await answered(asking)).entries.at(-1).data.body
 check(
 	answer.includes(`thread ${plans} "storage plans"`) &&

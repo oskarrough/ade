@@ -92,7 +92,7 @@ check(
 	JSON.stringify({ picks: picks.map((pick) => pick.body), waited: waited.json }),
 )
 
-// `arbe post` says the director asked nobody and returns, though someone else wrote while it picked, to a runner that's offline
+// `arbe send` says the director asked nobody and returns, though someone else wrote while it picked, to a runner that's offline
 const desk = await runner('desk')
 const elsewhere = (await api('POST', '/api/threads', { title: 'elsewhere' })).json.id
 await api('POST', `/api/threads/${elsewhere}/entries`, { body: 'hi', to: ['echo/echo@desk'] })
@@ -103,7 +103,7 @@ await until(
 )
 const posting = promisify(execFile)(
 	process.execPath,
-	['bin.js', '--server', base, 'post', '--thread', String(id), 'nothing for anyone'],
+	['bin.js', '--server', base, 'send', '--thread', String(id), 'nothing for anyone'],
 	{ cwd: repo, timeout: 30000 },
 )
 await until(async () => releaseNobody)
@@ -117,7 +117,7 @@ releaseNobody(say(JSON.stringify({ choice: 'nobody', confidence: 0.9, reason: 'j
 const { stderr } = await posting.catch((error) => error)
 check(
 	offline.status === 201 && stderr.includes('The director asked nobody: just a remark'),
-	'arbe post says the director asked nobody and returns, even while another message waits on an offline runner',
+	'arbe send says the director asked nobody and returns, even while another message waits on an offline runner',
 	JSON.stringify({ offline: offline.json, stderr }),
 )
 done()

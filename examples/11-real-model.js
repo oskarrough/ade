@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answers,
 	api,
 	check,
@@ -34,7 +34,7 @@ await runner('laptop', home)
 await runner('desk', home)
 
 const id = await createThread('real')
-await postEntry(
+await sendEntry(
 	id,
 	'Start a child thread titled "poem" and ask it for a two-line poem. Don\'t tell it the topic: it has to ask you. The topic is "jujutsu version control". When the poem comes back, show it to me.',
 	{ runner: 'laptop', model },
@@ -63,7 +63,7 @@ for (const t of (await api('GET', '/api/threads')).json.filter((t) => t.parent =
 check(Boolean(heard), 'the parent heard back twice: the question, then the poem')
 
 const name = `${model}@laptop`
-await postEntry(
+await sendEntry(
 	id,
 	'You just joined. Which agent showed me the poem, and who asked it for one? Answer in one line, with names.',
 	{ runner: 'desk', model },

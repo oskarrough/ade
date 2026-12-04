@@ -49,8 +49,8 @@ export function Turn(props) {
 	const now = () => {
 		const running = steps().findLast((step) => step.name && !step.result)
 		if (running)
-			return running.name === 'post'
-				? `asking ${askedThread(running) ? titleOf(askedThread(running)) : (running.args.title ?? 'a new thread')}`
+			return running.name === 'send'
+				? `asking ${running.args.thread ? titleOf(running.args.thread) : (running.args.title ?? 'a new thread')}`
 				: `${running.name}(${(touched(running.args) ?? JSON.stringify(running.args)).split('\n')[0]})`
 		if (props.agent.status === 'blocked')
 			return `waiting for ${props.agent.to?.runner ?? 'its runner'} to come online`
@@ -365,7 +365,7 @@ function summary(turn) {
 		),
 	].filter(Boolean)
 	const commands = tools.filter((step) => step.name === 'bash').length
-	const answeredThreads = tools.filter((step) => step.name === 'post' && answered(step))
+	const answeredThreads = tools.filter((step) => askedThread(step) && answered(step))
 	const parts = [
 		edited.length && `edited ${edited.join(', ')}`,
 		commands && plural(commands, 'command'),
@@ -378,8 +378,8 @@ function summary(turn) {
 	return parts.filter(Boolean).join(', ') || 'thought'
 }
 
-/** A post's ask: the thread it went to, or for an answer, the thread it answered */
-export const askedThread = (step) => step.result?.details?.thread ?? step.args.thread
+/** A send result identifies its destination, including in history recorded under the old tool name. */
+export const askedThread = (step) => step.result?.details?.thread
 const answered = (step) => /^Answered /.test(step.result?.text ?? '')
 
 const seconds = (ms) => {
@@ -559,11 +559,10 @@ export const newestCut = (cuts) =>
 
 /**
  * The tool calls that change something lasting beyond the run, by name, each with whether a finished call did: these get
- * a detail row outside the turn. A post that asks another thread; a bot rewriting itself;
+ * a detail row outside the turn. A send that asks another thread; a bot rewriting itself;
  * a batch of canvas actions; a change to the notes; a task scheduled or cancelled.
  */
 const LASTING = {
-	post: (step) => !answered(step) && askedThread(step),
 	bot: (step) => step.result.details?.before && changedOf(step).length,
 	canvas_act: () => true,
 	notes: () => true,
@@ -571,7 +570,12 @@ const LASTING = {
 }
 /** A turn's finished calls that changed something lasting */
 export const lastingOf = (steps) =>
-	steps.filter((step) => step.result && !step.result.error && LASTING[step.name]?.(step))
+	steps.filter(
+		(step) =>
+			step.result &&
+			!step.result.error &&
+			(askedThread(step) ? !answered(step) : LASTING[step.name]?.(step)),
+	)
 
 /** What a bot call changed of its bot, as the words its row names */
 const changedOf = (step) =>
@@ -711,14 +715,14 @@ export const PlainStep = (props) => html`
 	</li>
 `
 
-/** Each post's answer, looked up by the thread it asked instead of scanning every message per post */
+/** Each send's answer, looked up by the thread it asked */
 export function answersIn(messages) {
 	const byThread = new Map()
 	for (const entry of messages)
 		if (entry.data.from && entry.data.re)
 			byThread.set(entry.data.from, [...(byThread.get(entry.data.from) ?? []), entry])
 	return (step) =>
-		step.name === 'post' &&
+		askedThread(step) &&
 		step.result &&
 		!step.result.error &&
 		!answered(step) &&

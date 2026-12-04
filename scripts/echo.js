@@ -180,7 +180,7 @@ const reply = (request) => {
 	if (bot) return bot
 	const last = request.messages.findLastIndex((m) => m.role === 'user')
 	const asked = text(request.messages[last])
-	// "post show <path>" asks a new thread to answer with the image at that path, as `![](path)`
+	// "send show <path>" asks a new thread to answer with the image at that path, as `![](path)`
 	const show = asked.match(/\bshow (\S+)/)?.[1]
 	if (show && latest.role === 'user' && /<message from="[^"]*" agent thread=/.test(asked))
 		return say(`Here it is:\n\n![](${show})`)
@@ -209,20 +209,20 @@ const reply = (request) => {
 		return call('bash', {
 			command: `${asked.includes('slow') ? 'sleep 5; ' : ''}ls -la; cat notes.md`,
 		})
-	if (n === 4 && asked.includes('post') && !/<message from="[^"]*" agent thread=/.test(asked))
-		return call('post', {
-			// "post to 12" follows up in thread 12 instead of starting one
-			...(asked.match(/post to (\d+)/)
-				? { thread: Number(asked.match(/post to (\d+)/)[1]) }
-				: // "post titled <title>" gives the new thread that title, "post untitled" none
-					/\bpost untitled\b/.test(asked)
+	if (n === 4 && /\bsend\b/.test(asked) && !/<message from="[^"]*" agent thread=/.test(asked))
+		return call('send', {
+			// "send to 12" follows up in thread 12 instead of starting one
+			...(asked.match(/send to (\d+)/)
+				? { thread: Number(asked.match(/send to (\d+)/)[1]) }
+				: // "send titled <title>" gives the new thread that title, "send untitled" none
+					/\bsend untitled\b/.test(asked)
 					? {}
-					: { title: asked.match(/\bpost titled (.+)/)?.[1].trim() ?? 'side question' }),
+					: { title: asked.match(/\bsend titled (.+)/)?.[1].trim() ?? 'side question' }),
 			body: `${asked.includes('slow') ? 'slow: ' : ''}what did you find?${show ? ` show ${show}` : ''}`,
-			// "post bot1" asks the bot bot1 instead
+			// "send bot1" asks the bot bot1 instead
 			to: Object.keys(personas).find((name) => asked.includes(name)) ?? 'echo/try@bot',
-			// "post own" starts it in a checkout of its own (checkouts module)
-			...(/\bpost own\b/.test(asked) ? { checkout: 'own' } : {}),
+			// "send own" starts it in a checkout of its own (checkouts module)
+			...(/\bsend own\b/.test(asked) ? { checkout: 'own' } : {}),
 		})
 	return say(
 		`Done. I wrote, read and edited \`notes.md\`, then ran a command:\n\n\`\`\`\n${text(request.messages.at(-1)).slice(0, 400)}\n\`\`\`\n\n- one\n- two`,

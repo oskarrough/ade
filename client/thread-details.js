@@ -393,7 +393,7 @@ function Tools(props) {
 				aria-label="Thread tools"
 				spellcheck="false"
 				class="tools"
-				title="tools, as pi --tools takes them: read,post or -write,-edit,-bash"
+				title="tools, as pi --tools takes them: read,send or -write,-edit,-bash"
 				value=${() => (tools() ?? []).join(',')}
 				onSave=${(next) => apply(next.split(/[\s,]+/).filter(Boolean))}
 			/>

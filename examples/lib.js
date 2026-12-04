@@ -238,7 +238,7 @@ export async function api(method, route, body, as = undefined) {
 	return { status: res.status, json: await res.json() }
 }
 export const createThread = async (title) => (await api('POST', '/api/threads', { title })).json.id
-export const postEntry = (id, body, to = undefined, as = undefined) =>
+export const sendEntry = (id, body, to = undefined, as = undefined) =>
 	api('POST', `/api/threads/${id}/entries`, { body, to }, as)
 /** A thread with every message, where a plain read answers the newest 50 */
 export const view = async (id) => (await api('GET', `/api/threads/${id}?all`)).json

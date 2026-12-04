@@ -35,7 +35,7 @@ arbe link              the link that opens the house on your other devices, or t
                        first if nothing else can reach it yet
 arbe runner …          connect this machine to a house (runner --help)
 arbe house …           more houses on this machine, each its own: create, ls, remove (house --help)
-arbe <command> …       talk to the house: post, threads, read, invite, update and the rest (post --help)
+arbe <command> …       talk to the house: send, threads, read, invite, update and the rest (send --help)
 arbe --version         show the version and where this copy came from
 
 Any of these takes --house <name>, or ARBE_HOUSE, for that house rather than the machine's first.
@@ -94,7 +94,7 @@ House: ${process.env.ARBE_SERVER ? `${process.env.ARBE_SERVER} (ARBE_SERVER)` : 
 		process.argv.splice(2, 1)
 		await import('./runner/runner.js')
 	} else {
-		// Skip CLI option values too: `--title runner post hi` still asks the CLI.
+		// Skip CLI option values too: `--title runner send hi` still asks the CLI.
 		const {
 			positionals: [command],
 		} = parseArgs({

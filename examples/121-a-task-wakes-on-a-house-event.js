@@ -13,7 +13,7 @@ import {
 	check,
 	createThread,
 	done,
-	postEntry,
+	sendEntry,
 	repo,
 	say,
 	scriptedRunner,
@@ -53,7 +53,7 @@ stream.stdout.on('data', (chunk) => (printed += chunk))
 // Subscribed once the feed has answered it; a moment is enough on a scratch house
 await new Promise((resolve) => setTimeout(resolve, 1500))
 
-await postEntry(
+await sendEntry(
 	lead,
 	`watch ${JSON.stringify({ when: { event: 'failed', under: lead }, count: 2 })}`,
 	to,
@@ -61,7 +61,7 @@ await postEntry(
 const set = (await answered(lead)).entries.at(-1).data.body
 check(set === 'set', 'a lead schedules a task for when a run fails anywhere under it', set)
 
-await postEntry(lead, `watch ${JSON.stringify({ when: { event: 'failed' } })}`, to)
+await sendEntry(lead, `watch ${JSON.stringify({ when: { event: 'failed' } })}`, to)
 const refused = (await answered(lead, 2)).entries.at(-1).data.body
 check(
 	refused.startsWith('refused') && refused.includes('needs a check'),
@@ -69,7 +69,7 @@ check(
 	refused,
 )
 
-await postEntry(child, 'break it', to)
+await sendEntry(child, 'break it', to)
 const woke = await until(async () =>
 	(await view(lead)).entries.find((entry) => entry.data.scheduledTask && entry.data.event),
 )
@@ -116,14 +116,14 @@ check(
 
 // Its own answer is an `answered` under the lead too, and must not wake it again
 const other = await createThread('second lead')
-await postEntry(
+await sendEntry(
 	other,
 	`watch ${JSON.stringify({ when: { event: 'answered', under: other }, count: 5 })}`,
 	to,
 )
 await answered(other)
 const helper = (await api('POST', '/api/threads', { title: 'helper', parent: other })).json.id
-await postEntry(helper, 'hello', to)
+await sendEntry(helper, 'hello', to)
 await until(async () =>
 	(await view(other)).entries.some((entry) => entry.data.scheduledTask && entry.data.event),
 )
@@ -133,7 +133,7 @@ const own = (await api('GET', `/api/threads/${other}/schedule`)).json
 check(own[0]?.ran === 1, "a task never wakes on its own run's answer", JSON.stringify(own))
 
 const asker = await createThread('asker')
-await postEntry(
+await sendEntry(
 	asker,
 	`watch-and-ask ${JSON.stringify({ when: { event: 'asked', under: asker }, count: 3 })}`,
 	to,

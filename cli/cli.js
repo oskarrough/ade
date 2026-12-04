@@ -19,7 +19,7 @@ const usage = `arbe [--server url | --house name] <command>
   store, your login through tailscale serve, or the owner anywhere with ARBE_OWNER_KEY set to the key
   \`link\` shows.
 
-  post <message>   post to a new thread, or --thread N, and print the answers as they land
+  send <message>   send to a new thread, or --thread N, and print the answers as they land
                    --to agent    model@runner, a runner, a bot's name, or nobody; repeat for bots
                                  (left out: whom the thread last asked)
                    --thinking t  how hard they think: off, minimal, low, medium, high, xhigh, max
@@ -27,7 +27,7 @@ const usage = `arbe [--server url | --house name] <command>
                                  --thinking and --dir require a model@runner, not a bot's name
                    --title t     the new thread's title (the message's start by default)
                    --steer       join the answer being written
-                   --no-wait     post and return
+                   --no-wait     send and return
   thread <message> start a thread whose agent works in this shell's folder, and print its link.
                    It runs on a runner on this machine, outside a box, on that runner's default model;
                    opening @s ask those bots instead, as in the page
@@ -175,16 +175,16 @@ async function waitThread(frames, id, minSeq, onFrame = (_row, _messages) => fal
 	}
 }
 
-async function post() {
+async function send() {
 	const body = rest.join(' ')
-	if (!body) throw new Error('post what?')
+	if (!body) throw new Error('send what?')
 	const fresh = !flags.thread
 	const id = fresh
 		? (await api('POST', '/api/threads', { title: flags.title ?? defaultTitle(body) })).id
 		: Number(flags.thread)
 	const seen = (await api('GET', `/api/threads/${id}?last=1`)).entries.at(-1)?.id ?? 0
 	const to = flags.to && (flags.to.includes('nobody') ? null : flags.to.map(agent))
-	/** Subscribe before posting so even an immediate answer can't slip between the post and the wait */
+	/** Subscribe before sending so even an immediate answer can't slip between sending and waiting */
 	const socket = flags['no-wait'] ? null : socketTo()
 	const frames = socket && on(socket, 'message', { close: ['close'] })
 	try {
@@ -192,7 +192,7 @@ async function post() {
 			await once(socket, 'open')
 			socket.send(JSON.stringify({ sub: `thread/${id}` }))
 		}
-		const posted = await api('POST', `/api/threads/${id}/entries`, {
+		const sent = await api('POST', `/api/threads/${id}/entries`, {
 			body,
 			...(flags.to ? { to } : {}),
 			...(flags.steer ? { steer: true } : {}),
@@ -209,12 +209,12 @@ async function post() {
 			throw error
 		})
 		if (fresh) console.log(`thread ${id}`)
-		// The director's pick comes after the post; waiting shows whomever it asks, or ends once it asks no one
-		const asked = posted.to?.length || posted.direct
+		// The director's pick comes after the message; waiting shows whomever it asks, or ends once it asks no one
+		const asked = sent.to?.length || sent.direct
 		if (!asked && !flags.to)
 			console.error('Asked nobody: name a model@runner, a runner or a bot with --to')
 		if (flags['no-wait'] || !asked) return
-		let last = posted.entry ?? seen
+		let last = sent.entry ?? seen
 		let waiting = ''
 		/** The director's route for this message, once it's on it; asking nobody, there's nothing to wait for */
 		let route
@@ -226,24 +226,23 @@ async function post() {
 					last = entry.id
 				}
 		}
-		socket.send(JSON.stringify({ sync: `thread/${id}`, seq: posted.seq }))
-		await waitThread(frames, id, posted.seq, (row, messages) => {
+		socket.send(JSON.stringify({ sync: `thread/${id}`, seq: sent.seq }))
+		await waitThread(frames, id, sent.seq, (row, messages) => {
 			const blocked = (row.agents ?? [])
 				.filter((agent) => agent.status === 'blocked')
 				.map((agent) => agent.to?.runner)
 			if (blocked.join() !== waiting && (waiting = blocked.join()))
 				console.error(`waiting for ${waiting}, offline…`)
-			route =
-				messages.find((entry) => entry.id === posted.entry && entry.data.picked)?.data ?? route
+			route = messages.find((entry) => entry.id === sent.entry && entry.data.picked)?.data ?? route
 			shows(messages)
-			return posted.direct && route && !route.to?.length
+			return sent.direct && route && !route.to?.length
 		})
 		shows((await api('GET', `/api/threads/${id}?after=${last}`)).entries)
 		// Its route is on the message itself, whatever else the thread said meanwhile
-		if (posted.direct) {
+		if (sent.direct) {
 			if (!route) {
-				const { entries } = await api('GET', `/api/threads/${id}?after=${posted.entry - 1}`)
-				route = entries.find((entry) => entry.id === posted.entry)?.data
+				const { entries } = await api('GET', `/api/threads/${id}?after=${sent.entry - 1}`)
+				route = entries.find((entry) => entry.id === sent.entry)?.data
 			}
 			if (!route?.to?.length)
 				console.error(`The director asked nobody: ${route?.picked ?? 'no reason given'}`)
@@ -294,7 +293,7 @@ async function lastAsk(id) {
 }
 
 const commands = {
-	post,
+	send,
 	thread: start,
 	async threads() {
 		for (const thread of await api('GET', '/api/threads'))

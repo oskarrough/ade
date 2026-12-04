@@ -9,7 +9,7 @@ import {
 	db,
 	done,
 	kill,
-	postEntry,
+	sendEntry,
 	say,
 	scriptedRunner,
 	server,
@@ -31,7 +31,7 @@ const read = (sql, ...params) => {
 const echo = { runner: 'laptop', model: 'echo/echo' }
 
 const { id } = (await api('POST', '/api/threads', { title: 'sums' })).json
-const asked = (await postEntry(id, 'two and two?', echo)).json.entry
+const asked = (await sendEntry(id, 'two and two?', echo)).json.entry
 await answered(id)
 const story = await until(async () => {
 	const rows = read(
@@ -59,7 +59,7 @@ check(
 	JSON.stringify(story),
 )
 
-const regretted = (await postEntry(id, 'my password is hunter2', [])).json.entry
+const regretted = (await sendEntry(id, 'my password is hunter2', [])).json.entry
 await until(async () => read('select 1 from arbe_messages messages where id = ?', regretted).length)
 await api('POST', `/api/threads/${id}/withdraw`, { entry: regretted })
 const gone = await until(async () => {
@@ -76,7 +76,7 @@ check(
 
 await kill(srv, 'SIGKILL')
 srv = await server(modules)
-const again = (await postEntry(id, 'and three and three?', echo)).json.entry
+const again = (await sendEntry(id, 'and three and three?', echo)).json.entry
 await answered(id, 2)
 const both = await until(async () => {
 	const rows = read(`select status from arbe_runs runs where thread_id = ? order by id`, id)

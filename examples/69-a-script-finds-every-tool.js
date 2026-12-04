@@ -2,7 +2,7 @@
  * bot tool */
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	answers,
 	check,
@@ -32,7 +32,7 @@ await scriptedRunner('here', (asked) => {
 })
 
 const id = await createThread('scripts')
-await postEntry(id, 'run a script', 'echo/echo@here')
+await sendEntry(id, 'run a script', 'echo/echo@here')
 const answer = answers(await answered(id))[0]?.data.body ?? ''
 const found = /\{.*\}/s.exec(answer)?.[0]
 const result = found ? JSON.parse(found) : {}

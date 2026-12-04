@@ -115,7 +115,7 @@ export function server(core) {
 					console.error('matrix send:', error)
 					if (refused(error))
 						return rt.commit(async (tx) => {
-							await core.post(tx, rt.conversationId, {
+							await core.send(tx, rt.conversationId, {
 								author: 'matrix',
 								body: `Could not deliver to Matrix room ${room}: ${errorLine(error)}`,
 								re: [entry],
@@ -237,7 +237,7 @@ export function server(core) {
 					bridge.threads[room]?.thread ??
 					(await keep(tx, bridge, room, room, '', `matrix ${rooms[room]}`))
 				if (key === room) return roomThread
-				if (root === id) await core.post(tx, roomThread, { author, body })
+				if (root === id) await core.send(tx, roomThread, { author, body })
 				const thread = await keep(
 					tx,
 					bridge,
@@ -246,7 +246,7 @@ export function server(core) {
 					root,
 					`matrix ${rooms[room]}: ${(first || message).body.slice(0, 60)}`,
 				)
-				await core.post(tx, thread, {
+				await core.send(tx, thread, {
 					author: 'matrix',
 					body: [
 						brief,
@@ -255,7 +255,7 @@ export function server(core) {
 						.filter(Boolean)
 						.join('\n\n'),
 				})
-				if (first) await core.post(tx, thread, { author: first.author, body: first.body })
+				if (first) await core.send(tx, thread, { author: first.author, body: first.body })
 				return thread
 			})
 		}
@@ -265,7 +265,7 @@ export function server(core) {
 				? await core.lastAsked(thread)
 				: []
 		await core.once(`matrix ${id}`, 'matrix', (tx) =>
-			core.post(
+			core.send(
 				tx,
 				thread,
 				{ author, body, ...(asked.length ? { to: asked } : {}) },

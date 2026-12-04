@@ -12,7 +12,7 @@ import {
 	done,
 	kill,
 	online,
-	postEntry,
+	sendEntry,
 	repo,
 	say,
 	scriptedRunner,
@@ -66,7 +66,7 @@ check(
 	fetched.ok && Buffer.from(await fetched.arrayBuffer()).toString('base64') === picture,
 	'the fork still shows the original picture after restart',
 )
-await postEntry(fork, 'How many pictures?', to)
+await sendEntry(fork, 'How many pictures?', to)
 const replied = await answered(fork, 5)
 check(
 	answers(replied ?? (await view(fork))).at(-1)?.data.body === '4 pictures',

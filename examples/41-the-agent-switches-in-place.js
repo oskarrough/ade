@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	answers,
 	api,
@@ -134,7 +134,7 @@ check(
 )
 
 const f = (await api('POST', `/api/threads/${id}/fork`, { at: answers(v).at(-1).id })).json.id
-await postEntry(f, 'in the fork')
+await sendEntry(f, 'in the fork')
 const fv = await answered(f, answers(v).length + 1)
 const forked = await conversationOf(fv, 'echo/two@laptop')
 check(
@@ -157,7 +157,7 @@ await scriptedRunner('desk', route('desk'))
 await scriptedRunner('vps', route('vps'))
 const moving = await createThread('move')
 const askThere = async (body, to, n) => {
-	await postEntry(moving, body, to)
+	await sendEntry(moving, body, to)
 	const v = await answered(moving, n)
 	const own = await conversationOf(v, v.agents[0].name)
 	return {
@@ -218,7 +218,7 @@ const laptop = await scriptedRunner('lap', (request) =>
 		: (lapRuns++, call('bash', { command: 'sleep 1' })),
 )
 const stranded = await createThread('stranded')
-await postEntry(stranded, 'work', { runner: 'lap', model: 'echo/echo' })
+await sendEntry(stranded, 'work', { runner: 'lap', model: 'echo/echo' })
 await executing('lap')
 laptop.close()
 const waiting = await settled(stranded, { blocked: true })
@@ -241,7 +241,7 @@ check(
 )
 
 // Its runner offline before the turn starts: moving it asks again there
-await postEntry(stranded, 'go on', { runner: 'lap', model: 'echo/echo' })
+await sendEntry(stranded, 'go on', { runner: 'lap', model: 'echo/echo' })
 const queued = await settled(stranded, { blocked: true })
 await api('POST', `/api/threads/${stranded}/move`, {
 	conversation: agent.conversation,

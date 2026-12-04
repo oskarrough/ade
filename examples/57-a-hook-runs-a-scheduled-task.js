@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	answered,
 	api,
 	base,
@@ -40,7 +40,7 @@ const id = await createThread('deploys')
 const answers = async () => (await view(id)).entries.filter((entry) => entry.data.answer)
 const runs = async () => (await view(id)).entries.filter((entry) => entry.data.scheduledTask)
 const hookFor = async (body) => {
-	await postEntry(id, body, 'echo/echo@laptop')
+	await sendEntry(id, body, 'echo/echo@laptop')
 	const set = (await answered(id, (await answers()).length + 1)).entries.findLast(
 		(entry) => entry.data.answer,
 	).data.body

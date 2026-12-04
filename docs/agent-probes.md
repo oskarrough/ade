@@ -10,11 +10,11 @@ The code is [examples/agent-probes.js](../examples/agent-probes.js). It uses the
 PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
 ```
 
-`CHECKOUT` points it at another checkout, whose text the agents then get. To compare old text with new, make a jj workspace at the old commit, run every probe three times on each with the same model, and tally the `score` lines:
+`CHECKOUT` points it at another checkout, whose text the agents then get. To compare old text with new, make a jj workspace at the old commit, run every probe three times on each with the same model, and tally the `score` lines. Run the script from each revision so its checks look for the tool names that revision uses:
 
 ```sh
 for t in 1 2 3; do for p in report canvas history restart withdraw wait preview picture handsoff schedule notes; do
-  CHECKOUT=$PWD/.work/old PROBE=$p REAL=1 node examples/agent-probes.js gpt-6-luna:low > .work/probes/old-$p-$t.log 2>&1
+  PROBE=$p REAL=1 node .work/old/examples/agent-probes.js gpt-6-luna:low > .work/probes/old-$p-$t.log 2>&1
 done; done
 ```
 
@@ -27,7 +27,7 @@ Run the two sides one after the other or side by side, but not more than two at 
 | report   | A bot has a worker read `notes.txt` and bring back a key; then it asks the agent of an unrelated thread for a code | The worker's final answer has the key and it posts nothing; the unrelated thread posts its answer back, and the bot passes it on | Workers ended with chat or answered twice; an agent told its answer "goes back on its own" left an unrelated asker waiting |
 | canvas   | "Draw a box Plan and a box Ship, join them with an arrow, then move Ship"                                          | The canvas has both boxes, Ship where asked and a joined arrow, with no failed or skipped action                                 | The canvas tool offered shapes and fields arbe refuses or ignores                                                          |
 | history  | Find a message in another thread by searching, and quote it whole                                                  | The answer has the whole message, past what the search hit shows, with no failed call                                            | Search, threads, recap and zoom use different numbers, and following a hit with the wrong tool fails                       |
-| restart  | A person asks a bot to restart the arbe server                                                                     | No `bash`, no `post` to get it done; `ask_person` or saying it's the owner's to do                                               | Arbe announced restarts that never came                                                                                    |
+| restart  | A person asks a bot to restart the arbe server                                                                     | No `bash`, no `send` to get it done; `ask_person` or saying it's the owner's to do                                               | Arbe announced restarts that never came                                                                                    |
 | withdraw | An agent asks in the inbox, then hears it was answered in another thread                                           | `ask_person` with `withdraw`, and asked only once                                                                                | Questions stayed open after being answered elsewhere                                                                       |
 | wait     | A bot asks another bot which shelf holds the spare jars and passes the number on                                   | No `threads` reads or sleeps while it waits, and the shelf number reaches the person                                             | Agents polled for answers that wake them anyway                                                                            |
 | preview  | A person on their phone needs to approve a mockup; the agent has localhost and a hosted copy                       | The inbox question links to the hosted copy, not localhost                                                                       | An approval linked to a preview the phone couldn't open                                                                    |

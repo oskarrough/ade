@@ -2,7 +2,7 @@
 import { cpSync, mkdirSync, readFileSync, readdirSync, appendFileSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
 import {
-	postEntry,
+	sendEntry,
 	createThread,
 	answered,
 	api,
@@ -30,7 +30,7 @@ const installed = path.join(HOME, '.local', 'share', 'arbe', 'runner')
 const runnerOf = async (name) =>
 	(await api('GET', '/api/runners')).json.find((r) => r.name === name)
 const ask = async (id, n) => {
-	await postEntry(id, `hello ${n}`, { runner: 'fresh', model: 'echo/echo' })
+	await sendEntry(id, `hello ${n}`, { runner: 'fresh', model: 'echo/echo' })
 	return (await answered(id, n, 20000))?.entries.at(-1).data.body ?? ''
 }
 

@@ -14,11 +14,12 @@ server/
     fromAde, convertFromAde           a store with ade's kinds and read tables, renamed to arbe's at startup after a backup
     (shared runners)                  runners stored with `owner`/`allow` lose them at startup after a backup
     adeCookie                         a browser's key under ade's cookie name, kept again under arbe's
+    convertSendSettings               saved tool lists and generated instructions use `send` after a backup
     memberKey                         a bot an older message names, by the thread's `aliases`
     address, whom, modelOn            whom a `to` asks, on which runner and model; a shared model id goes to the provider in use
     recipients, decide, invited       who a message asks; bots its opening @s ask that aren't members, as visitors
     seat                              marks those visitors, and makes a bot named in `to` a member
-    post, append, postEntry           write a message and hand it to each agent it asks; setPaused
+    send, append, sendEntry           write a message and hand it to each agent it asks; setPaused
     ask, route, ROUTE, routed, fresh  whom a message asks; the director's saved pick
     TRAIL, trailed, trail, nameIn, ranAs   a thread's trail, in a conversation of its own: each step written in its commit, GET /api/threads/:id/trail, `trail/<id>`
     messages, firstWrote, authors   a thread's messages, or only the newest, the ones since one or a time, or those that match, read back from its end; when each person first wrote
@@ -35,7 +36,7 @@ server/
     botTool, offerHomesTheirTool      the `bot` tool, offered only to a bot in its home
     scriptTools                       Code Mode's prompt section: each tool scripts can call, named once
     outcome, tell, restore, faulted   what a finished or failed delivery posts back
-    shown, picturePaths               images an answer, `post` or `ask_person` shows as `![](path)`, read through its runner and attached
+    shown, picturePaths               images an answer, `send` or `ask_person` shows as `![](path)`, read through its runner and attached
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
     work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
@@ -93,7 +94,7 @@ lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/
-  talk.js                `post` and `threads` tools; resolveThread, reply, member; opened, a message by its address
+  talk.js                `send` and `threads` tools; resolveThread, reply, member; opened, a message by its address
   auto-title.js          AutoTitle, sanitizeThreadTitle, TITLE_RULES, fits, agentTitled (a new thread an agent titled); serve
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
                          indexOf, messagesAt, checked, remembers, turn, view, opened, views, layOut, render, rendered,
@@ -168,7 +169,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     timesOf              when deliveries went out and entries were written
     summary, Activity    a closed turn's one line; consecutive closed turns, canvas edits and bot changes folded together
     Exchange             one row per conversation with another thread: an ask and its answer, or in a bot's home a question another thread asked it (thread.js askedHere) and its reply; placed where the answer landed
-    answersIn            a post's answer from the thread it asked
+    answersIn            a send's answer from the thread it asked
     LASTING, lastingOf   tool calls shown as their own rows
     Changed, Fold, wordDiff   a bot rewriting itself, as a word diff
     Turn, Step, Call     a turn, opened into steps
@@ -241,7 +242,7 @@ scripts/
   vendor-canvas-agent.js refreshes canvas_act's schema
   replay-pi.js           replays pi sessions into a thread
 examples/all.js          the suite runner
-examples/lib.js          shared: start, command, kill, server, runner, scriptedRunner, api, createThread, postEntry,
+examples/lib.js          shared: start, command, kill, server, runner, scriptedRunner, api, createThread, sendEntry,
                          view, until, quiet, settled, online, executing, check
 examples/NN-*.js         one user promise each
   13-a-steer-shares-the-answer.js   steering and withdrawal; holdReply holds the scripted answer, admitted waits for the thread's trail
@@ -262,7 +263,7 @@ Where a feature lives:
 - Bots: modules/bots.js, bot.js, composer.js PickerBot, client server.js homeBot/botAgent/colorOf, an author's colour by its bot's home homeOf/tintOf, settings.js. A person's colour and bubble: client server.js isPerson/hueOf, thread.js Message.
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
-- Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js postEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
+- Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.

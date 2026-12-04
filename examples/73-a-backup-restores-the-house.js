@@ -23,7 +23,7 @@ import {
 	db,
 	done,
 	kill,
-	postEntry,
+	sendEntry,
 	repo,
 	server,
 	view,
@@ -33,7 +33,7 @@ const settings = `${JSON.stringify({ modules: ['+inbox'], memory: { compactAt: 1
 writeFileSync(path.join(configDir, 'arbe.json'), settings)
 let srv = await server()
 const id = await createThread('kept')
-await postEntry(id, 'remember the gate code 4711')
+await sendEntry(id, 'remember the gate code 4711')
 
 const arbe = (...args) =>
 	promisify(execFile)(process.execPath, ['bin.js', '--server', base, ...args], { cwd: repo })

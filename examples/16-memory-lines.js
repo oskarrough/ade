@@ -2,7 +2,7 @@
  * memory view writes the waiting message lines, sixteen per call, through a SIGKILL, without merging any */
 // MEMORY_MODEL is set because these threads never ask an agent, so without it their lines would wait for one.
 import {
-	postEntry,
+	sendEntry,
 	createThread,
 	api,
 	check,
@@ -54,7 +54,7 @@ const route = (request) => {
 }
 const long = (tag) => `${tag} ${'word '.repeat(400)}`.slice(0, 2000)
 const has = (lines, l, i) => lines.some((x) => x.l === l && x.i === i)
-const post = (id, body) => postEntry(id, body, null)
+const post = (id, body) => sendEntry(id, body, null)
 const open = (id) => api('GET', `/api/threads/${id}/memory`)
 const thread = async (title) => {
 	const id = await createThread(title)

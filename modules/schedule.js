@@ -645,7 +645,7 @@ export function server(core) {
 		const { conversation } = agents[key]
 		const to = await core.agentOf(conversation, key, tx)
 		if (!to) return
-		await core.post(
+		await core.send(
 			tx,
 			threadId,
 			{
@@ -708,7 +708,7 @@ export function server(core) {
 			)
 			const to = key && (await core.agentOf(input.conversation, key, tx))
 			if (!to) return false
-			const { entry } = await core.post(
+			const { entry } = await core.send(
 				tx,
 				threadId,
 				{ author: writtenTo(to), ...mark, to: [to], conversation: input.conversation },
@@ -718,7 +718,7 @@ export function server(core) {
 		}
 		if (input.to !== undefined) {
 			const thread = await core.startThread(tx, defaultTitle(input.instructions), threadId)
-			const { entry } = await core.post(
+			const { entry } = await core.send(
 				tx,
 				thread,
 				{ author: input.by, ...mark, to: asked.to },
@@ -726,7 +726,7 @@ export function server(core) {
 			)
 			return { thread, entry }
 		}
-		const { entry } = await core.post(
+		const { entry } = await core.send(
 			tx,
 			threadId,
 			{

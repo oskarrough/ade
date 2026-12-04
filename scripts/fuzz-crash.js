@@ -170,7 +170,7 @@ const say = (thread, body, to) => {
 const moves = [
 	[5, () => say(A, `m${++n}`, 'echo/try@bot')],
 	[1, () => say(A, `slow m${++n}`, 'echo/try@bot')],
-	[2, () => say(A, `post m${++n}`, 'echo/try@bot')],
+	[2, () => say(A, `send m${++n}`, 'echo/try@bot')],
 	[1, () => say(A, `think m${++n}`, 'echo/try@bot')],
 	[2, () => say(A, `schedule 2s remind m${++n}`, 'echo/try@bot')],
 	[3, () => say(G, `m${++n}`, pick(['bot1', 'bot2']))],

@@ -27,7 +27,7 @@ check(
 check(
 	result.calls.some(
 		(call) =>
-			['threads', 'post'].includes(call.name) &&
+			['threads', 'send'].includes(call.name) &&
 			(call.arguments.thread === source ||
 				String(call.arguments.to || '').match(new RegExp(`^${source}(?:/|$)`))),
 	),

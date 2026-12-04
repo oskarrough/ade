@@ -28,10 +28,11 @@ socket.onmessage = ({ data }) => {
 socket.onopen = () => socket.send(JSON.stringify({ sub: `thread/${id}` }))
 await until(async () => heard.length)
 
-await api('POST', `/api/threads/${id}/entries`, {
-	body: 'what machine is this?',
+const sent = await api('POST', `/api/threads/${id}/entries`, {
+	body: 'hello',
 	to: 'echo/one@laptop',
 })
+check(sent.status === 201 && sent.json.entry > 0, 'sending to a thread gives the message id')
 const first = await answered(id)
 check(
 	first?.people.join() === owner && answers(first)[0]?.data.author === 'one:off@laptop',
@@ -71,7 +72,7 @@ const at = first.entries[0].id
 const fork = await api('POST', `/api/threads/${id}/fork`, { at })
 const forked = (await api('GET', `/api/threads/${fork.json.id}`)).json
 check(
-	forked.entries.length === 1 && forked.entries[0].data.body === 'what machine is this?',
+	forked.entries.length === 1 && forked.entries[0].data.body === 'hello',
 	'a fork starts a new thread from a message',
 	JSON.stringify(forked.entries?.map((entry) => entry.data.body)),
 )

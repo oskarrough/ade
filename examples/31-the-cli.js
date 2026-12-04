@@ -5,7 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import {
 	createThread,
-	postEntry,
+	sendEntry,
 	api,
 	base,
 	check,
@@ -97,12 +97,12 @@ boxed.kill()
 const laptop = await runner('laptop')
 await runner('desk')
 
-const { stdout: first, stderr: chatter } = await output('post', '--to', 'echo/echo@laptop', 'hello')
+const { stdout: first, stderr: chatter } = await output('send', '--to', 'echo/echo@laptop', 'hello')
 check(!chatter, 'a new thread id and its answers go to stdout, not stderr', chatter)
 const id = /thread (\d+)/.exec(first)?.[1]
 check(
 	id && first.includes('echo:off@laptop') && first.includes('echo@laptop heard: hello'),
-	'post starts a thread and prints the answer',
+	'send starts a thread and prints the answer',
 	first,
 )
 
@@ -133,14 +133,14 @@ check(
 	JSON.stringify((await view(started)).agents),
 )
 
-const captured = await output('post', '--to', 'nobody', '--no-wait', 'captured by a script')
+const captured = await output('send', '--to', 'nobody', '--no-wait', 'captured by a script')
 check(
 	/^thread \d+\n$/.test(captured.stdout) && !captured.stderr,
-	'post --no-wait leaves the new thread id on stdout for scripts',
+	'send --no-wait leaves the new thread id on stdout for scripts',
 	JSON.stringify(captured),
 )
 
-const silent = await output('post', 'no one named')
+const silent = await output('send', 'no one named')
 check(
 	/^thread \d+\n$/.test(silent.stdout) && /nobody/i.test(silent.stderr),
 	'a post with no --to that asks nobody says so',
@@ -148,7 +148,7 @@ check(
 )
 
 const before404 = (await api('GET', '/api/threads')).json.length
-const missing = await output('post', '--to', 'echo/echo@attic', 'anyone up there?').catch(
+const missing = await output('send', '--to', 'echo/echo@attic', 'anyone up there?').catch(
 	(error) => error,
 )
 check(
@@ -165,7 +165,7 @@ check(
 )
 
 const both = await cli(
-	'post',
+	'send',
 	'--thread',
 	id,
 	'--to',
@@ -176,7 +176,7 @@ const both = await cli(
 ).catch((error) => error.stderr)
 check(/one agent/.test(both), 'two models in one message are refused: a thread has one agent', both)
 
-const again = await cli('post', '--thread', id, 'and again')
+const again = await cli('send', '--thread', id, 'and again')
 check(/#\d+ echo:off@laptop\n/.test(again), 'no --to asks whom the thread last asked', again)
 
 const threads = await cli('threads')
@@ -202,21 +202,21 @@ check(
 	read,
 )
 const before = (await view(id)).entries.at(-1).id
-await cli('post', '--thread', id, '--to', 'echo/echo@laptop', '--no-wait', 'later please')
+await cli('send', '--thread', id, '--to', 'echo/echo@laptop', '--no-wait', 'later please')
 const waited = await cli('wait', id, '--after', String(before))
 const after = await cli('read', id, '--after', String(before))
 check(
 	waited.includes('later please') &&
 		/later please[\s\S]*heard: later please/.test(waited) &&
 		waited === after,
-	'post --no-wait returns at once; wait prints what landed once the agents are idle, read --after the same',
+	'send --no-wait returns at once; wait prints what landed once the agents are idle, read --after the same',
 	JSON.stringify([waited, after]),
 )
 
 // Far behind 210 newer messages, the ask that wait prints after is still found
 const busy = await createThread('busy')
-await cli('post', '--thread', String(busy), '--to', 'echo/echo@laptop', 'the old ask')
-for (let k = 0; k < 210; k++) await postEntry(busy, `note ${k}`, null)
+await cli('send', '--thread', String(busy), '--to', 'echo/echo@laptop', 'the old ask')
+for (let k = 0; k < 210; k++) await sendEntry(busy, `note ${k}`, null)
 const behind = await cli('wait', String(busy))
 check(
 	!/→[^\n]*\nthe old ask/.test(behind) &&
@@ -238,7 +238,7 @@ check(
 )
 const asAgent = await promisify(execFile)(
 	process.execPath,
-	['cli/cli.js', '--server', base, 'post', '--to', 'echo/echo@laptop', 'from an agent shell'],
+	['cli/cli.js', '--server', base, 'send', '--to', 'echo/echo@laptop', 'from an agent shell'],
 	{
 		cwd: repo,
 		timeout: 8000,
@@ -257,7 +257,7 @@ check(
 	asAgent,
 )
 
-const named = await cli('post', '--to', 'reviewer=echo/echo@desk', 'review this').catch(
+const named = await cli('send', '--to', 'reviewer=echo/echo@desk', 'review this').catch(
 	(error) => error.stderr,
 )
 check(
@@ -265,17 +265,17 @@ check(
 	"--to can't name a thread's agent: only bots have names",
 	named,
 )
-const reply = await cli('post', '--thread', id, '--to', id, 'by number')
+const reply = await cli('send', '--thread', id, '--to', id, 'by number')
 check(
 	/#\d+ echo:off@laptop\n/.test(reply),
 	"--to with the thread's number reaches its agent",
 	reply,
 )
-const nobody = await cli('post', '--thread', id, '--to', 'nobody', 'just a note')
+const nobody = await cli('send', '--thread', id, '--to', 'nobody', 'just a note')
 check(!nobody, '--to nobody posts without waiting for an answer', nobody)
 
 const options = await cli(
-	'post',
+	'send',
 	'--to',
 	'echo/try@desk',
 	'--thinking',
@@ -302,7 +302,7 @@ check(
 )
 const stopped = await createThread('stop a CLI delivery')
 const pending = cli(
-	'post',
+	'send',
 	'--thread',
 	String(stopped),
 	'--to',

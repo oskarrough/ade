@@ -18,7 +18,7 @@ import {
 	done,
 	hookPort,
 	kill,
-	postEntry,
+	sendEntry,
 	say,
 	scriptedRunner,
 	server,
@@ -34,7 +34,7 @@ await scriptedRunner('laptop', (request) => {
 	return say(`got: ${text(last)}`)
 })
 const id = await createThread('builds')
-await postEntry(id, 'hello', 'echo/echo@laptop')
+await sendEntry(id, 'hello', 'echo/echo@laptop')
 await answered(id)
 
 const SCRIPT = String.raw`

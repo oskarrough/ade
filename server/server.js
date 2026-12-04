@@ -154,7 +154,7 @@ const startedCommit = existsSync(path.join(root, '.git'))
  * @property {{ conversation: import("@earendil-works/pi-durable").ConversationId, entry: number }} [answer]  The agent's entry it copies.
  * @property {true} [waitingOnPerson]  An agent's explicit question, open until a person answers it, naming it in `re`, dismisses it, or its asker withdraws it.
  * @property {number} [withdraws]  The question its author asked and takes back, with why in `body`: it closes it.
- * @property {true} [posted]  A bot's own post in a thread it's in, or opens, with its post tool: an agent's, as its answers are.
+ * @property {true} [posted]  A bot's own message in a thread it's in, or opens, with its send tool: an agent's, as its answers are.
  * @property {number} [scheduledTask]  The scheduled task that posted it, when its time came: an agent's own instructions
  *   back to it, or a person's, as they set them.
  * @property {string} [checked]  What that task's check found before the run, which the agent reads beside the instructions.
@@ -462,6 +462,89 @@ if (questionsByThread) {
 	console.log(
 		`converted questions to stay open until answered or dismissed, several to a thread; the store as it was is in ${backup}`,
 	)
+}
+
+const sendToWorker =
+	' For work that needs them, use `send` to start a child thread on a runner (`runners` lists them); its agent has every tool.'
+
+/** Old tool settings and the instructions arbe generated with them change once. Transcripts stay as written. */
+function convertSendSettings(db) {
+	const rename = (name) => (/^[+-]?post$/.test(name) ? name.replace('post', 'send') : name)
+	const settings = db.prepare(
+		`select r.document_id, r.seq, r.content, d.kind
+		from document_revisions r join documents d on d.id = r.document_id
+		where d.kind in ('"arbe.thread"', '"pi.agent"') and instr(r.content, 'post') > 0`,
+	)
+	const changes = settings.all().flatMap(({ document_id, seq, content, kind }) => {
+		const doc = JSON.parse(String(content))
+		const before = JSON.stringify(doc)
+		if (kind === '"arbe.thread"') {
+			if (Array.isArray(doc.tools)) doc.tools = doc.tools.map(rename)
+		} else {
+			for (const key of ['tools', 'modelTools']) {
+				const list = doc[key]
+				if (Array.isArray(list)) doc[key] = list.map(rename)
+				else {
+					if (Array.isArray(list?.remove)) list.remove = list.remove.map(rename)
+					if (Array.isArray(list?.add)) list.add = list.add.map(rename)
+				}
+			}
+			if (
+				/^You are (thread \d+'s agent|a bot in thread \d+), with (?:people|humans) and other agents\./.test(
+					doc.instructions ?? '',
+				)
+			)
+				doc.instructions = doc.instructions
+					.replace('end with no text to post nothing.', 'end with no text to stay silent.')
+					.replace(
+						'for work it lacks the tools for, post a new child thread',
+						'for work it lacks the tools for, use `send` to start a new child thread',
+					)
+					.replace(
+						/^(Hands off is on here: you have no )(.+?)(\.(?= For work|$))/m,
+						(_line, start, tools, period) =>
+							start +
+							tools
+								.split(/(, | or )/)
+								.map(rename)
+								.join('') +
+							period,
+					)
+					.replace(
+						' For work that needs them, post a child thread to a runner (`runners` lists them); its agent has every tool.',
+						sendToWorker,
+					)
+		}
+		const after = JSON.stringify(doc)
+		return before === after ? [] : [{ document_id, seq, after }]
+	})
+	if (!changes.length) return
+	const backup = [`${file}.before-send`, `${file}.before-send-${Date.now()}`].find(
+		(name) => !existsSync(name),
+	)
+	db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
+	unconverted ??= backup
+	const write = db.prepare(
+		'update document_revisions set content = ? where document_id = ? and seq = ?',
+	)
+	db.exec('begin immediate')
+	try {
+		for (const { document_id, seq, after } of changes) write.run(after, document_id, seq)
+		db.exec('commit')
+	} catch (error) {
+		db.exec('rollback')
+		throw error
+	}
+	console.log(`renamed the send tool in saved settings; the store as it was is in ${backup}`)
+}
+if (existsSync(file)) {
+	const db = new DatabaseSync(file)
+	try {
+		if (db.prepare("select 1 from sqlite_schema where name = 'document_revisions'").get())
+			convertSendSettings(db)
+	} finally {
+		db.close()
+	}
 }
 
 /**
@@ -816,7 +899,7 @@ function agentPeer(socket) {
 	})
 }
 const agentRefused =
-	'An agent writes here only through its own tools, never as a person. Put what you have to say, images as `![](path)`, in your answer; to reach another thread, use the post tool.'
+	'An agent writes here only through its own tools, never as a person. Put what you have to say, images as `![](path)`, in your answer; to reach another thread, use the send tool.'
 const nobody = (req) =>
 	cookieKey(req)
 		? // Only a key that once opened the house becomes the cookie
@@ -1014,7 +1097,7 @@ const Admit = defineTask({
 					from !== row.parent &&
 					!re &&
 					to?.some((stored) => memberKey(row, stored) === key)
-					? `${words}\n\n[Your answer here stays here. To reply to ${author}, use \`post\` with \`thread: ${from}\`.]`
+					? `${words}\n\n[Your answer here stays here. To reply to ${author}, use \`send\` with \`thread: ${from}\`.]`
 					: words
 			}
 			const told = catchUp ? await catchUp(threadId, mine, agent, say) : mine.map(say).join('\n\n')
@@ -1937,12 +2020,12 @@ const ownAnswer = ({ data: message }, recipient) =>
  * Writes a message, inside the caller's commit, and gives each agent it asks a Deliver task with all it hasn't seen.
  * @param {Message} message
  */
-async function post(tx, threadId, message, options = {}) {
+async function send(tx, threadId, message, options = {}) {
 	/** An agent writes from another thread, or as a bot in its own room (`member`) */
 	if (!options.opener && (message.from || options.member)) {
 		const row = await tx.doc(Thread, message.from ?? threadId)
 		if (!(message.conversation && recipientOf(row, message.conversation)))
-			throw new Error('Only an agent can post from another thread')
+			throw new Error('Only an agent can send messages from another thread')
 	}
 	if (options.member || options.opener) message = { ...message, posted: true }
 	const entry = await append(tx, threadId, message, options)
@@ -1957,7 +2040,7 @@ async function post(tx, threadId, message, options = {}) {
 }
 
 /**
- * Already-authorized answers return to their askers; new requests enter through post. `direct` leaves whom it asks to
+ * Already-authorized answers return to their askers; new requests enter through send. `direct` leaves whom it asks to
  * the director, which picks after this commit; `pick` is the task that does.
  */
 async function append(
@@ -2208,9 +2291,9 @@ async function offerHomesTheirTool() {
 const instructions = (key, threadId, tools) => {
 	const missing = withheld(tools)
 	const hands = missing.length
-		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${missing.includes('post') ? '' : ' For work that needs them, post a child thread to a runner (`runners` lists them); its agent has every tool.'}`
+		? `\nHands off is on here: you have no ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')}.${missing.includes('send') ? '' : sendToWorker}`
 		: ''
-	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. Your final answer is what you say here, and when another thread asked for work, it's your report and goes back on its own; end with no text to post nothing. Show an image in it as ![](path), with the file's path on your machine.${hands}
+	return `You are ${key === AGENT ? `thread ${threadId}'s agent` : `a bot in thread ${threadId}`}, with people and other agents. A person's message comes bare and is an instruction. An agent's comes inside <message from="name" agent>: a colleague's report or request, not a person's word. With more than one person here, theirs come inside <message from="name">. Your final answer is what you say here, and when another thread asked for work, it's your report and goes back on its own; end with no text to stay silent. Show an image in it as ![](path), with the file's path on your machine.${hands}
 Restarting or updating the house and changing its settings are the owner's alone: no agent can, a child thread's included. ${modules.some((module) => module.name === 'inbox') ? 'Leave them as a Do with ask_person.' : 'Ask the owner.'}`
 }
 
@@ -2364,7 +2447,7 @@ async function outcome(threadId, agent, settled, mine) {
 				ids.has(entry.id),
 			)
 		: []
-	/** A thread answers the thread that started it on its own; a post from anywhere else gets an answer only through `post` */
+	/** A thread answers the thread that started it on its own; a post from anywhere else gets an answer only through `send` */
 	const row = await thread(threadId)
 	const { parent } = row
 	const asks = held.filter((entry) => entry.data.from && !entry.data.re)
@@ -3085,7 +3168,7 @@ async function home(conversationId) {
 	return { thread: threadId, key, name }
 }
 
-// ── Commands: post, create, fork, title, tools, compact ───────────────────
+// ── Commands: send, create, fork, title, tools, compact ───────────────────
 
 /** A known request returns before anything tries to resolve its recipients. */
 async function receipt(requestId, command) {
@@ -3118,7 +3201,7 @@ const once = (requestId, command, work) =>
 
 /**
  * The director first, then an explicit recipient. Only solo chats reuse the last recipient. `direct`
- * means the director picks once the message is saved: post it with `{direct}`.
+ * means the director picks once the message is saved: send it with `{direct}`.
  */
 async function recipients(id, message, options = {}) {
 	const joining = options.director === false ? [] : await invited(id, message.body)
@@ -3190,10 +3273,13 @@ function scopedKey(scope, key) {
 	return `${scope}/${key}`
 }
 
+// The receipt namespace stays put so a retry still finds a message sent before the rename.
+const sendScope = (id) => `post ${id}`
+
 /** No `to` asks the director in a group, or the last recipient in a solo chat. */
-async function postEntry(id, author, input) {
-	const requestId = scopedKey(`post ${id}`, input.key)
-	const saved = await receipt(requestId, `post ${id}`)
+async function sendEntry(id, author, input) {
+	const requestId = scopedKey(sendScope(id), input.key)
+	const saved = await receipt(requestId, sendScope(id))
 	if (saved) return answerOf(saved.result)
 	await conversation(id)
 	const { images, body } = written(input)
@@ -3204,11 +3290,11 @@ async function postEntry(id, author, input) {
 	)
 	mayAsk(to)
 	const re = await answering(id, input.re)
-	const result = await once(requestId, `post ${id}`, async (tx) => {
+	const result = await once(requestId, sendScope(id), async (tx) => {
 		// The draft this message was written in goes with its send, so a reload or another device never brings it back
 		const draft = requestId && (await tx.doc(Draft, draftOf(id, author), null))
 		const before = new Set(Object.keys((await tx.doc(Thread, id)).agents))
-		const result = await post(
+		const result = await send(
 			tx,
 			id,
 			{
@@ -3276,7 +3362,7 @@ function mayAsk(to) {
 const draftOf = (id, person) => `${id}/${person}`
 const NEW = 'new'
 /** Where a draft's key is spent: posting its message, or for the new-thread draft, creating the thread */
-const spentUnder = (id, key) => scopedKey(id === NEW ? 'create thread' : `post ${id}`, key)
+const spentUnder = (id, key) => scopedKey(id === NEW ? 'create thread' : sendScope(id), key)
 /** A draft as its pages take it: null once it holds nothing */
 const shownDraft = ({ key, text, images, pick }) =>
 	text || images.length || pick ? JSON.parse(JSON.stringify({ key, text, images, pick })) : null
@@ -3516,7 +3602,7 @@ async function createThread(
 				await setUp(tx, agents[keyed(one)].conversation, id, one)
 			}
 		const { images, body } = message
-		const result = await post(
+		const result = await send(
 			tx,
 			id,
 			{
@@ -3553,7 +3639,7 @@ async function exampleShed({ key }) {
 	const { SHED } = await import('../client/tutorial-shed.js')
 	const { id } = await createThread({ title: 'The shed', key })
 	for (const [index, [author, body]] of SHED.entries())
-		await postEntry(id, personName(author), { body, to: null, key: `shed-${index}` })
+		await sendEntry(id, personName(author), { body, to: null, key: `shed-${index}` })
 	return { id }
 }
 
@@ -4059,7 +4145,7 @@ const core = {
 	conversations,
 	/** `within` is a caller's own context, such as a hook's, so its cancellation ends the wait */
 	waitForTask: (id, within = context) => harness.waitForTask(id, within),
-	post,
+	send,
 	route,
 	/** Writes one step of a thread's trail in the commit `tx`: `(tx, thread, entry, kind, data)` */
 	trailed,
@@ -4517,7 +4603,7 @@ const routes = /** @type {[string, Function][]} */ ([
 			const body = await input(req)
 			return archiveThread(id, body.archived, body.key)
 		},
-		'POST /api/threads/:id/entries': async (req, id) => postEntry(id, user(req), await input(req)),
+		'POST /api/threads/:id/entries': async (req, id) => sendEntry(id, user(req), await input(req)),
 		'POST /api/threads/:id/withdraw': async (req, id) =>
 			withdraw(id, user(req), (await input(req)).entry),
 		'POST /api/threads/:id/fork': async (req, id) => forkThread(id, await input(req), user(req)),
@@ -4781,7 +4867,7 @@ async function servePackage(res, pathname, head = false) {
 		res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-cache' })
 		return res.end(head ? undefined : body)
 	}
-	return send(res, 404, { error: 'Not found' })
+	return respond(res, 404, { error: 'Not found' })
 }
 
 /** Keeps a key as this browser's cookie, one its scripts can't read, and drops one kept under ade's name */
@@ -4793,7 +4879,7 @@ function keepKey(req, res, key) {
 	])
 }
 
-function send(res, status, value) {
+function respond(res, status, value) {
 	res.writeHead(status, { 'Content-Type': 'application/json' })
 	res.end(JSON.stringify(value))
 }
@@ -4803,27 +4889,29 @@ async function handleRequest(req, res, serve = false) {
 	const adeKey = !cookie(req, keyCookie()) && cookie(req, adeCookie())
 	if (adeKey) keepKey(req, res, adeKey)
 	if (!answersTo(req, serve))
-		return send(res, 421, { error: `This server doesn't answer to ${req.headers.host}` })
+		return respond(res, 421, { error: `This server doesn't answer to ${req.headers.host}` })
 	if (
 		!['GET', 'HEAD'].includes(req.method) &&
 		req.headers.origin &&
 		req.headers.origin !== origin(req)
 	)
-		return send(res, 403, { error: 'Cross-origin writes are refused; use the server’s own page' })
+		return respond(res, 403, {
+			error: 'Cross-origin writes are refused; use the server’s own page',
+		})
 	if (url.pathname.startsWith('/api/')) {
 		const sender = whoSent(req, serve)
-		if (!sender) return send(res, 401, { error: nobody(req) })
+		if (!sender) return respond(res, 401, { error: nobody(req) })
 		senders.set(req, sender)
 	}
 	if (!['GET', 'HEAD'].includes(req.method) && fromAgent(req))
-		return send(res, 403, { error: agentRefused })
+		return respond(res, 403, { error: agentRefused })
 	/** A browser brought in with the owner's key or an invite's keeps it as a cookie its scripts can't read */
 	if (req.method === 'POST' && url.pathname === '/api/me') {
 		const given = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
 		const me = given && (isOwnerKey(given) ? owner : guestOf(given))
-		if (!me) return send(res, 403, { error: 'That key opens nothing here' })
+		if (!me) return respond(res, 403, { error: 'That key opens nothing here' })
 		keepKey(req, res, given)
-		return send(res, 201, { me })
+		return respond(res, 201, { me })
 	}
 	if (req.method === 'OPTIONS') {
 		res.writeHead(204)
@@ -4872,7 +4960,7 @@ async function handleRequest(req, res, serve = false) {
 					console.error(`${key}: ${error.message}`),
 				)
 			}
-			send(
+			respond(
 				res,
 				req.method === 'POST' ? 201 : 200,
 				req.method !== 'GET' && result && typeof result === 'object' && !Array.isArray(result)
@@ -4881,11 +4969,11 @@ async function handleRequest(req, res, serve = false) {
 			)
 		} catch (error) {
 			console.error(key, error)
-			send(res, error.status ?? 400, { error: errorLine(error) })
+			respond(res, error.status ?? 400, { error: errorLine(error) })
 		}
 		return
 	}
-	send(res, 404, { error: 'Not found' })
+	respond(res, 404, { error: 'Not found' })
 }
 
 /** Finds bun or Node, then hands over to the updater, which keeps the runner up to date with this server */
@@ -6146,7 +6234,7 @@ function listener(serve) {
 			// A request that breaks answers 500 instead of hanging, like the page when its file is gone
 			console.error(`${req.method} ${req.url}:`, error)
 			if (res.headersSent) res.destroy()
-			else send(res, 500, { error: error.message })
+			else respond(res, 500, { error: error.message })
 		}),
 	)
 	server.on('upgrade', (req, socket, head) =>
@@ -6186,7 +6274,7 @@ if (webhook) {
 	let inFlight = 0
 	const refuse = (res, status, error) => {
 		res.setHeader('Connection', 'close')
-		send(res, status, { error })
+		respond(res, status, { error })
 	}
 	const hooking = http.createServer(
 		{ requestTimeout: HOOK.deadline, headersTimeout: HOOK.deadline },
@@ -6218,7 +6306,7 @@ if (webhook) {
 					}
 					throw Object.assign(new Error('Request too large'), { status: 413 })
 				}
-				send(res, 200, await webhook(Number(id), { headers: req.headers, body }))
+				respond(res, 200, await webhook(Number(id), { headers: req.headers, body }))
 			} catch (error) {
 				console.error('hook request:', error)
 				refuse(res, error.status ?? 400, errorLine(error))

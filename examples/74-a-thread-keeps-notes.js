@@ -13,7 +13,7 @@ import {
 	done,
 	kill,
 	owner,
-	postEntry,
+	sendEntry,
 	say,
 	scriptedRunner,
 	server,
@@ -80,7 +80,7 @@ check(
 	JSON.stringify(now),
 )
 
-await postEntry(id, 'hi', 'echo/echo@laptop')
+await sendEntry(id, 'hi', 'echo/echo@laptop')
 await answered(id)
 check(
 	prompt.includes('a dozen eggs'),
@@ -88,7 +88,7 @@ check(
 	prompt.slice(-400),
 )
 const looked = (await api('POST', notes, { add: ['- [ ] stamps'] })).json
-await postEntry(id, 'tick milk please', 'echo/echo@laptop')
+await sendEntry(id, 'tick milk please', 'echo/echo@laptop')
 await answered(id, 2)
 now = (await api('GET', notes)).json
 check(
@@ -156,7 +156,7 @@ socket.on('message', (message) => {
 socket.on('open', () => socket.send(JSON.stringify({ sub: `notes/${id}` })))
 await subscribed.promise
 const saw = (state, after = 0) => until(async () => updates.indexOf(state, after) >= 0, 8000)
-await postEntry(delivery, 'hold the delivery', 'echo/echo@laptop')
+await sendEntry(delivery, 'hold the delivery', 'echo/echo@laptop')
 check(await saw('working'), 'the open pad hears the mentioned thread start', updates)
 held.resolve(undefined)
 await answered(delivery)
@@ -166,12 +166,12 @@ check(
 	(await references()).json.mentions?.[0]?.state === 'done',
 	'reading the answer does not unset done',
 )
-await postEntry(id, 'check the delivery', 'echo/echo@laptop')
+await sendEntry(id, 'check the delivery', 'echo/echo@laptop')
 await answered(id, 3)
 check(prompt.includes(`${mention}: done`), 'the agent reads the mentioned thread’s current state')
-await postEntry(delivery, 'ask for a colour', 'echo/echo@laptop')
+await sendEntry(delivery, 'ask for a colour', 'echo/echo@laptop')
 check(await saw('waiting'), 'the same mention says when a question waits on a person', updates)
-await postEntry(id, 'check the question', 'echo/echo@laptop')
+await sendEntry(id, 'check the question', 'echo/echo@laptop')
 await answered(id, 4)
 check(
 	prompt.includes(`${mention}: waiting on a person`),
@@ -185,13 +185,13 @@ if (question)
 		to: 'echo/echo@laptop',
 	})
 await answered(delivery, 3)
-await postEntry(delivery, 'fail the delivery', 'echo/echo@laptop')
+await sendEntry(delivery, 'fail the delivery', 'echo/echo@laptop')
 check(await saw('failed'), 'the same mention says when the thread fails', updates)
 const retry = updates.length
-await postEntry(delivery, 'deliver silently', 'echo/echo@laptop')
+await sendEntry(delivery, 'deliver silently', 'echo/echo@laptop')
 check(await saw('done', retry), 'a run can succeed without leaving an answer message', updates)
 const stop = updates.length
-await postEntry(delivery, 'delivery to stop', 'echo/echo@laptop')
+await sendEntry(delivery, 'delivery to stop', 'echo/echo@laptop')
 await saw('working', stop)
 await api('POST', `/api/threads/${delivery}/stop`, {})
 check(await saw('idle', stop), 'stopping a run does not show the old outcome', updates)
