@@ -56,6 +56,9 @@ export { setArchivedPage }
 export function ThreadList() {
 	/** The newest open question's name, as the inbox shows it, for under the Inbox row */
 	const newestAsk = createMemo(() => questionName(inbox[0]?.question.data.body))
+	const archivedTitles = createMemo(
+		() => new Map(threadRows().archived.map((row) => [row.id, row.title])),
+	)
 	/** Most recently answered first, anywhere, not only at home; a bot that's never answered sits last, oldest-made first */
 	const sortedBots = () =>
 		bots.toSorted((a, b) =>
@@ -137,7 +140,11 @@ export function ThreadList() {
 									.map((row) => threadOf(row.id))
 									.filter(Boolean)}
 						>
-							${(thread) => html`<${ThreadItem} thread=${() => thread} />`}
+							${(thread) =>
+								html`<${ThreadItem}
+									thread=${() => thread}
+									parentTitle=${() => archivedTitles().get(thread.parent)}
+								/>`}
 						<//>
 						<${Show} when=${() => archivedThreads.length}>
 							<li>
@@ -369,6 +376,11 @@ export function ThreadItem(props) {
 					/>
 				<//>
 				<${Show} when=${() => props.statusLabel}><small>${() => props.statusLabel}</small><//>
+				<${Show} when=${() => props.parentTitle}>
+					<small class="parent-title" title=${() => props.parentTitle}
+						>${() => props.parentTitle}</small
+					>
+				<//>
 				<${Show} when=${() => props.note}><small class="ask">${() => props.note}</small><//>
 			</a>
 			<${Show} when=${() => props.count}>

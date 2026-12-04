@@ -361,21 +361,28 @@ button.list-toggle {
 		}
 	}
 
-	/* A piece's question under its title, in full ink, where the title starts; two lines at most, one under the Inbox. */
-	> .row:has(> .ask) {
+	/* Secondary text starts under the title, not under its dot. */
+	> .row:has(> :is(.ask, .parent-title)) {
 		flex-wrap: wrap;
 		row-gap: 0;
 
-		> .ask {
+		> :is(.ask, .parent-title) {
 			flex-basis: 100%;
 			padding-inline-start: calc(var(--dot) + var(--space-2));
-			color: var(--ink);
 			font-size: var(--text-small);
 			line-height: var(--text-small-line);
 			display: -webkit-box;
 			-webkit-box-orient: vertical;
-			-webkit-line-clamp: var(--ask-lines, 2);
 			overflow: hidden;
+		}
+
+		> .ask {
+			color: var(--ink);
+			-webkit-line-clamp: var(--ask-lines, 2);
+		}
+
+		> .parent-title {
+			-webkit-line-clamp: 1;
 		}
 	}
 
