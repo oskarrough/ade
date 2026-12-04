@@ -968,7 +968,7 @@ button.note-toggle {
 
 				> details > summary {
 					display: grid;
-					grid-template-columns: minmax(0, max-content) auto;
+					grid-template-columns: minmax(0, max-content) max-content 1fr;
 					white-space: normal;
 
 					&::after {
