@@ -22,7 +22,7 @@ import { Thread } from './thread.js'
 import { Canvas } from '../modules/canvas/client.js'
 import { Notes } from '../modules/notes/client.js'
 import { Recap } from './recap.js'
-import { Trail } from './trail.js'
+import { MessageStory } from './trail.js'
 import { onPhone, SidePages, sideOf } from './side.js'
 import { isOut, pinned } from '../modules/notes/float.js'
 import { DetailsPage } from './thread-details.js'
@@ -32,7 +32,13 @@ import { Wires } from './wires.js'
 import { QuoteButton } from './quote.js'
 import { Usage } from './usage.js'
 
-const SIDE_PAGES = { notes: Notes, canvas: Canvas, trail: Trail, recap: Recap, list: SidePages }
+const SIDE_PAGES = {
+	notes: Notes,
+	canvas: Canvas,
+	story: MessageStory,
+	recap: Recap,
+	list: SidePages,
+}
 
 export function System() {
 	const activePage = () => {

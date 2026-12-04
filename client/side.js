@@ -1,6 +1,6 @@
 /**
  * The side column beside a thread: one page at a time, its siblings as tabs (the thread's details, and Notes, Recap, Canvas
- * when their modules are on, and Trail). The thread's name opens it on Details; its tabs do the rest. A column too
+ * when their modules are on). The thread's name opens it on Details; its tabs do the rest. A column too
  * narrow for its tabs, or any on a phone, shows the page alone with a back arrow to the list of pages, and a phone
  * opens it on that list. The toggle opens it on the page last used in that thread.
  */
@@ -21,20 +21,18 @@ const PAGES = [
 	{ key: 'notes', label: 'Notes', title: "This thread's notes" },
 	{ key: 'recap', label: 'Recap', title: 'Where this thread stands' },
 	{ key: 'canvas', label: 'Canvas', title: "This thread's canvas" },
-	{ key: 'trail', label: 'Trail', title: 'What happened, step by step' },
 ]
 /** A thread's pages: its details always, the rest once it exists and their modules are on */
 const pagesOf = (id) =>
-	PAGES.filter(
-		(page) =>
-			['details', 'trail'].includes(page.key) || (id && server().modules.includes(page.key)),
-	)
+	PAGES.filter((page) => page.key === 'details' || (id && server().modules.includes(page.key)))
 
 /** The page each thread's column shows; a thread with none has it closed */
 const [shown, setShown] = createSignal(new Map())
 export const sideOf = (id) => {
-	const key = shown().get(id)
-	if (!key) return undefined
+	const page = shown().get(id)
+	if (!page) return undefined
+	const { key } = page
+	if (key === 'story') return { ...page, label: 'What happened' }
 	if (key === 'list') return { key, label: 'Pages' }
 	const pages = pagesOf(id)
 	return pages.find((page) => page.key === key) ?? pages[0]
@@ -48,13 +46,13 @@ const keepLast = (id, key) => {
 	localStorage.setItem(LAST, JSON.stringify(Object.fromEntries(kept)))
 }
 /** Shows a page in the thread's column, or closes it with none */
-export const openSide = (id, key) => {
+export const openSide = (id, key, entry = undefined) => {
 	// The note is in one place at a time: opened in the column, a floating one comes back to it
 	if (key === 'notes' && isOut(id)) dockNote(id)
-	if (id && key && key !== 'list') keepLast(id, key)
+	if (id && key && key !== 'list' && key !== 'story') keepLast(id, key)
 	setShown((pages) => {
 		const next = new Map(pages)
-		if (key) next.set(id, key)
+		if (key) next.set(id, { key, entry })
 		else next.delete(id)
 		return next
 	})

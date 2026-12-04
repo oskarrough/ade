@@ -209,7 +209,7 @@ client/                  the web client, Solid 2, no build (README.md there)
   pi-sessions.js         PiSessionList, ImportPiSession (a new thread's Import a pi session), PiSource
   recap.js               Recap tab: topicsOf, Topic, Page
   side.js                the side column: pagesOf, sideOf, openSide, toggleSide, toggleShown (last page used, the list on a phone), PageTabs (tabs, or back and name when they don't fit), SidePages (the list), SideToggle
-  trail.js               Trail tab: `trail/<id>` feed, and whatHappened, a message's story from its right-click menu
+  trail.js               MessageStory: What happened from a message’s right-click menu, updated by the `trail/<id>` feed
   agent-memory.js        memory popover and compaction view, Backlog (memory catching up, its bar)
   icons.js               Icon, the stroke icons
   title.js               defaultTitle

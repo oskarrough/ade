@@ -1,7 +1,6 @@
 /** A thread owns its message subscription while it is on screen. */
 import html from '@solidjs/html'
 import { Icon } from './icons.js'
-import { whatHappened } from './trail.js'
 import {
 	createEffect,
 	createMemo,
@@ -87,7 +86,7 @@ import { Busy, busy } from './busy.js'
 import { imageKey, imageUrl } from './images.js'
 import { markdown, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
-import { SideToggle, sideOf, toggleSide } from './side.js'
+import { SideToggle, openSide, sideOf, toggleSide } from './side.js'
 import { NotesRow, noteToggle } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
 
@@ -1232,7 +1231,7 @@ function Message(props) {
 				: { label: 'Fork from here', run: () => forkHere() },
 			props.entry.sending
 				? null
-				: { label: 'What happened', run: () => whatHappened(props.thread, props.entry.id) },
+				: { label: 'What happened', run: () => openSide(props.thread, 'story', props.entry.id) },
 		]
 	}
 	const row = () => props.row
