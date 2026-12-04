@@ -30,6 +30,8 @@
 	position: relative;
 	height: 100vh;
 	height: var(--visual-height, 100dvh);
+	/* A translated stage keeps its fixed bar and drawer in the visible area too. */
+	translate: var(--visual-shift, none);
 	overflow: hidden;
 }
 

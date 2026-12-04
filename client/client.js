@@ -53,21 +53,21 @@ function Client() {
 		const phone = matchMedia('(max-width: 700px)')
 		// iOS Safari ignores interactive-widget: the keyboard shrinks only the visual viewport, so the stage follows that.
 		const viewport = window.visualViewport
-		// Safari pans the visual viewport inside the still-full-height layout viewport, both to keep a focused field
-		// above the keyboard and when pinch-zoomed; our own --visual-height already keeps the composer above the
-		// keyboard, so that pan only fights it, and must be undone. Undo it once per real pan, not on every
-		// steady-state resize/scroll tick while typing, which just re-reports the pan already undone and would
-		// otherwise snap the whole page to the top on every keystroke.
 		let pannedTo = 0
-		const fit = () => {
-			document.documentElement.style.setProperty('--visual-height', `${viewport.height}px`)
+		const fit = (event) => {
+			const { height, scale, offsetTop, pageTop } = viewport
+			const root = document.documentElement
+			const body = document.body
+			const keyboard = height * scale < root.clientHeight - 100
+			const followPan = keyboard && scale === 1 && body.classList.contains('chat')
+			if (event?.currentTarget === window && !followPan) return
+			root.style.setProperty('--visual-height', `${height}px`)
 			// The keyboard covers the home bar, so the composer can drop the room it keeps for it.
-			document.body.classList.toggle(
-				'keyboard',
-				viewport.height * viewport.scale < document.documentElement.clientHeight - 100,
-			)
-			if (viewport.offsetTop && viewport.offsetTop !== pannedTo) scrollTo(0, 0)
-			pannedTo = viewport.offsetTop
+			body.classList.toggle('keyboard', keyboard)
+			// Follow the visible area above the keyboard instead of undoing Safari's caret scroll on each key.
+			root.style.setProperty('--visual-shift', followPan ? `0 ${pageTop}px` : 'none')
+			if (!followPan && offsetTop && offsetTop !== pannedTo) scrollTo(0, 0)
+			pannedTo = followPan ? 0 : offsetTop
 		}
 		// An installed app on iOS sometimes misses the resize as the keyboard slides in, so focus follows the viewport until it holds still.
 		let settling = 0
@@ -84,16 +84,21 @@ function Client() {
 			}
 			step()
 		}
-		viewport?.addEventListener('resize', fit)
-		viewport?.addEventListener('scroll', fit)
-		if (viewport) addEventListener('focusin', settle)
-		if (viewport) addEventListener('focusout', settle)
+		if (viewport) {
+			viewport.addEventListener('resize', fit)
+			viewport.addEventListener('scroll', fit)
+			// pageTop also changes on a document scroll, even when the visual viewport doesn't pan.
+			addEventListener('scroll', fit)
+			addEventListener('focusin', settle)
+			addEventListener('focusout', settle)
+		}
 		addEventListener('keydown', close)
 		phone.addEventListener('change', resize)
 		return () => {
 			removeEventListener('keydown', close)
 			viewport?.removeEventListener('resize', fit)
 			viewport?.removeEventListener('scroll', fit)
+			removeEventListener('scroll', fit)
 			removeEventListener('focusin', settle)
 			removeEventListener('focusout', settle)
 			cancelAnimationFrame(settling)
