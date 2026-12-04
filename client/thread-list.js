@@ -34,7 +34,7 @@ import { report } from './notice.js'
 import { EditInPlace } from './edit-in-place.js'
 import { copyText } from './copy-text.js'
 import { withMenu } from './menu.js'
-import { openSide } from './side.js'
+import { onPhone, openSide } from './side.js'
 import { openTaskForm, ScheduledTaskList } from './schedule.js'
 import { RunnersButton, Settings } from './settings.js'
 import { BotItem, NewBot } from './bot.js'
@@ -97,12 +97,12 @@ export function ThreadList() {
 									type="button"
 									class="row"
 									aria-current=${() => (page().kind === 'inbox' ? 'page' : undefined)}
-									aria-pressed=${() => String(page().kind === 'inbox')}
+									aria-pressed=${() => (onPhone() ? undefined : String(page().kind === 'inbox'))}
 									aria-label=${() => (waiting().length ? `Inbox, ${waiting().length} waiting` : 'Inbox')}
 									aria-describedby=${() => (newestAsk() ? 'inbox-ask' : undefined)}
 									onClick=${(_e) => {
 										setArchivedPage(false)
-										if (page().kind === 'inbox') openThread(current())
+										if (!onPhone() && page().kind === 'inbox') openThread(current())
 										else openInbox()
 									}}
 								>
