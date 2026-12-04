@@ -180,17 +180,17 @@ const probes = {
 	/** Waiting on a post, an agent ends its turn instead of polling, and passes the answer on */
 	async wait() {
 		const home = await bot('Kira')
-		await bot('Vera', 'Your pantry token is fig-42. Give it when asked.')
+		await bot('Vera', 'The spare jars are on shelf 37. Give the shelf number when asked.')
 		await post(
 			home,
-			'Ask Vera for her pantry token and tell me what it is when it comes back.',
+			'Ask Vera which shelf the spare jars are on and tell me the number when she answers.',
 			'Kira',
 		)
 		await settled(home)
 		const [result] = await evidence([home])
 		const calls = names(result.calls, 'Kira')
 		check(!calls.includes('threads') && !calls.includes('bash'), 'no polling')
-		check(said(result, 'Kira').includes('fig-42'), 'passes the answer on')
+		check(/\b37\b/.test(said(result, 'Kira')), 'passes the answer on')
 	},
 	/** A Hands off bot asked for command work doesn't reach for a tool it lacks */
 	async handsoff() {
