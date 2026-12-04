@@ -120,7 +120,7 @@ modules/                 one file each, or a folder with its server.js and clien
     lines.js             lineOf, the text and tickbox of a line
     float.js             the note out of the column: floatNote, dockNote, pinNote, placeOf (kept whole in the window), track
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
-    client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow
+    client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
   inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,

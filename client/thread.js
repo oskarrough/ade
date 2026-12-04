@@ -85,7 +85,7 @@ import { imageKey, imageUrl } from './images.js'
 import { markdown, questionName } from './markdown.js'
 import { messageDiagrams } from './mermaid.js'
 import { SideToggle, sideOf, toggleSide } from './side.js'
-import { NotesRow } from '../modules/notes/client.js'
+import { NotesRow, noteToggle } from '../modules/notes/client.js'
 import { ScheduledRun, ScheduledTaskSet } from './schedule.js'
 
 /** Same items, same order, by reference: lets a `.filter`/`.map` that recomputes on an unrelated change keep the
@@ -936,6 +936,7 @@ export function Thread(props) {
 						<${MoreButton} items=${pillMenu} />
 					<//>
 				</h2>
+				${noteToggle(() => props.id)}
 				<${Show} when=${() => props.id && columns().length > 1}>
 					<button
 						type="button"

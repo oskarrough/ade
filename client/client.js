@@ -31,6 +31,7 @@ import { storyDiagram } from './mermaid.js'
 import { Jump, openJump } from './jump.js'
 import { Menu, MoreButton, withMenu } from './menu.js'
 import { threadMenu } from './thread-list.js'
+import { noteToggle } from '../modules/notes/client.js'
 import { ShutOut } from './shut-out.js'
 
 function Client() {
@@ -159,6 +160,7 @@ function Client() {
 							<${Show} when=${() => page().kind === 'threads' && current()}>
 								<${MoreButton} items=${() => threadMenu(current(), { open: false })} />
 							<//>
+							${noteToggle(() => page().kind === 'threads' && current())}
 						</div>
 						<${Show} when=${() => server().modules.includes('jump')}>
 							<button type="button" aria-label="Jump to…" onClick=${() => openJump()}>

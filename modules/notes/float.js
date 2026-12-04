@@ -1,10 +1,9 @@
 /**
  * A thread's note taken out of the side column, floating over the thread as a post-it: where it was dropped and how big,
  * kept per thread in this browser, and whether it's out at all. A pinned note stays out in every thread. Wherever it was
- * left, it shows whole inside the window, also after the window shrinks; a phone keeps it in the column.
+ * left, it shows whole inside the window, also after the window shrinks.
  */
 import { createSignal } from 'solid-js'
-import { onPhone } from '#client/side.js'
 
 const KEY = 'notes-float'
 const PIN = 'notes-pinned'
@@ -24,7 +23,7 @@ const keep = (id, change, save = true) =>
 		return next
 	})
 
-export const isOut = (id) => Boolean(floats()[id]?.out) && !onPhone()
+export const isOut = (id) => Boolean(floats()[id]?.out)
 export { pinned }
 
 /** Where a thread's note first lands: at the top right of its thread, below the header, ending above the composer */

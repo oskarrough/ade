@@ -18,8 +18,8 @@ const paths = {
 	check: 'M5 12l5 5 9-10',
 	// A pushpin, head up, point down
 	pin: 'M9 4h6M10 4v5l-3 4h10l-3-4V4M12 13v7',
-	// A page with an arrow lifting out of it, the note taken out to float
-	float: 'M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+	// A sticky note with its corner turned up
+	note: 'M4 4h16v10l-6 6H4zM14 20v-6h6',
 	// Three dots in a row, a menu of more
 	more: 'M5 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0M17 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
 	search: 'M20 20l-4.35-4.35M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0',

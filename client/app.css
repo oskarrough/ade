@@ -478,11 +478,16 @@ button.list-toggle {
 :where(
 	.thread > header > button.close,
 	button.panel-toggle,
+	button.note-toggle,
 	.app-bar > button:not(.thread-name),
 	.lightbox button.close
 ) {
 	inline-size: var(--control);
 	block-size: var(--control);
+}
+
+button.note-toggle {
+	flex: none;
 }
 
 /* A thread: a column with its name on top and the composer at the foot, the messages scrolling between them, fading out under both. */
@@ -563,6 +568,15 @@ button.list-toggle {
 			top: 50%;
 			right: calc(var(--space-4) + var(--under-controls, 0px));
 			translate: 0 -50%;
+		}
+
+		/* Leave the panel toggle's square free when the title and note fill a narrow column. */
+		&:has(.note-toggle):has(.side-toggle) {
+			&::before,
+			&::after {
+				content: '';
+				flex: 0 0 var(--control);
+			}
 		}
 
 		> h2.title {
@@ -3387,7 +3401,7 @@ body.resizing {
 }
 
 /* A note out of the column floats over the thread as the same paper, its top edge the strip a post-it sticks by: it
- * moves the note, and holds pin and put-back. The paper fills the rest and scrolls; its lower right corner sizes it. */
+ * moves the note, and holds pin and close. The paper fills the rest and scrolls; its lower right corner sizes it. */
 .notes.floating {
 	position: fixed;
 	z-index: 7;
@@ -3442,6 +3456,12 @@ body.resizing {
 	&:hover > header > button,
 	&:focus-within > header > button {
 		opacity: 1;
+	}
+
+	@media (hover: none) {
+		> header > button {
+			opacity: 1;
+		}
 	}
 
 	.sticky {
