@@ -32,6 +32,9 @@ await scriptedRunner('laptop', (request) => {
 		return call('ask_person', { body: 'Choose: a name\nWhich one?' })
 	if (last.role === 'toolResult') return say(last.isError ? `refused: ${text(last)}` : 'set')
 	const said = text(last)
+	// Woken by a thread being made, its run makes one more, which mustn't wake it again
+	if (/<event kind="created">/.test(said))
+		return call('send', { title: 'spawned', body: 'hello', to: 'echo/echo@laptop' })
 	if (/^break/m.test(said))
 		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'the build broke' })
 	const watch = said.match(/^watch(?:-and-ask)? (.+)$/m)
@@ -132,6 +135,52 @@ await new Promise((resolve) => setTimeout(resolve, 2000))
 const own = (await api('GET', `/api/threads/${other}/schedule`)).json
 check(own[0]?.ran === 1, "a task never wakes on its own run's answer", JSON.stringify(own))
 
+// Two threads archived at once each run the task: neither event falls on a key the other took
+const burst = await createThread('burst lead')
+await sendEntry(
+	burst,
+	`watch ${JSON.stringify({ when: { event: 'archived', under: burst }, count: 5 })}`,
+	to,
+)
+await answered(burst)
+const kids = []
+for (const title of ['one', 'two', 'three'])
+	kids.push((await api('POST', '/api/threads', { title, parent: burst })).json.id)
+await Promise.all(
+	kids.slice(0, 2).map((kid) => api('POST', `/api/threads/${kid}/archive`, { archived: true })),
+)
+const both = await until(async () => {
+	const [task] = (await api('GET', `/api/threads/${burst}/schedule`)).json
+	return task?.ran === 2 && task
+}, 15000)
+check(Boolean(both), 'two events at once each run the task once', JSON.stringify(both))
+
+// Paused, it hears nothing; resumed, it waits for the next one
+const [held] = (await api('GET', `/api/threads/${burst}/schedule`)).json
+await api('POST', `/api/threads/${burst}/schedule`, {
+	edit: held.id,
+	when: { event: 'failed', under: burst },
+	count: 5,
+})
+await new Promise((resolve) => setTimeout(resolve, 500))
+await api('POST', `/api/threads/${burst}/schedule`, { pause: held.id })
+const paused = await until(async () => {
+	const [task] = (await api('GET', `/api/threads/${burst}/schedule`)).json
+	return task?.paused && task
+})
+await sendEntry(kids[2], 'break it', to)
+const broke = await until(async () =>
+	(await view(kids[2])).entries.some((entry) => entry.data.error),
+)
+await api('POST', `/api/threads/${burst}/schedule`, { resume: held.id })
+await new Promise((resolve) => setTimeout(resolve, 2000))
+const [after] = (await api('GET', `/api/threads/${burst}/schedule`)).json
+check(
+	Boolean(paused) && broke && !after?.ran && !after?.paused,
+	'an event while it was paused never runs it',
+	JSON.stringify({ paused: Boolean(paused), broke, after }),
+)
+
 const asker = await createThread('asker')
 await sendEntry(
 	asker,
@@ -165,6 +214,25 @@ check(
 		stripped.json.error?.includes('needs a check'),
 	"a task waiting anywhere in the house can't lose its check in an edit",
 	JSON.stringify({ anywhere: anywhere.json, stripped: stripped.json }),
+)
+
+const maker = await createThread('maker')
+await sendEntry(
+	maker,
+	`watch ${JSON.stringify({ when: { event: 'created', under: maker }, count: 4 })}`,
+	to,
+)
+await answered(maker)
+await api('POST', '/api/threads', { title: 'by hand', parent: maker })
+await until(async () =>
+	(await view(maker)).entries.some((entry) => entry.data.scheduledTask && entry.data.event),
+)
+await new Promise((resolve) => setTimeout(resolve, 3000))
+const [makes] = (await api('GET', `/api/threads/${maker}/schedule`)).json
+check(
+	makes?.ran === 1,
+	"a thread its own run's turn made doesn't wake it again",
+	JSON.stringify(makes),
 )
 
 done()

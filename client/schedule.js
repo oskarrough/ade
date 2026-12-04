@@ -77,6 +77,11 @@ const HAPPENINGS = {
 	failed: { label: 'When a thread fails' },
 	answered: { label: 'When a thread answers' },
 }
+/** An event the form can't set as it is, an agent's: anywhere in the house, or one it doesn't offer; kept on edit */
+const keptWhen = (when) =>
+	!(when.event in HAPPENINGS) ||
+	(when.thread === undefined && when.under === undefined && when.runner === undefined)
+
 /** Each house event in a thread, in words */
 const HAPPENS = {
 	failed: 'fails',
@@ -703,7 +708,9 @@ function TaskForm(props) {
 			: schedule.after !== undefined
 				? 'after'
 				: schedule.when !== undefined
-					? schedule.when.event
+					? keptWhen(schedule.when)
+						? 'kept'
+						: schedule.when.event
 					: schedule.every
 						? 'every'
 						: schedule.times || !task
@@ -722,8 +729,11 @@ function TaskForm(props) {
 	const [runner, setRunner] = createSignal(initial.runner)
 	const [watched, setWatched] = createSignal(initial.watched)
 	/** Whether it repeats, so it can end: never, `until` a time, or after `count` runs */
-	const repeats = () =>
-		['every', 'days', 'on', ...Object.keys(HAPPENINGS), schedule.when?.event].includes(kind())
+	/** Whether it waits for an event anywhere in the house, which the form keeps as it is rather than offer a thread */
+	const houseWide = () => kind() === 'kept'
+	/** Whether it waits for a house event, which runs once unless it ends later */
+	const waitsForEvent = () => kind() in HAPPENINGS || kind() === 'kept'
+	const repeats = () => ['every', 'days', 'on', ...Object.keys(HAPPENINGS), 'kept'].includes(kind())
 	const [ends, setEnds] = createSignal(
 		schedule.count !== undefined ? 'count' : schedule.until !== undefined ? 'until' : 'never',
 	)
@@ -762,6 +772,7 @@ function TaskForm(props) {
 					: {}
 		// The event it waits for keeps its scope, under a thread or one thread, as the task had it
 		const scope = schedule.when?.under !== undefined ? 'under' : 'thread'
+		if (houseWide()) return { when: schedule.when, ...limits }
 		if (mode in HAPPENINGS)
 			return {
 				when: HAPPENINGS[mode].runner
@@ -769,8 +780,6 @@ function TaskForm(props) {
 					: { event: mode, [scope]: Number(watched()) },
 				...limits,
 			}
-		// One the form doesn't offer, set by an agent, stays as it is
-		if (mode === schedule.when?.event) return { when: schedule.when, ...limits }
 		if (mode === 'after') return { after: schedule.after }
 		if (mode === 'once') return timing()
 		return {
@@ -885,8 +894,8 @@ function TaskForm(props) {
 				<${Show} when=${() => (task ? schedule.on !== undefined : hooks())}>
 					<option value="on">${`On ${EVENTS[schedule.on ?? 'hook']}`}</option>
 				<//>
-				<${Show} when=${() => schedule.when && !(schedule.when.event in HAPPENINGS)}>
-					<option value=${() => schedule.when.event}>${() => happening(schedule.when)}</option>
+				<${Show} when=${() => schedule.when && keptWhen(schedule.when)}>
+					<option value="kept">${() => happening(schedule.when)}</option>
 				<//>
 				<optgroup label="When something happens">
 					<${For} each=${Object.keys(HAPPENINGS)}
@@ -909,7 +918,7 @@ function TaskForm(props) {
 					<span>${() => (kind() === 'online' ? 'comes online' : 'goes offline')}</span>
 				</div>
 			<//>
-			<${Show} when=${() => kind() === 'failed' || kind() === 'answered'}>
+			<${Show} when=${() => (kind() === 'failed' || kind() === 'answered') && !houseWide()}>
 				<div class="when">
 					<span>${schedule.when?.under !== undefined ? 'when anything under' : 'when'}</span>
 					<select
@@ -1025,7 +1034,7 @@ function TaskForm(props) {
 						value=${ends}
 						onChange=${(event) => setEnds(event.currentTarget.value)}
 					>
-						<option value="never">never</option>
+						<option value="never">${() => (waitsForEvent() ? 'after one run' : 'never')}</option>
 						<option value="until">at</option>
 						<option value="count">after</option>
 					</select>
@@ -1362,10 +1371,10 @@ export const ScheduledRun = (props) => {
 		>
 			<div class="whole">
 				<p>${() => props.data.body}</p>
-				<${Show} when=${() => props.data.event && !props.data.event.from}>
+				<${Show} when=${() => props.data.event?.kind}>
 					<p class="outside">${() => props.data.event.text}</p>
 				<//>
-				<${Show} when=${() => props.data.event?.from}>
+				<${Show} when=${() => props.data.event && !props.data.event.kind}>
 					<p class="outside">
 						${() =>
 							[

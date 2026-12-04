@@ -182,7 +182,12 @@ const anywhere = ({ when }) =>
 	when.thread === undefined &&
 	when.under === undefined
 
-const happenedKey = (checkpoint) => (checkpoint.n ? `happened-${checkpoint.n}` : 'happened')
+/**
+ * The Happened key a `when` task sleeps on now: `happened` first, as an `after` task's, then one per event, `n`, in its
+ * generation, `g`, which a pause or an edit moves on, so what was queued for it before can't run it
+ */
+const happenedKey = ({ n = 0, g = 0 }) =>
+	g ? `happened-${g}-${n}` : n ? `happened-${n}` : 'happened'
 
 /**
  * A schedule from what a person or an agent asked: `in` or `at` once; `every` from `at`, or after `in` or `every`;
@@ -329,6 +334,8 @@ const Control = defineSignal({
 	}),
 })
 
+/** How many events a `when` task holds for its next runs, beyond which more are dropped */
+const QUEUED = 50
 /** How many past runs a task keeps */
 const RUNS = 5
 /** How many failed checks in a row pause a task */
@@ -461,6 +468,7 @@ export function server(core) {
 			...(await sleeping()),
 			...(await sleeping(undefined, 'pending')),
 			...(await sleeping(undefined, 'waiting')),
+			...(await sleeping(undefined, 'running')),
 		].map((record) => {
 			const checkpoint = /** @type {any} */ (record.state).checkpoint ?? {}
 			const input = current(record.input, checkpoint)
@@ -478,22 +486,31 @@ export function server(core) {
 	 * Wakes each task whose trigger `holds` for it, with `event`, what happened, for a `when` task; a `duplicate`
 	 * signal is fine
 	 */
-	async function happen(holds, event = undefined) {
+	async function happen(holds, event = undefined, only = undefined) {
+		const seen = new Set()
 		for (const task of await waiting()) {
+			if (seen.has(task.id) || (only !== undefined && task.id !== only)) continue
+			seen.add(task.id)
 			const trigger = triggerOf(task.schedule)
-			if (trigger === undefined || !(await holds(trigger, task))) continue
-			if (trigger.event === undefined) await core.signal(task.id, Happened, 'happened', {})
-			else
-				await core.signal(
-					task.id,
-					Happened,
-					happenedKey(task.checkpoint),
-					event ?? { kind: trigger.event, runner: trigger.runner, at: Date.now() },
-				)
+			// Paused, it hears nothing, as a hook task refuses events: resumed, it waits for the next
+			if (trigger === undefined || task.checkpoint.paused || !(await holds(trigger, task))) continue
+			if (trigger.event === undefined) {
+				await core.signal(task.id, Happened, 'happened', {})
+				continue
+			}
+			// Already online or offline when set: the state, as its event would have said
+			const now = { kind: trigger.event, runner: trigger.runner, at: Date.now() }
+			const value = event ?? { ...now, text: eventText(now) }
+			// Each event a key of its own, the next free one from where the task listens: events that come in a burst, or
+			// while it runs, wait in order for it there instead of falling on a key that's taken
+			const g = task.checkpoint.g ?? 0
+			for (let n = task.checkpoint.n ?? 0, tries = 0; tries < QUEUED; n++, tries++)
+				if ((await core.signal(task.id, Happened, happenedKey({ n, g }), value)) !== 'duplicate')
+					break
 		}
 	}
-	const waking = (holds, event = undefined) =>
-		happen(holds, event).catch((error) => console.error(error))
+	const waking = (holds, event = undefined, only = undefined) =>
+		happen(holds, event, only).catch((error) => console.error(error))
 	/** A state a task waits for that's true already: its thread idle, its runner online or offline */
 	const already = async (trigger) =>
 		trigger.idle !== undefined
@@ -517,16 +534,28 @@ export function server(core) {
 			...(turn ?? []),
 			...(checkpoint.runs ?? []).flatMap((run) => (run.entry === undefined ? [] : [run.entry])),
 		])
-		return own.has(step.entry) || Boolean(step.held?.some((held) => own.has(held)))
+		// A thread a run made, as one that starts a new thread each run does: its making, not what's done there later
+		const made = new Set((checkpoint.runs ?? []).map((run) => run.thread))
+		return (
+			own.has(step.entry) ||
+			Boolean(step.held?.some((held) => own.has(held))) ||
+			(step.kind === 'created' && made.has(step.thread))
+		)
 	}
 
 	/** Once a task's edit has landed, its new schedule in its checkpoint, or after a few seconds anyway */
-	async function landed(id, schedule) {
+	async function landed(id, schedule, done = (_checkpoint) => true) {
 		const wanted = JSON.stringify(schedule)
 		for (let tries = 0; tries < 50; tries++) {
 			const record = await core.task(id)
-			const now = /** @type {any} */ (record?.state)?.checkpoint?.schedule
-			if (!record || record.state.status === 'terminal' || JSON.stringify(now) === wanted) return
+			const checkpoint = /** @type {any} */ (record?.state)?.checkpoint
+			if (
+				!record ||
+				record.state.status === 'terminal' ||
+				(JSON.stringify(checkpoint?.schedule ?? record.input.schedule) === wanted &&
+					done(checkpoint))
+			)
+				return
 			await new Promise((resolve) => setTimeout(resolve, 100))
 		}
 	}
@@ -884,7 +913,7 @@ export function server(core) {
 								since: rt.now(),
 								ran: 0,
 								// A fresh key, so a wake meant for what it waited for before can't run it
-								...(word.edit.schedule.when ? { n: (checkpoint.n ?? 0) + 1 } : {}),
+								...(word.edit.schedule.when ? { n: 0, g: (checkpoint.g ?? 0) + 1 } : {}),
 							})
 						return rt.commit(async (tx) => {
 							await core.trailed(tx, threadId, undefined, 'edited', {
@@ -899,6 +928,8 @@ export function server(core) {
 						...moved,
 						paused: word.paused,
 						note: word.paused ? word.note : undefined,
+						// Paused, what it had queued goes: resumed, it waits for the next event
+						...(word.paused && schedule.when ? { n: 0, g: (checkpoint.g ?? 0) + 1 } : {}),
 						...(word.paused ? {} : { strikes: 0 }),
 					}
 					// Resumed, a one-off overdue runs now; a repeating one at its next run from now
@@ -1008,7 +1039,12 @@ export function server(core) {
 						const note = `its check failed ${STRIKES} times: ${said.failed}`.slice(0, 200)
 						await tellPaused(tx, threadId, input, id, said.failed)
 						await core.trailed(tx, threadId, undefined, 'task-paused', { task: id, note })
-						return asleep(input.schedule, { ...state.checkpoint, paused: true, note })
+						return asleep(input.schedule, {
+							...state.checkpoint,
+							paused: true,
+							note,
+							...(input.schedule.when ? { n: 0, g: (state.checkpoint.g ?? 0) + 1 } : {}),
+						})
 					}, ctx)
 				}
 				if (said.post) return post(event, said.done ? { done: true } : going, said.post)
@@ -1048,7 +1084,7 @@ export function server(core) {
 			if (input.schedule.on !== undefined) await issue(tx, made)
 			return made
 		})
-		if (triggerOf(input.schedule)) waking(already)
+		if (triggerOf(input.schedule)) waking(already, undefined, id)
 		return id
 	}
 
@@ -1384,7 +1420,8 @@ export function server(core) {
 			},
 			user,
 		)
-		if (schedule && triggerOf(schedule)) void landed(id, schedule).then(() => waking(already))
+		if (schedule && triggerOf(schedule))
+			void landed(id, schedule).then(() => waking(already, undefined, id))
 		return accepted
 	}
 
@@ -1409,7 +1446,9 @@ export function server(core) {
 				if (action === 'cancel') return cancel(threadId, body.cancel, user)
 				if (action === 'run') return control(threadId, body.run, { run: true }, user)
 				const note = typeof body.note === 'string' ? body.note.trim().slice(0, 200) : ''
-				return control(
+				const was = action === 'resume' && (await core.task(body.resume))
+				const wasPaused = Boolean(/** @type {any} */ (was && was.state)?.checkpoint?.paused)
+				const accepted = await control(
 					threadId,
 					body[action],
 					{
@@ -1418,6 +1457,17 @@ export function server(core) {
 					},
 					user,
 				)
+				// A state it waits for, a thread idle or a runner online, that came true while it was paused runs it now
+				if (action === 'resume' && wasPaused) {
+					const record = await core.task(body.resume)
+					const schedule =
+						record && current(record.input, /** @type {any} */ (record.state).checkpoint).schedule
+					if (schedule && triggerOf(schedule))
+						void landed(body.resume, schedule, (checkpoint) => !checkpoint?.paused).then(() =>
+							waking(already, undefined, body.resume),
+						)
+				}
+				return accepted
 			}
 		throw new Error(
 			'POST cancel, pause, resume, run or edit with a task id, or instructions for a new task',
@@ -1467,7 +1517,16 @@ export function server(core) {
 	return {
 		serve,
 		archiving,
-		start: () => waking(already),
+		// A runner hasn't had time to reconnect yet: offline counts once it's had a minute to
+		start: () => {
+			// Only a task that hasn't run yet: one that has saw the state already, and waits for it to change
+			const fresh = (trigger, task) => !(task.checkpoint.runs ?? []).length && already(trigger)
+			waking((trigger, task) => trigger.event !== 'offline' && fresh(trigger, task))
+			setTimeout(
+				() => waking((trigger, task) => trigger.event === 'offline' && fresh(trigger, task)),
+				60_000,
+			).unref()
+		},
 		/** A thread's work ended */
 		ended: (threadId) => waking((trigger) => trigger.idle === threadId && already(trigger)),
 		/** Someone was put out of the house: the tasks that run as them end */

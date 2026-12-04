@@ -3548,10 +3548,15 @@ function imageList(images) {
 		: null
 }
 
-async function startThread(tx, title, parent, tools = null) {
+/** `turn`, when an agent's turn makes it: `{held}`, the messages that turn answers; its thread is the `parent` */
+async function startThread(tx, title, parent, tools = null, turn = undefined) {
 	const { id } = await tx.createConversation(ownerless)
 	Object.assign(await tx.doc(Thread, id), { title, parent, createdAt: now(), tools })
-	await trailed(tx, id, undefined, 'created', { title, ...(parent === null ? {} : { parent }) })
+	await trailed(tx, id, undefined, 'created', {
+		title,
+		...(parent === null ? {} : { parent }),
+		...(turn ?? {}),
+	})
 	return id
 }
 

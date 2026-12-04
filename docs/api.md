@@ -169,7 +169,7 @@ A thread's trail is what happened in it, one step at a time, like Temporal's eve
 
 What changes about the thread itself is a step too, with no `entry`, so its past can be read back as well as its present:
 
-- `created` `{title, parent?}`, `forked` `{from, at, title}`: the thread began
+- `created` `{title, parent?, held?}`, `forked` `{from, at, title}`: the thread began; a `created` an agent's `send` made carries `held`, the messages that turn answers, its thread being the `parent`
 - `renamed` `{from, to}`, `archived`, `unarchived`, `paused`, `resumed`, `tools` `{tools}`
 - `joined`, `changed` `{agent, conversation, model, thinking?, runner, folder}`: an agent's first message here, and each time it moves to another model, runner or folder; `conversation` is the same through every change and rename
 - `bot-created` `{bot, to}`, `bot-changed` `{bot, changed, from?, to?, instructions?}`, `bot-forgotten` `{bot}`, in the bot's home: `changed` lists `name`, `agent` or `instructions`, with the old name as `from`, what it runs as now as `to`, and its instructions whole
@@ -343,7 +343,7 @@ An event is something that happened in the house, which anything can react to: a
 | ------------------- | ------------------------------------- | ------------------------------------------------------------------------- |
 | `failed`            | A run in the thread failed            | `agent`, `conversation`, `held` (the messages it was answering), `reason` |
 | `answered`          | An agent there answered               | `agent`, `conversation`, `held`, `answer`                                 |
-| `created`           | The thread was made, not by a fork    | `title`, `parent`                                                         |
+| `created`           | The thread was made, not by a fork    | `title`, `parent`, and `held` when an agent's turn made it                |
 | `archived`          | The thread was archived               |                                                                           |
 | `asked`             | An agent left a question for a person | `by`, and `entry`, the question                                           |
 | `question-answered` | A person answered one                 | `by`, and `entry`, the question                                           |
