@@ -429,6 +429,34 @@ check(
 )
 startSocket.close()
 
+// An answer to a person's own message says so, as when they answer a question with one of their own from the inbox, so
+// the inbox can keep the conversation near the top; an answer to a scheduled task's run doesn't
+const asking = await createThread('asks back')
+await post(asking, 'ask: ship the module?')
+const shipQuestion = await until(async () => (await inbox()).find((item) => item.thread === asking))
+const askedBack = await answer(asking, shipQuestion, 'what does it do?')
+await settled(asking, askedBack)
+const reminded = await createThread('reminded')
+await post(reminded, 'hello')
+await answered(reminded)
+await api('POST', `/api/threads/${reminded}/read`, {})
+await api('POST', '/api/schedule', { thread: reminded, instructions: 'remind me', in: '1s' })
+await until(async () => {
+	const { entries, busy } = await view(reminded)
+	const fired = entries.find((entry) => entry.data.scheduledTask)
+	return !busy && fired && entries.findLast((entry) => entry.data.answer)?.id > fired.id
+})
+const rowOfUnread = async (id) => (await rows()).find((row) => row.id === id)?.unread
+const replied = await rowOfUnread(asking)
+const remindedRow = await rowOfUnread(reminded)
+check(
+	replied?.toPerson === true &&
+		replied.opening.includes('what does it do?') &&
+		remindedRow?.toPerson === false,
+	"an unread answer to the person's own message says so; one to a scheduled task's run doesn't",
+	JSON.stringify([replied, remindedRow]),
+)
+
 // A failure or answer in a thread you never wrote in is its asker's: no red or blue dot for you, on the thread or on its bot, and no inbox item
 await api('POST', '/api/bots', { name: 'wren', to: 'echo/echo@laptop' })
 const wrenHome = (await api('GET', '/api/bots')).json.find((bot) => bot.name === 'wren').home

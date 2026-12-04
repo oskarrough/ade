@@ -3728,6 +3728,17 @@ body.resizing {
 		}
 	}
 
+	/* A reply to you is read like a question: its words in ink, its thread muted. */
+	> ul > li.reply > .line {
+		> button.in {
+			color: var(--ink);
+		}
+
+		> a {
+			color: var(--mute);
+		}
+	}
+
 	/* Open, the question keeps its row where it was and unfolds under it, in the sidebar's selected tint. */
 	> ul > li.question.open {
 		padding: 0 0 var(--space-3);
@@ -3791,14 +3802,6 @@ body.resizing {
 	/* A failure has no row to open: its line and what went wrong, at a row's padding. */
 	> ul > li.question:not([data-question]) {
 		padding: var(--space-2) var(--space-2) var(--space-4);
-	}
-
-	> ul > li.finished.open {
-		padding-bottom: var(--space-3);
-
-		> :not(.line) {
-			margin-inline: var(--indent) var(--space-2);
-		}
 	}
 }
 

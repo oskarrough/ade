@@ -3,7 +3,8 @@
  * finished, how much still works. Then what waits: every open question agents asked with `ask_person`, shared by
  * everyone on the server, one line each, its name (the question's first line), its thread and when; a tap opens it
  * whole, one at a time: who asked, the thread's recap line, the rest of the question as the thread shows it, and the
- * thread's own composer under it, which answers that question, or Dismiss, which closes it unanswered. Then runs that
+ * thread's own composer under it, which answers that question, or Dismiss, which closes it unanswered. Then answers
+ * to something a person said there you haven't read, as when you answered a question with one of your own, then runs that
  * failed in threads you wrote in. Under those, what finished: an answer you haven't read is one line, its thread and
  * how the answer starts, which a tap opens in its thread, at the answer. Failures and answers are the thread list's
  * own, each row's `unread`: opening the thread clears one, and dismissing a failure marks it read, for you alone.
@@ -41,8 +42,10 @@ import { Stamp } from './time.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
 
-/** The open threads with an answer you haven't read */
-const finished = () => unread().filter((row) => !row.unread.failed)
+/** The open threads with an answer you haven't read to something a person said: the conversation you're in, at the top */
+const replies = () => unread().filter((row) => row.unread.toPerson && !row.unread.failed)
+/** The open threads with any other answer you haven't read */
+const finished = () => unread().filter((row) => !row.unread.toPerson && !row.unread.failed)
 
 /** The question open in the inbox, by its thread and message id: one at a time */
 const [opened, setOpened] = createSignal(null)
@@ -119,6 +122,7 @@ function idleLines() {
 /** The page in a sentence, as a colleague would say it */
 function brief(idle) {
 	const waiting = waits()
+	const answered = replies().length
 	const done = finished().length
 	const working = threadRows().open.filter((row) => row.status === 'working').length
 	return [
@@ -127,6 +131,7 @@ function brief(idle) {
 			: working
 				? idle.working
 				: idle.quiet,
+		answered ? `${count(answered)} ${answered === 1 ? 'reply' : 'replies'}.` : '',
 		done ? `${count(done)} finished.` : '',
 		working ? `${count(working)} still working.` : '',
 	]
@@ -159,6 +164,9 @@ export function Inbox() {
 				<li class="brief">${() => brief(idle)}</li>
 				<${For} each=${() => inbox} keyed=${(item) => `${item.thread} ${item.question.id}`}>
 					${(item) => html`<${Question} item=${item} />`}
+				<//>
+				<${For} each=${replies} keyed=${(row) => row.id}>
+					${(row) => html`<${Finished} row=${row} reply />`}
 				<//>
 				<${For} each=${failures} keyed=${(row) => row.id}>
 					${(row) => html`<${Failed} row=${row} />`}
@@ -270,7 +278,8 @@ function Question(props) {
 /** A failed run in a thread you wrote in: its dot, thread, who, when, and how the error starts; opening the thread clears it */
 function Failed(props) {
 	const thread = untrack(() => props.row.id)
-	const data = () => ({ ...props.row.unread, body: props.row.unread.opening })
+	/** An error is shown as the words it is, never as Markdown */
+	const data = () => ({ ...props.row.unread, body: props.row.unread.opening, error: true })
 	return html`
 		<li class="question" data-thread=${thread}>
 			<${Meta}
@@ -288,12 +297,12 @@ function Failed(props) {
 }
 
 /** An answer you haven't read, in a thread you wrote in, on one line: its thread, how the answer starts, and when; a tap
- * on the line opens the thread at the answer */
+ * on the line opens the thread at the answer. One to something a person said (`reply`) reads in ink, as a question does */
 function Finished(props) {
 	const thread = untrack(() => props.row.id)
 	const answer = () => props.row.unread
 	return html`
-		<li class="finished" data-thread=${thread}>
+		<li class=${() => ({ finished: true, reply: Boolean(props.reply) })} data-thread=${thread}>
 			<div class="line">
 				<${Dot} state="done" />
 				<a
@@ -308,7 +317,7 @@ function Finished(props) {
 					title="Read it in its thread"
 					onClick=${() => showMessage(thread, answer().id)}
 				>
-					${() => answer().opening.replace(/\s+/g, ' ')}
+					${() => answer().opening.replace(/\s+/g, ' ').trim() || 'An answer with no words'}
 				</button>
 				<small
 					><${Stamp} time=${() => answer().createdAt && Date.parse(answer().createdAt)}

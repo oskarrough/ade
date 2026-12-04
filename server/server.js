@@ -2982,17 +2982,29 @@ async function threadRow(
 		conversation: await conversationRecord(id),
 	}
 }
-/** The answer or failure a reader hasn't read, as their row shows it: who wrote it, when, and how it starts */
+/**
+ * The answer or failure a reader hasn't read, as their row shows it: who wrote it, when, how it starts, and `toPerson`,
+ * whether it answers a person's own message rather than an agent's or a scheduled task's
+ */
 async function unreadOf(id) {
 	const message = await latestMessage(id, ({ data }) => Boolean(data.answer || data.error))
 	if (!message) return null
-	const { author, createdAt, body = '', error } = message.data
+	const { author, createdAt, body = '', error, re = [] } = message.data
+	const first = Math.min(...re)
+	const toPerson =
+		re.length > 0 &&
+		(await back(id, KIND, (entry) =>
+			entry.id < first
+				? 'no'
+				: entry.kind === KIND && re.includes(entry.id) && isReply(entry.data) && 'yes',
+		)) === 'yes'
 	return {
 		id: message.id,
 		author,
 		createdAt,
 		opening: [...body].slice(0, 200).join(''),
 		failed: Boolean(error),
+		toPerson,
 	}
 }
 /** `[id, row]` for each of `ids`, the row null for a thread the list doesn't show: the open ones, or the archived */
