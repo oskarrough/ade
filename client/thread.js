@@ -639,7 +639,7 @@ export function Thread(props) {
 		answerRoom = null,
 		/** Temporary padding added under a closed <details> near the bottom */
 		padded = false,
-		bottom = () => {},
+		bottom = (_rows = true) => {},
 		hold = () => {},
 		startGlide = () => {}
 	const setScrollMode = (next) => {
@@ -706,6 +706,8 @@ export function Thread(props) {
 					await reachBack(all ? 0 : (found.entries[0]?.id ?? 0))
 					hold()
 					prependOlder(id, found.entries, all ? false : Boolean(found.earlier))
+					// The reader's scroll asked for it, so it comes in now, even with no scrollbar to scroll again
+					requestAnimationFrame(nearTop)
 				})()
 					.catch(report)
 					.finally(() => {
@@ -912,14 +914,15 @@ export function Thread(props) {
 			}
 			followed = list.scrollHeight
 		}
-		bottom = () => {
+		/** `rows`: whether a row changed size, not just the composer, the header or the list's own height */
+		bottom = (rows = true) => {
 			if (scrollMode.kind === 'anchoring') {
 				if (!scrollMode.row.isConnected) {
 					settle()
 				} else {
 					list.scrollTop += scrollMode.row.getBoundingClientRect().bottom - scrollMode.bottom
 					followed = list.scrollHeight
-					return nearTop()
+					return rows && nearTop()
 				}
 			}
 			if (scrollMode.kind === 'holding') return keep()
@@ -928,10 +931,14 @@ export function Thread(props) {
 			fill()
 			if (scrollMode.kind === 'following') list.scrollTop = list.scrollHeight
 			followed = list.scrollHeight
-			nearTop()
+			// The keyboard, its suggestions and a growing draft resize the view, not what's in it: only the reader's scroll
+			// or the rows themselves bring the page above in, so typing never moves the list
+			if (rows) nearTop()
 		}
-		sizes = new ResizeObserver(() => {
+		sizes = new ResizeObserver((resized) => {
 			const column = list.parentElement
+			const header = column.querySelector(':scope > header')
+			const compose = column.querySelector(':scope > form.compose')
 			const height = (element) => {
 				if (!element) return 0
 				sizes.observe(element)
@@ -943,15 +950,9 @@ export function Thread(props) {
 					Number.parseFloat(style.marginBottom)
 				)
 			}
-			column.style.setProperty(
-				'--thread-top',
-				`${height(column.querySelector(':scope > header'))}px`,
-			)
-			column.style.setProperty(
-				'--compose-height',
-				`${height(column.querySelector(':scope > form.compose'))}px`,
-			)
-			bottom()
+			column.style.setProperty('--thread-top', `${height(header)}px`)
+			column.style.setProperty('--compose-height', `${height(compose)}px`)
+			bottom(resized.some(({ target }) => target.parentElement === list && target !== room))
 		})
 		sizes.observe(list)
 		changes = new MutationObserver((records) => {
