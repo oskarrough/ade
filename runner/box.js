@@ -5,7 +5,7 @@ import path from 'node:path'
 import { getAgentDir } from '@earendil-works/pi-coding-agent'
 
 /**
- * The box: git, gh, node, pi, Claude Code, Codex, agy, agent-browser with a headless Chrome, and portless, and a firewall in
+ * The box: git, gh, neovim, node, pi, Claude Code, Codex, agy, agent-browser with a headless Chrome, and portless, and a firewall in
  * front of Docker Desktop's ways back to this machine's localhost (its whole 192.168.65.0/24: host.docker.internal, gateway.docker.internal and the proxy at
  * http.docker.internal:3128), where the house would take a request for its owner's. The runner and its agents run as this machine's user, at its home path, with every
  * capability dropped, so they can't take the firewall down. npm skips install scripts, so Claude Code's, which puts its
@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-cer
  && curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --dir /usr/local/bin
 RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli.gpg \
  && echo "deb [signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
- && apt-get update && apt-get install -y --no-install-recommends gh \
+ && apt-get update && apt-get install -y --no-install-recommends gh neovim \
  && rm -rf /var/lib/apt/lists/*
 RUN npm i -g --no-audit --no-fund --cache /tmp/npm agent-browser portless \
  && HOME=/opt/agent-browser agent-browser install --with-deps \
