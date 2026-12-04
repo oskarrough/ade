@@ -84,12 +84,14 @@ export function Composer(props) {
 		}
 	})
 	const [mention, setMention] = createSignal(null)
-	const mentionable = () =>
+	const mentionable = createMemo(() =>
 		!mention()
 			? []
 			: mention().slash
 				? skillsFor(mention().query, props.thread)
-				: mentionsFor(mention().query, props.thread)
+				: mentionsFor(mention().query, props.thread),
+	)
+	const listing = createMemo(() => mentionable().length > 0)
 	/** `@` anywhere lists bots and threads; `/` opening the message lists the skills of the runner it asks */
 	const findMention = () => {
 		const before = input.value.slice(0, input.selectionStart)
@@ -124,18 +126,15 @@ export function Composer(props) {
 		tab: true,
 		escape: () => setMention(null),
 	})
-	createEffect(
-		() => mentionable().length > 0,
-		(open) => {
-			if (!mentionList) return
-			mentionList.togglePopover(open)
-			if (open)
-				onSettled(() => {
-					mentionList.style.setProperty('--composer-width', `${box.offsetWidth}px`)
-					placePopover(mentionList, box, false)
-				})
-		},
-	)
+	createEffect(listing, (open) => {
+		if (!mentionList) return
+		mentionList.togglePopover(open)
+		if (open)
+			onSettled(() => {
+				mentionList.style.setProperty('--composer-width', `${box.offsetWidth}px`)
+				placePopover(mentionList, box, false)
+			})
+	})
 	/** The bots the text @mentions, which it asks as the server will; the inbox's answer goes as the thread's own would */
 	const named = () => (props.inbox || props.re ? [] : mentionedBots(props.thread))
 	const asking = () =>
@@ -172,8 +171,6 @@ export function Composer(props) {
 	 * Who's in the thread, as the placeholder names them: its agents and bots, or whom it asks before any is here, then the
 	 * other people who wrote or read. A group is more than one agent, or anyone besides you.
 	 */
-	// Read by the textarea's placeholder, which reruns on every keystroke along with the rest of its bindings;
-	// memoized so typing doesn't redo this lookup each time, only when who's in the thread actually changes.
 	const members = createMemo(() => {
 		const agents = here(props.thread)
 			.filter((agent) => !agent.visiting)
@@ -197,14 +194,16 @@ export function Composer(props) {
 		if (!title || members().names.includes(title)) return ''
 		return ` in ${clipped(title)}`
 	})
-	const placeholder = () =>
+	// A memo, so a keystroke that leaves the words as they were doesn't rerun the textarea's other bindings
+	const placeholder = createMemo(() =>
 		props.re
 			? `Answer ${props.question ?? 'the question'}`
 			: homeBot(props.thread)
 				? `Write to ${homeBot(props.thread).name}`
 				: members().names.length
 					? `Write to ${listed(members().names)}${inTitle()}`
-					: 'Pick a model below, then write'
+					: 'Pick a model below, then write',
+	)
 	const free = () =>
 		!props.inbox && directing(props.thread) && !pick(props.thread) && !named().length
 	// Coming to a thread takes up its draft as saved, which another device may have changed meanwhile, then each change
@@ -215,6 +214,13 @@ export function Composer(props) {
 			const draft = subscribeView(`draft/${thread}`, { heard: heardDraft })
 			loadDraft(thread)
 			return () => draft.release()
+		},
+	)
+	// Written only when the draft changes from outside the box: iOS scrolls to the caret on every write, even of the same text
+	createEffect(
+		() => draft().text,
+		(text) => {
+			if (input.value !== text) input.value = text
 		},
 	)
 	createEffect(open, (on) => {
@@ -442,7 +448,7 @@ export function Composer(props) {
 					enterkeyhint=${() => (touch() ? 'enter' : 'send')}
 					role="combobox"
 					aria-autocomplete="list"
-					aria-expanded=${() => String(mentionable().length > 0)}
+					aria-expanded=${() => String(listing())}
 					readonly=${() => draft().sending}
 					onBlur=${() => setMention(null)}
 					onClick=${findMention}
@@ -467,7 +473,6 @@ export function Composer(props) {
 					}}
 					aria-label="Message"
 					placeholder=${placeholder}
-					value=${() => draft().text}
 					onFocus=${() => {
 						if (!active()) enter()
 					}}
