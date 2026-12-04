@@ -1,7 +1,17 @@
 /** The client, server, threads and runners, with the routes between them. */
 import html from '@solidjs/html'
 import { createMemo, For, onSettled, Show } from 'solid-js'
-import { columns, connected, current, page, runners, server, threadOf, url } from './server.js'
+import {
+	chat,
+	columns,
+	connected,
+	current,
+	page,
+	runners,
+	server,
+	threadOf,
+	url,
+} from './server.js'
 import { Inbox } from './inbox.js'
 import { Search } from '../modules/search/client.js'
 import { rowOf } from './agent.js'
@@ -57,7 +67,7 @@ export function System() {
 				),
 		},
 	)
-	const connections = createMemo(() => {
+	const connections = () => {
 		const asking = recipients()
 		const down = { fromSide: 'bottom', toSide: 'top', fromAt: 'to' }
 		const row = (to) =>
@@ -111,11 +121,11 @@ export function System() {
 					) || 'route',
 			})
 		return edges
-	})
+	}
 	return html`
 		<div class="system">
 			<${QuoteButton} />
-			<${Wires} connections=${() => connections()} />
+			<${Show} when=${() => !chat()}><${Wires} connections=${connections} /><//>
 			<div class="node client"><b>Client</b></div>
 			<div class=${() => ['node', 'server', { off: !connected() }]}>
 				<b><${Dot} state=${() => (connected() ? 'on' : '')} />Server</b>

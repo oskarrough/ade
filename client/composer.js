@@ -71,6 +71,8 @@ import { openSide, sideOf } from './side.js'
 import { addNotes } from '../modules/notes/client.js'
 import { isOut } from '../modules/notes/float.js'
 
+const growsWithText = CSS.supports('field-sizing', 'content')
+
 export function Composer(props) {
 	let input, box, picker, chooser, anchor, recall, mentionList, mentionRows
 	// So appendQuote can reach this thread's box from outside, even when it isn't the active one
@@ -195,6 +197,14 @@ export function Composer(props) {
 		if (!title || members().names.includes(title)) return ''
 		return ` in ${clipped(title)}`
 	})
+	const placeholder = () =>
+		props.re
+			? `Answer ${props.question ?? 'the question'}`
+			: homeBot(props.thread)
+				? `Write to ${homeBot(props.thread).name}`
+				: members().names.length
+					? `Write to ${listed(members().names)}${inTitle()}`
+					: 'Pick a model below, then write'
 	const free = () =>
 		!props.inbox && directing(props.thread) && !pick(props.thread) && !named().length
 	// Coming to a thread takes up its draft as saved, which another device may have changed meanwhile, then each change
@@ -205,16 +215,6 @@ export function Composer(props) {
 			const draft = subscribeView(`draft/${thread}`, { heard: heardDraft })
 			loadDraft(thread)
 			return () => draft.release()
-		},
-	)
-	createEffect(
-		() => [draft().text, active()],
-		() => {
-			if (CSS.supports('field-sizing', 'content')) return
-			onSettled(() => {
-				input.style.height = 'auto'
-				input.style.height = `${input.scrollHeight}px`
-			})
 		},
 	)
 	createEffect(open, (on) => {
@@ -429,7 +429,11 @@ export function Composer(props) {
 					>
 				</ul>
 			<//>
-			<div class="box" ref=${(el) => (box = el)}>
+			<div
+				class="box"
+				data-draft=${() => (growsWithText ? undefined : draft().text || placeholder())}
+				ref=${(el) => (box = el)}
+			>
 				<textarea
 					class=${() => ({ draft: true, elsewhere: !active() })}
 					ref=${(el) => (input = el)}
@@ -462,14 +466,7 @@ export function Composer(props) {
 						submit(event)
 					}}
 					aria-label="Message"
-					placeholder=${() =>
-						props.re
-							? `Answer ${props.question ?? 'the question'}`
-							: homeBot(props.thread)
-								? `Write to ${homeBot(props.thread).name}`
-								: members().names.length
-									? `Write to ${listed(members().names)}${inTitle()}`
-									: 'Pick a model below, then write'}
+					placeholder=${placeholder}
 					value=${() => draft().text}
 					onFocus=${() => {
 						if (!active()) enter()

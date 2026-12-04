@@ -30,8 +30,6 @@
 	position: relative;
 	height: 100vh;
 	height: var(--visual-height, 100dvh);
-	/* A translated stage keeps its fixed bar and drawer in the visible area too. */
-	translate: var(--visual-shift, none);
 	overflow: hidden;
 }
 
@@ -48,7 +46,7 @@
 }
 
 .server > :is(b, small),
-:where(body.chat) :is(.client, .wires, .runners) {
+:where(body.chat) :is(.client, .runners) {
 	display: none;
 }
 
@@ -1246,12 +1244,48 @@ button.note-toggle {
 				border-color: var(--mute);
 			}
 
+			> textarea,
+			&[data-draft]::before {
+				min-width: 0;
+				padding: calc(var(--space-3) - 1px - var(--space-1)) 0;
+				font-size: var(--text);
+				line-height: var(--text-line);
+				--field-max: min(12rem, 40dvh);
+			}
+
 			> textarea {
 				flex: 1;
-				min-width: 0;
 				--field-min: var(--field);
-				--field-max: min(12rem, 40dvh);
 				overscroll-behavior-y: contain;
+			}
+
+			/* Without field-sizing, the hidden text sets the row height without measuring the textarea in JS. */
+			&[data-draft] {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr);
+
+				> textarea,
+				&::before {
+					grid-area: 1 / 1;
+				}
+
+				> textarea {
+					align-self: stretch;
+				}
+
+				&::before {
+					content: attr(data-draft) ' ';
+					box-sizing: border-box;
+					max-height: var(--field-max);
+					overflow: hidden;
+					visibility: hidden;
+					white-space: pre-wrap;
+					overflow-wrap: break-word;
+				}
+
+				> .send {
+					grid-area: 1 / 2;
+				}
 			}
 		}
 

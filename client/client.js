@@ -38,7 +38,10 @@ function Client() {
 	document.body.classList.toggle('grid', params.has('grid'))
 	createEffect(chat, (on) => {
 		document.body.classList.toggle('chat', on)
-		if (!on) void storyDiagram()
+		if (!on) {
+			stage.style.translate = ''
+			void storyDiagram()
+		}
 		drawer(null)
 		const next = new URL(location.href)
 		if (on) next.searchParams.delete('story')
@@ -65,8 +68,8 @@ function Client() {
 			root.style.setProperty('--visual-height', `${height}px`)
 			// The keyboard covers the home bar, so the composer can drop the room it keeps for it.
 			body.classList.toggle('keyboard', keyboard)
-			// Follow the visible area above the keyboard instead of undoing Safari's caret scroll on each key.
-			root.style.setProperty('--visual-shift', followPan ? `0 ${pageTop}px` : 'none')
+			// Follow Safari's caret scroll without invalidating the whole page's styles on each pan.
+			stage.style.translate = followPan ? `0 ${pageTop}px` : ''
 			if (!followPan && offsetTop && offsetTop !== pannedTo) scrollTo(0, 0)
 			pannedTo = followPan ? 0 : offsetTop
 		}
@@ -178,6 +181,7 @@ function Client() {
 	>`
 }
 
-render(Client, document.getElementById('stage'))
+const stage = document.getElementById('stage')
+render(Client, stage)
 notifyChanges(() => threadRows().open)
 updateFromDesktop()

@@ -457,14 +457,10 @@ input.bare {
 	}
 }
 
-/* Draft: what you're writing, in a message's lines, its padding making the composer's box, border and all, whole baselines tall. */
 textarea.draft {
-	padding: calc(var(--space-3) - 1px - var(--space-1)) 0;
 	border: 0;
 	background: none;
 	outline: none;
-	font-size: var(--text);
-	line-height: var(--text-line);
 	color: inherit;
 
 	&.elsewhere {
