@@ -23,6 +23,8 @@ await server()
 await scriptedRunner('laptop', (request) => {
 	const last = request.messages.findLast((m) => m.role !== 'system')
 	if (last.role === 'toolResult') return say(text(last))
+	const within = /open in (\d+) (\S+)/.exec(text(last))
+	if (within) return call('threads', { thread: Number(within[1]), message: within[2] })
 	const address = /open (\S+)/.exec(text(last))?.[1]
 	return address ? call('threads', { message: address }) : say('noted')
 })
@@ -51,6 +53,14 @@ check(
 	read.slice(0, 300),
 )
 
+await sendEntry(reader, `open in ${source} #${posted}`, { runner: 'laptop', model: 'echo/echo' })
+const named = (await answered(reader, 2)).entries.at(-1).data.body
+check(
+	named.includes('END OF LOG'),
+	'with thread beside it, the message is its number as the tool prints it, #id',
+	named.slice(0, 200),
+)
+
 for (const address of [
 	`${source}/${posted}`,
 	String(posted),
@@ -77,6 +87,13 @@ check(
 	elsewhere.status === 404 && elsewhere.json.error?.includes(`thread ${source} does`),
 	"a thread that doesn't show the message says which one does",
 	JSON.stringify(elsewhere.json),
+)
+
+const broken = await api('GET', `/api/messages/${posted}?thread=x`)
+check(
+	broken.status === 404 || broken.status === 400,
+	'a malformed address is refused, not a server error',
+	JSON.stringify(broken),
 )
 
 done()

@@ -8,6 +8,7 @@ import { messageText } from '../runner/protocol.js'
 import { AGENT, exactTo, writtenTo, said, mentioned } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { TITLE_RULES } from './auto-title.js'
+import { addressOf } from '../client/address.js'
 
 // The receipt namespace stays put so a replay still finds a completed send.
 const sendReceipt = 'post'
@@ -197,9 +198,11 @@ export function server(core) {
 			const placing = await checkout(args.checkout, fresh, to, api.conversationId, key, signal)
 			const content = { body: words, ...(images ? { images } : {}) }
 			const title = fresh ? args.title?.trim() || defaultTitle(words) : ''
+			/** The messages this turn answers, on the new thread's `created` step, so a task its turns serve never wakes on it */
+			const held = fresh ? await core.heldNow(api.conversationId) : []
 			return core.once(`${sendReceipt} ${api.taskId}`, sendReceipt, async (tx) => {
 				signal?.throwIfAborted()
-				const id = thread ?? (await core.startThread(tx, title, from))
+				const id = thread ?? (await core.startThread(tx, title, from, null, { held }))
 				const before = new Set(Object.keys((await core.threadIn(tx, id)).agents))
 				if (placing) to[placing.at] = await placing.place(tx, id, title)
 				if (fresh)
@@ -299,10 +302,13 @@ export function server(core) {
 		execute: async (input, api) => {
 			const args = /** @type {any} */ (input)
 			if (args.message !== undefined) {
+				const parsed = addressOf(String(args.message))
+				if (!parsed) throw new Error(`${args.message} is no message address`)
+				const thread =
+					parsed.thread ??
+					(args.thread === undefined ? undefined : await resolveThread(args.thread))
 				const address =
-					args.thread === undefined
-						? String(args.message)
-						: `${await resolveThread(args.thread)}/${args.message}`
+					thread === undefined ? String(parsed.message) : `${thread}/${parsed.message}`
 				return { output: [{ type: 'text', text: await opened(address, args.at ?? 0) }] }
 			}
 			const { thread: mine, name } = await home(api.conversationId)

@@ -541,7 +541,8 @@ export function Thread(props) {
 	/** The list waits for its messages and each agent's conversation, so it shows folded at once instead of shifting */
 	const ready = () =>
 		!!entries[props.id] &&
-		(thread()?.agents ?? []).every((agent) => conversations[agent.conversation])
+		!!thread() &&
+		thread().agents.every((agent) => conversations[agent.conversation])
 	/**
 	 * Where the rows on screen start, by `at`: a thread opens on its newest SHOWN rows, and those above come in as you
 	 * scroll up, so a long thread costs its end, not all it has. `null` until the viewer has scrolled.
@@ -557,7 +558,9 @@ export function Thread(props) {
 			? prev
 			: ready() && rows.length
 				? ((rows.at(-SHOWN) ?? rows[0])?.at ?? -Infinity)
-				: undefined,
+				: ready() && !messages().length
+					? -Infinity
+					: undefined,
 	)
 	const effectiveFrom = () => shownFrom() ?? initialFrom() ?? -Infinity
 	const onScreen = createMemo(
@@ -591,7 +594,10 @@ export function Thread(props) {
 		rows.find(
 			(row) =>
 				!row.thread &&
-				(row.entry?.id === entry || row.incoming?.some((question) => question.id === entry)),
+				(row.entry?.id === entry ||
+					row.answer?.id === entry ||
+					row.question?.id === entry ||
+					row.incoming?.some((question) => question.id === entry)),
 		)
 	/** The thread's open questions, as the inbox has them, for the strip above the composer */
 	const asking = createMemo(
@@ -612,7 +618,9 @@ export function Thread(props) {
 		}
 		let frames = 0
 		const look = () => {
-			const element = list?.querySelector(`:scope > li[data-entry="${row.entry.id}"]`)
+			// An exchange's row goes by its answer, else its question
+			const at = row.entry?.id ?? row.answer?.id ?? row.question?.id
+			const element = list?.querySelector(`:scope > li[data-entry="${at}"]`)
 			if (element) reveal(element, behavior)
 			else if (++frames < 60) requestAnimationFrame(look)
 		}
@@ -734,8 +742,14 @@ export function Thread(props) {
 			const message = wanted()[props.id]
 			// Once the feed's first page replaced any kept from before, and the rows on screen have their first window, so
 			// a jump above it moves the window, not the other way round
+			// Its row and whether there's more above are read too, so unfolding or a page that brought nothing goes on
 			return message && fed().arrived() && ready() && initialFrom() !== undefined
-				? [message, messages().some((entry) => entry.id === message)]
+				? [
+						message,
+						messages().some((entry) => entry.id === message),
+						Boolean(rowOf(message)),
+						Boolean(earlier[props.id]),
+					]
 				: null
 		},
 		(asked) => {
@@ -757,8 +771,10 @@ export function Thread(props) {
 				)
 				return
 			}
-			if (!rowOf(message) && cut()) return void setUnfolded(true)
+			if (!rowOf(message) && cut() && !unfolded()) return void setUnfolded(true)
 			shown(props.id)
+			if (!rowOf(message))
+				return report(new Error('That message has no row of its own here to show'))
 			showRow(message, 'instant')
 		},
 	)

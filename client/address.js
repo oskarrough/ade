@@ -8,11 +8,13 @@ export function addressOf(text) {
 	const [, thread, message] = /^#?(?:(\d+)\/)?(\d+)$/.exec(value) ?? []
 	if (message) return { ...(thread && { thread: Number(thread) }), message: Number(message) }
 	if (!/[?&]message=\d/.test(value)) return null
-	const search = new URL(value, 'http://arbe').searchParams
+	let search
+	try {
+		search = new URL(value, 'http://arbe').searchParams
+	} catch {
+		return null
+	}
 	const at = Number(search.get('message'))
 	const id = Number(search.get('thread'))
 	return Number.isInteger(at) && at > 0 ? { ...(id > 0 && { thread: id }), message: at } : null
 }
-
-/** How arbe writes an address */
-export const addressText = (thread, message) => `${thread}/${message}`
