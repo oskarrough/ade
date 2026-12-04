@@ -1925,6 +1925,9 @@ svg.ring {
 .rows.tasks > li.paused > .row {
 	color: var(--mute);
 }
+.rows.tasks > li.failed > .row :is(.ring, .when) {
+	color: var(--danger);
+}
 
 .thread-list > h2 {
 	display: flex;

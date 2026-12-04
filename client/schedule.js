@@ -331,6 +331,7 @@ const WAITS = { online: 'online', offline: 'offline', failed: 'on fail', answere
 
 /** When it runs next, for a timetable's column: in 12m within the hour, then 09:00 or Tue 09:00; paused, or what it waits for */
 const nextOf = (task) => {
+	if (task.pausedByFailure) return 'check failed'
 	if (task.paused) return 'paused'
 	const { schedule } = task
 	if (task.at === undefined) {
@@ -373,7 +374,9 @@ function TaskLine(props) {
 			)
 	}
 	return html`
-		<li class=${() => ({ 'task-line': true, open: open(), paused: props.task.paused })}>
+		<li
+			class=${() => ({ 'task-line': true, open: open(), paused: props.task.paused, failed: props.task.pausedByFailure })}
+		>
 			<button
 				type="button"
 				class="row"

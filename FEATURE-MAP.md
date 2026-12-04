@@ -124,7 +124,7 @@ modules/                 one file each, or a folder with its server.js and clien
   inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,
-                         entryStored, pending, taskForChange, cancel, control, checker, checkOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `checked` phase; serve
+                         entryStored, pending, taskForChange, cancel, control, checkerKey, tellPaused, checkOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `checked` phase; serve
   check.js               a scheduled task's check: CheckRun, Said doc, the `scheduled_check` tool (Code Mode with post, done
                          and keep as globals), outcomeOf, the hook that keeps it from `schedule`
   hooks.js               outside events for scheduled tasks: Hook doc, issue, webhook, admit, PROBES, RATE, github,

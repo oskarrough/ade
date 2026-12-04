@@ -2,7 +2,7 @@
  * MODULES=+check, as by default: a scheduled task checks automatically, as the agent the run asks, with its tools and no model.
  * Quiet, the run asks no one and is kept as checked; `post` asks, with what it found beside the instructions; `keep`
  * carries its state to the next check, across a restart; `done` ends the task; it can't schedule. A check that fails
- * three times running pauses its task, saying why. Run now asks without checking.
+ * three times running pauses its task and tells its agent why and how to resume. Run now asks without checking.
  *
  * post, done and keep are Code Mode globals that pi-durable marks internal: this example is what tells an upgrade that
  * broke them.
@@ -138,7 +138,7 @@ check(
 
 const failing = (
 	await api('POST', '/api/schedule', {
-		instructions: 'never asked',
+		instructions: 'watch the build server',
 		thread: id,
 		on: 'hook',
 		check: "throw new Error('no build server')",
@@ -155,6 +155,53 @@ check(
 		(await posts()).length === 2,
 	'a check that fails three times running pauses its task, saying why',
 	JSON.stringify(stopped),
+)
+
+const notice = await until(async () =>
+	(await view(id)).entries.find(({ data }) => data.answer && data.body.includes('no build server')),
+)
+check(
+	stopped.pausedByFailure &&
+		notice?.data.body.includes(String(failing)) &&
+		notice.data.body.includes(stopped.instructions) &&
+		/resume/i.test(notice.data.body) &&
+		(await view(id)).entries.filter(
+			({ data }) => !data.answer && data.checked?.includes('no build server'),
+		).length === 1,
+	'one message tells the agent which task paused, the last error and how to resume it',
+	notice?.data.body,
+)
+await api('POST', '/api/schedule', { resume: failing })
+const resumed = await until(async () => {
+	const task = await listed(failing)
+	return task && !task.paused && task
+})
+check(resumed && !resumed.pausedByFailure && !resumed.note, 'resuming clears the failure pause')
+
+// Two fresh failures after resume, then the third check runs past the task's end time.
+for (let tries = 1; tries <= 2; tries++) {
+	await event(failing, `after resume ${tries}`)
+	await until(async () => (await runs(failing)).length === 3 + tries)
+}
+await api('POST', '/api/schedule', {
+	edit: failing,
+	on: 'hook',
+	until: '3s',
+	check: `await tools.bash({ command: 'sleep 3' }); throw new Error('deadline passed')`,
+})
+await until(async () => (await listed(failing))?.schedule.until)
+await event(failing, 'last check')
+const trail = await until(async () => {
+	const steps = (await api('GET', `/api/threads/${id}/trail`)).json.filter(
+		(step) => step.task === failing,
+	)
+	return steps.some((step) => step.kind === 'ended') && steps
+})
+check(
+	trail?.some((step) => step.kind === 'checked' && step.failed === 'deadline passed') &&
+		trail.filter((step) => step.kind === 'task-paused').length === 1 &&
+		!(await view(id)).entries.some(({ data }) => data.checked === 'deadline passed'),
+	'a task that expires during the third failed check ends without another pause notice',
 )
 
 const refused = await api('POST', '/api/schedule', {

@@ -346,7 +346,7 @@ export function server(core) {
 
 	/**
 	 * The thread's scheduled tasks, or the whole house's, the soonest first, then the paused and those waiting on a thread
-	 * or an event: `{id, thread, schedule, at?, from?, paused?, note?, runs, ran?, instructions, by, agent?, bot?, to?}`.
+	 * or an event: `{id, thread, schedule, at?, from?, paused?, pausedByFailure?, note?, runs, ran?, instructions, by, agent?, bot?, to?}`.
 	 * `at` is its next run, `from` where the wait for it began: the run before, or when a one-off was set. `runs` are
 	 * its last few, oldest first, each `{at, thread, entry}` or `{at, skipped}`, why it was skipped; `ran`, for one
 	 * that ends after a `count`, how many it has run; `note` why it's paused.
@@ -382,6 +382,7 @@ export function server(core) {
 					schedule,
 					...(at === undefined ? {} : { at, from }),
 					...(checkpoint.paused ? { paused: true } : {}),
+					...(checkpoint.paused && checkpoint.strikes >= STRIKES ? { pausedByFailure: true } : {}),
 					...(checkpoint.paused && checkpoint.note ? { note: checkpoint.note } : {}),
 					runs: checkpoint.runs ?? [],
 					...(schedule.count === undefined ? {} : { ran: checkpoint.ran ?? 0 }),
@@ -525,17 +526,36 @@ export function server(core) {
 		return { to }
 	}
 
-	/**
-	 * The conversation a task's check runs in: the agent the run asks, its first recipient in a thread, or none for a
-	 * task that starts a new thread each run
-	 */
-	async function checker(threadId, input) {
-		if (input.conversation !== undefined) return input.conversation
-		if (input.to !== undefined) return undefined
-		const { agents = {} } = (await core.thread(threadId)) ?? {}
-		const key =
-			input.bot !== undefined ? String(threadId) : (input.recipients ?? Object.keys(agents))[0]
-		return agents[key]?.conversation
+	/** The agent that checks: the one that set the task, its bot, or its first recipient. */
+	function checkerKey(threadId, input, agents) {
+		if (input.conversation !== undefined)
+			return Object.keys(agents).find((key) => agents[key].conversation === input.conversation)
+		return input.bot !== undefined ? String(threadId) : (input.recipients ?? Object.keys(agents))[0]
+	}
+
+	/** The check's agent gets one note to itself, not another scheduled run. */
+	async function tellPaused(tx, threadId, input, id, error) {
+		const row = await core.threadIn(tx, threadId)
+		if (row.hidden) return
+		const { agents } = row
+		const checker = checkerKey(threadId, input, agents)
+		const key = agents[checker] ? checker : agents[AGENT] ? AGENT : Object.keys(agents)[0]
+		if (!key) return
+		const { conversation } = agents[key]
+		const to = await core.agentOf(conversation, key, tx)
+		if (!to) return
+		await core.post(
+			tx,
+			threadId,
+			{
+				author: writtenTo(to),
+				conversation,
+				to: [to],
+				body: `Scheduled task ${id} (“${firstLine(input.instructions)}”) paused after ${STRIKES} failed checks. To resume it, open the task in Scheduled and choose Resume. Last error below.`,
+				checked: error,
+			},
+			{ member: true },
+		)
 	}
 
 	/**
@@ -704,7 +724,8 @@ export function server(core) {
 				const due = async (heard, then) => {
 					const event = heard?.kind === 'value' ? json(heard.value) : undefined
 					if (!(input.check && checking)) return post(event, then)
-					const conversation = await checker(threadId, input)
+					const { agents } = await core.thread(threadId)
+					const conversation = agents[checkerKey(threadId, input, agents)]?.conversation
 					const after = { ...(then.sleep ?? checkpoint), phase: 'checked', then }
 					if (conversation === undefined)
 						return rt.commit(
@@ -852,27 +873,19 @@ export function server(core) {
 					const failed = [...runs, { at, failed: said.failed, output: said.output ?? '' }].slice(
 						-RUNS,
 					)
-					const paused = !then.end && strikes >= STRIKES
-					const after = then.end
-						? then
-						: {
-								sleep: {
-									...then.sleep,
-									strikes,
-									...(paused
-										? {
-												paused: true,
-												note: `its check failed ${STRIKES} times: ${said.failed}`.slice(0, 200),
-											}
-										: {}),
-								},
-							}
+					const after = then.end ? then : { sleep: { ...then.sleep, strikes } }
 					return rt.commit(async (tx) => {
 						await core.trailed(tx, threadId, undefined, 'checked', {
 							task: id,
 							failed: said.failed,
 						})
-						return onward(tx, next(after, failed), count)
+						const state = await onward(tx, next(after, failed), count)
+						if (state.status === 'terminal' || strikes < STRIKES) return state
+						if (input.schedule.until <= rt.now()) return end(tx, 'its end time passed')
+						const note = `its check failed ${STRIKES} times: ${said.failed}`.slice(0, 200)
+						await tellPaused(tx, threadId, input, id, said.failed)
+						await core.trailed(tx, threadId, undefined, 'task-paused', { task: id, note })
+						return asleep(input.schedule, { ...state.checkpoint, paused: true, note })
 					}, ctx)
 				}
 				if (said.post) return post(event, said.done ? { done: true } : going, said.post)
