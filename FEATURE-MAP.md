@@ -264,6 +264,7 @@ Where a feature lives:
 - Runners and keys: runner/protocol.js, runner/runner.js, runner/box.js, server.js mintKey/revoke/upgrade, client runner.js.
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
+- Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; talk.js `threads({under})`, cli.js `threads --under`, client thread-details.js `pieces`. server.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.

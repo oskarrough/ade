@@ -11,6 +11,7 @@ What arbe does beyond threads and runners. Each is a module; you can switch any 
 - threads get a short title once their first message is answered (`auto-title`). Titles prefer Sonnet 5.5 at low thinking, then Luna low, then the thread’s model. A bot’s home keeps its name.
 - agents leave you questions only you can answer, and carry on meanwhile; each waits on you until you answer or dismiss it, and one inbox lists what needs you: open questions, answered right there, then failed runs and unread answers (`inbox`)
 - scheduled tasks bring instructions into a thread later, once, every so often, at clock times on chosen days, when another thread is done, or on a house event (a run fails, an agent answers, a thread is made or archived, a question is asked or answered, a runner comes online or goes offline), in one thread, under one, or anywhere, set by an agent or by you, and you see, edit, pause and cancel what's pending (`schedule`); a task can run a script first, with no model, which posts the instructions only when it finds something (`script`); or on a GitHub push, a failed CI run or any service's webhook (`hooks`, off by default)
+- see why each thread below a lead is waiting, working or done, in Details → Threads, `arbe threads --under N` or the agent's `threads({under: N})` (`thread-status`, off by default)
 - agents can search the web (`web-search`, off by default)
 - Matrix rooms become threads (`matrix`, off by default)
 - a short recap per thread says where it stands (`recap`, off by default)

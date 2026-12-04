@@ -41,6 +41,8 @@ import { BotItem, NewBot } from './bot.js'
 import { SearchField } from '../modules/search/client.js'
 import { cards, HoverCard, HoverFrame } from './hover-card.js'
 import { FootUpdate } from './version.js'
+import { addressOf } from './address.js'
+import { followMessage, messageHref } from './thread.js'
 import { questionName } from './markdown.js'
 
 /** Whether New bot's name field shows at the top of the bots; jump.js opens it too */
@@ -338,6 +340,7 @@ export const rename = (id) => {
 export function ThreadItem(props) {
 	/** Whether this row's own title is open for editing, right where it sits; the row keeps its size either way */
 	const [editing, setEditing] = createSignal(false)
+	const address = () => props.address && addressOf(props.address)
 	return html`
 		<li
 			title=${() => (cards ? undefined : props.thread.title)}
@@ -345,10 +348,13 @@ export function ThreadItem(props) {
 		>
 			<a
 				class="row"
-				href=${() => hrefOf(props.thread.id)}
+				href=${() => (address() ? messageHref(address().thread, address().message) : hrefOf(props.thread.id))}
 				aria-current=${() =>
 					page().kind === 'threads' && props.thread.id === current() ? 'page' : undefined}
-				onClick=${(event) => (editing() ? event.preventDefault() : followThread(event, props.thread.id))}
+				onClick=${(event) => {
+					if (editing()) event.preventDefault()
+					else if (!address() || !followMessage(event)) followThread(event, props.thread.id)
+				}}
 				ref=${withMenu(() => threadMenu(props.thread.id, { onRename: () => setEditing(true) }))}
 			>
 				<${Dot} state=${() => props.state ?? props.thread.status} />

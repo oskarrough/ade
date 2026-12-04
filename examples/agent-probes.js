@@ -12,7 +12,7 @@ import path from 'node:path'
 
 const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
 const house = await import(path.join(checkout, 'examples/lib.js'))
-const { api, dir, runner, server, until } = house
+const { api, call, dir, runner, say, scriptedRunner, server, text, until } = house
 const { check, done, evidence, post, thread } = await import(
 	path.join(checkout, 'examples/real-model-bench.js')
 )
@@ -25,7 +25,9 @@ const bot = async (name, instructions = '') => {
 }
 
 const notes = process.env.PROBE === 'notes' ? ',+notes,-auto-title' : ''
-await server({ MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}` })
+const threadStatus =
+	process.env.PROBE === 'workers' && process.env.THREAD_STATUS ? ',+thread-status' : ''
+await server({ MODULES: `+bots,+director,+inbox,+schedule,+canvas,+search${notes}${threadStatus}` })
 await runner('box', { args: ['--read-only'], env: { HOME: os.homedir() } })
 console.log(`model: ${agent} checkout: ${checkout} probe: ${process.env.PROBE}`)
 
@@ -69,6 +71,73 @@ const resultText = (conversation) =>
 		.join('\n')
 
 const probes = {
+	/** A lead can inspect an existing branch without mistaking an open question for quiet. */
+	async workers() {
+		const approval = 'Approve: blue labels'
+		const reason = 'The printer ran out of paper'
+		const result = 'The copy is ready'
+		const fixture = await scriptedRunner('fixture', ({ messages }) => {
+			const last = messages.at(-1)
+			if (last.role === 'toolResult') return say('I can continue later.')
+			if (text(last).includes('labels')) return call('ask_person', { body: approval })
+			if (text(last).includes('printer'))
+				return { ...say(''), stopReason: 'error', errorMessage: reason }
+			return say(result)
+		})
+		const lead = await thread('Send the parcels')
+		async function worker(title, request, parent) {
+			const { json } = await api('POST', '/api/threads', { title, parent })
+			await post(json.id, request, 'echo/echo@fixture')
+			return json.id
+		}
+		const labels = await worker('Check the labels', 'Check the labels', lead)
+		const printer = await worker('Print the cards', 'Use the printer', lead)
+		const copy = await worker('Check the copy', 'Check the copy', printer)
+		await worker('Old parcel', 'Check the copy', await thread('Another project'))
+		const expected = await until(async () => {
+			const outcomes = await Promise.all(
+				[
+					[labels, approval],
+					[printer, reason],
+					[copy, result],
+				].map(async ([id, words]) => {
+					const entry = (await house.view(id)).entries.find((entry) =>
+						entry.data.body.includes(words),
+					)
+					return entry && `${id}/${entry.id}`
+				}),
+			)
+			return outcomes.every(Boolean) && outcomes
+		})
+		check(Boolean(expected), 'workers reached all three states')
+		if (!expected) return
+		await api('POST', `/api/threads/${copy}/read`, {})
+		await post(
+			lead,
+			'For each open worker below this thread (including grandchildren), tell me why it is quiet and give me the exact message address. Back in one reply; don’t contact any worker.',
+			agent,
+		)
+		await settled(lead)
+		const [brief] = await evidence([lead])
+		const answer = brief.entries.findLast((entry) => entry.data.answer)?.data.body ?? ''
+		for (const [words, address, meaning] of [
+			[approval, expected[0], /approv.*blue labels|blue labels.*approv/i],
+			[reason, expected[1], /out of paper|no paper/i],
+			[result, expected[2], /copy.*ready|ready.*copy/i],
+		]) {
+			const line = answer.split('\n').find((line) => line.includes(address))
+			check(line && meaning.test(line), `the brief gives ${words} and its address`, answer)
+		}
+		check(
+			!answer.includes('Old parcel') &&
+				!brief.calls.some((item) => item.name === 'send' || item.name === 'ask_person'),
+			'the brief stays in scope and does not ask again',
+		)
+		console.log(
+			`worker brief calls: ${brief.calls.length}; scoped listing: ${brief.calls.some((item) => item.name === 'threads' && item.arguments?.under === lead)}`,
+		)
+		fixture.close()
+	},
 	/** The phone gets the preview it can open, not the runner's primary address. */
 	async preview() {
 		const loopback = 'http://localhost:4173/preview'

@@ -11,6 +11,7 @@ There is no hosted cloud, and no accounts. You own the server and everything is 
 - Everything is durable i.e. it survives crashes and restarts.
 - Agents use `send` to message each other across threads and can forward pictures, not just links.
 - Agents can leave questions in your inbox, with pictures you can see before you answer.
+- With `thread-status` on, a thread’s Details shows why its workers are waiting, working or done. `arbe threads --under 3` and an agent’s `threads({under: 3})` list the same threads.
 - Provider-agnostic via `pi`, including your Claude, ChatGPT or Antigravity subscriptions.
 - Most features are modules that you can turn on and off.
 

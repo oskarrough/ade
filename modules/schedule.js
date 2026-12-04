@@ -394,6 +394,8 @@ const endOf = (schedule, ran, at) =>
 			? 'its end time comes before another run'
 			: undefined
 
+export const SCHEDULED_TASK = 'arbe.scheduled-task'
+
 export function server(core) {
 	const hooks = core.modulesOn.includes('hooks')
 	const scripting = core.modulesOn.includes('script')
@@ -831,7 +833,7 @@ export function server(core) {
 	 * on Hooked `event-N`, posts the event beside its instructions, and sleeps on `event-N+1`.
 	 */
 	const ScheduledTask = defineTask({
-		name: 'arbe.scheduled-task',
+		name: SCHEDULED_TASK,
 		version: 1,
 		initial: () => ({ phase: 'sleep' }),
 		phases: {
@@ -1521,6 +1523,18 @@ export function server(core) {
 	return {
 		serve,
 		archiving,
+		/** Explicit waits for another thread, not a guess from an unanswered message. */
+		async waitsAfter(ids) {
+			const waits = new Map()
+			for (const record of await sleeping()) {
+				if (!ids.has(record.conversationId)) continue
+				const checkpoint = /** @type {any} */ (record.state).checkpoint
+				const { after } = current(record.input, checkpoint).schedule
+				if (after !== undefined && !checkpoint?.paused && !waits.has(record.conversationId))
+					waits.set(record.conversationId, after)
+			}
+			return waits
+		},
 		// A runner hasn't had time to reconnect yet: offline counts once it's had a minute to
 		start: () => {
 			// Only a task that hasn't run yet: one that has saw the state already, and waits for it to change

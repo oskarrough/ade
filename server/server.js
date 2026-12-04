@@ -2011,7 +2011,7 @@ const busiest = (statuses) =>
 	STATUSES[Math.max(0, ...statuses.map((status) => STATUSES.indexOf(status)))]
 /**
  * Whatever works right now, from Pi's live tasks: each agent answering, once for every list
- * @returns {Promise<{ thread: number, conversation?: number, runner?: string, row?: string, status: string }[]>}
+ * @returns {Promise<{ thread: number, conversation?: number, runner?: string, row?: string, status: string, since?: number }[]>}
  */
 async function work(threads = undefined) {
 	const tasks = (await harness.inspect(context)).tasks
@@ -2023,7 +2023,8 @@ async function work(threads = undefined) {
 			.map(async ({ record }) => {
 				const task = /** @type {any} */ (record)
 				// A module's own work in a thread, like the director's pick, keeps it working and its Stop in reach
-				if (!runsOnRunner(task.kind)) return { thread: task.conversationId, status: 'working' }
+				if (!runsOnRunner(task.kind))
+					return { thread: task.conversationId, status: 'working', since: record.startedAt }
 				const to = await agentOf(task.input.agent)
 				const on = to?.runner
 				return {
@@ -2031,6 +2032,7 @@ async function work(threads = undefined) {
 					conversation: task.input.agent,
 					row: to && (to.name ?? `${to.model}@${to.runner}`),
 					runner: on,
+					since: record.startedAt,
 					status: on && runners.isOnline(on) ? 'working' : 'blocked',
 				}
 			}),
@@ -2862,6 +2864,11 @@ async function answerStatus(id, facts, seen = new Set()) {
 	)
 }
 
+/** The most recent settled run, even if it said nothing. */
+const latestRun = (trail) =>
+	trail &&
+	latestMessage(trail, ({ data }) => ['answered', 'failed', 'stopped'].includes(data.kind), TRAIL)
+
 /** For a reference to a thread, an answer or failure stays visible after it's been read. */
 async function threadStates(ids) {
 	const jobs = await work(ids)
@@ -2873,13 +2880,7 @@ async function threadStates(ids) {
 				const running = busiest(jobs.filter((job) => job.thread === id).map((job) => job.status))
 				if (running !== 'idle')
 					return /** @type {const} */ ([id, running === 'blocked' ? 'offline' : running])
-				const trail = (await thread(id)).trail
-				const last =
-					trail &&
-					(await back(trail, TRAIL, (step) => {
-						const kind = step.data?.kind
-						return ['answered', 'failed', 'stopped'].includes(kind) && kind
-					}))
+				const last = (await latestRun((await thread(id)).trail))?.data.kind
 				if (last)
 					return /** @type {const} */ ([
 						id,
@@ -4264,6 +4265,8 @@ const core = {
 	threadList,
 	threadRows,
 	threadStates,
+	latestRun,
+	openQuestions: (id, row) => openQuestions?.(id, row),
 	/** For title mentions, pick an open thread first, then the newest of that title. */
 	async titledThreads() {
 		const homes = (await homesOf?.()) ?? {}
@@ -4414,6 +4417,8 @@ const homesOf = hook('homesOf')
 const expand = hook('expand')
 /** With inbox on, a thread's open `ask_person` messages, oldest first */
 const openQuestions = hook('openQuestions')
+core.threadStatusList = hook('threadStatusList')
+core.waitsAfter = hook('waitsAfter')
 /** Each thread with a question no person answered, from the read model's tables: `all(sql, ...params)` answers rows */
 const unanswered = hook('unanswered')
 const spentHooks = modules.flatMap((module) => module.spent ?? [])

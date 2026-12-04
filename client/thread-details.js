@@ -1,6 +1,8 @@
 /** Details and tools for the thread on screen, or the one about to start. */
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
+import { statusReason } from '../modules/thread-status/lines.js'
+import { lasted } from './time.js'
 import { Icon } from './icons.js'
 import { Panes } from './panes.js'
 import { PageTabs, SideToggle } from './side.js'
@@ -10,6 +12,7 @@ import {
 	pauseThread,
 	colorOf,
 	family,
+	feedView,
 	forkedFrom,
 	homeBot,
 	inbox,
@@ -48,8 +51,9 @@ function PieceItem(props) {
 	return html`<${ThreadItem}
 			thread=${() => props.piece.root.thread}
 			state=${() => root().state}
-			note=${() => root().note}
+			note=${() => (props.piece.root.hasReason ? props.piece.root.note : root().note)}
 			statusLabel=${() => root().label}
+			address=${() => props.piece.root.address}
 			count=${hidden}
 			open=${() => props.open}
 			onFold=${(event) => props.onFold(event)}
@@ -61,6 +65,7 @@ function PieceItem(props) {
 					state=${() => member.state}
 					statusLabel=${() => member.label}
 					note=${() => member.note}
+					address=${() => member.address}
 					depth=${() => member.level}
 				/>`}
 		<//>`
@@ -128,6 +133,13 @@ export function DetailsPage(props) {
 					.map(threadOf)
 					.filter(Boolean),
 	)
+	const statusRows = feedView(
+		() =>
+			id() &&
+			others().length &&
+			server().modules.includes('thread-status') &&
+			`thread-status/${id()}`,
+	)
 	/** The inbox's own say on what's unread: only answers you'd read, not the hundreds agents gave each other, which a thread's status counts too. Without an inbox, the status stands. */
 	const unread = (thread) =>
 		server().modules.includes('inbox')
@@ -148,6 +160,7 @@ export function DetailsPage(props) {
 			list.filter((thread) => ids.has(parentOf(thread.id))),
 			(thread) => parentOf(thread.id),
 		)
+		const reasons = new Map(statusRows().map((row) => [row.id, row.reason]))
 		const questions = new Map(
 			inbox
 				.filter((item) => item.kind === 'question')
@@ -155,13 +168,21 @@ export function DetailsPage(props) {
 				.map((item) => [item.thread, item.question]),
 		)
 		const under = (thread, level) => {
+			const reason = reasons.get(thread.id)
 			const state = stateOf(thread)
 			const note =
-				state === 'blocked'
-					? questions.get(thread.id)?.data?.body?.trim().split('\n')[0]
-					: undefined
-			const label =
-				state === 'blocked' && thread.agents.some((agent) => agent.status === 'working')
+				reason && reason.kind !== 'idle'
+					? statusReason(
+							reason,
+							reason.since && (lasted(reason.since) || '<1m'),
+							reason.kind === 'thread' ? threadOf(reason.thread)?.title : undefined,
+						)
+					: state === 'blocked'
+						? questions.get(thread.id)?.data?.body?.trim().split('\n')[0]
+						: undefined
+			const label = reason
+				? undefined
+				: state === 'blocked' && thread.agents.some((agent) => agent.status === 'working')
 					? 'Still working'
 					: level && state === 'working'
 						? 'Working'
@@ -170,9 +191,22 @@ export function DetailsPage(props) {
 				under(child, level + 1),
 			)
 			const visible =
+				reason?.kind === 'thread' ||
 				['working', 'blocked', 'error'].includes(state) ||
 				childrenBelow.some((member) => member.visible)
-			return [{ thread, level, state, note, label, visible }, ...childrenBelow]
+			return [
+				{
+					thread,
+					level,
+					state,
+					note,
+					label,
+					visible,
+					address: reason?.address,
+					hasReason: Boolean(reason),
+				},
+				...childrenBelow,
+			]
 		}
 		return list
 			.filter((thread) => !ids.has(parentOf(thread.id)))
@@ -197,7 +231,7 @@ export function DetailsPage(props) {
 			.sort((a, b) => URGENCY(a.lead.state) - URGENCY(b.lead.state) || b.latest - a.latest)
 	})
 	/** Only the live pieces; the others wait behind All threads */
-	const live = () => pieces().filter((piece) => piece.lead.state !== 'idle')
+	const live = () => pieces().filter((piece) => piece.root.visible || piece.lead.state !== 'idle')
 	/** Pieces opened to show their quiet branches too */
 	const [unfolded, setUnfolded] = createSignal(new Set())
 	const fold = (id) =>

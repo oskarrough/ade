@@ -2,6 +2,7 @@
 import { agentTo, errorLine, unreachable } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { addressOf } from '../client/address.js'
+import { statusLine } from '../modules/thread-status/lines.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
 import os from 'node:os'
@@ -31,7 +32,8 @@ const usage = `arbe [--server url | --house name] <command>
   thread <message> start a thread whose agent works in this shell's folder, and print its link.
                    It runs on a runner on this machine, outside a box, on that runner's default model;
                    opening @s ask those bots instead, as in the page
-  threads          every thread, with its status and agents
+  threads          every thread, with its status and agents; --under N shows why the open threads
+                   below N are waiting, working, or done (thread-status module)
   read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all;
                    read <thread/message>, a message's number alone or its link: that message whole
   trail <thread>   what happened in it, step by step, or only to one --message id
@@ -296,6 +298,17 @@ const commands = {
 	send,
 	thread: start,
 	async threads() {
+		if (flags.under !== undefined) {
+			const under = Number(flags.under)
+			if (!Number.isSafeInteger(under) || under < 1)
+				throw new Error('--under needs a thread number')
+			const { modules } = await api('GET', '/api/server')
+			if (!modules.includes('thread-status'))
+				throw new Error('Turn on thread-status in Settings → Modules on this house')
+			for (const row of await api('GET', `/api/threads/${under}/thread-status`))
+				console.log(statusLine(row))
+			return
+		}
 		for (const thread of await api('GET', '/api/threads'))
 			console.log(
 				`#${thread.id} ${thread.title}  ${thread.status}${thread.agents.length ? `  ${thread.agents.map((agent) => agent.name).join(', ')}` : ''}${thread.parent ? `  child of #${thread.parent}` : ''}`,

@@ -8,7 +8,7 @@ Rex’s [Program Status Protocol](https://www.superlogical.com/rex/docs/build/pr
 
 arbe already speaks that very protocol from its [runners](../../modules/status.js). `threads({})` and `arbe threads` list titles, agents, parent and status. The sidebar has dots and hover cards; the Inbox has human questions. That’s enough to inspect one thread, not to scan a round of delegated work. A hover card that says “running bash” still doesn’t tell you what needs doing.
 
-Let `threads` list just the children of a given thread, with an optional state filter. Give the same short list to Oskar from the lead thread, using the existing thread rows. Show one reason when there’s evidence: the open question’s title, the offline runner, or the failure’s first line. Link to it. Keep “still working” separate from “needs you”: both can be true. Start with those facts, not a new status an agent has to remember to update. The lead bot and Oskar gain first. Medium: a few days across the tool and page.
+Let `threads` list just the children of a given thread, with an optional state filter. Give the same short list to Oskar from the lead thread, using the existing thread rows. Show one reason when there’s evidence: the open question’s title, the offline runner, or the failure’s first line. Link to it. Keep “still working” separate from “needs you”: both can be true. Start with those facts, not a new status an agent has to remember to update. The lead bot and Oskar gain first. Medium: a few days across the tool and page. See [Why workers wait](worker-reasons.md) for the first version.
 
 ## 2. Open the exact message someone pointed at
 

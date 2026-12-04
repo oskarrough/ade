@@ -9,6 +9,7 @@ import { AGENT, exactTo, writtenTo, said, mentioned } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { TITLE_RULES } from './auto-title.js'
 import { addressOf } from '../client/address.js'
+import { statusLine } from './thread-status/lines.js'
 
 // The receipt namespace stays put so a replay still finds a completed send.
 const sendReceipt = 'post'
@@ -267,6 +268,7 @@ export function server(core) {
 		return { at, place: await core.ownCheckout(agent, signal) }
 	}
 
+	const threadStatus = core.modulesOn.includes('thread-status')
 	const threads = defineTool({
 		name: 'threads',
 		description:
@@ -274,6 +276,14 @@ export function server(core) {
 			"With `agent`, read that agent's own work there instead: what it was handed, its tool calls and what they printed, word for word. " +
 			'With `message`, read one message whole. A message is `#141700` in these lines and `141238/141700` (thread/message) in an address.',
 		parameters: obj({
+			...(threadStatus && {
+				under: opt(
+					num({
+						description:
+							'List the open threads below this thread (children and deeper), one line each with why they are waiting, working, or done. Use on its own.',
+					}),
+				),
+			}),
 			thread: opt(
 				union([num(), str()], {
 					description:
@@ -301,6 +311,14 @@ export function server(core) {
 		replay: 'safe',
 		execute: async (input, api) => {
 			const args = /** @type {any} */ (input)
+			if (threadStatus && args.under !== undefined) {
+				if (Object.keys(args).some((key) => key !== 'under'))
+					throw new Error('Use under on its own')
+				const text =
+					(await core.threadStatusList(args.under)).map(statusLine).join('\n') ||
+					'No open threads below it.'
+				return { output: [{ type: 'text', text }] }
+			}
 			if (args.message !== undefined) {
 				const parsed = addressOf(String(args.message))
 				if (!parsed) throw new Error(`${args.message} is no message address`)

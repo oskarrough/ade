@@ -195,6 +195,8 @@ Or `select at, text from arbe_trail where thread_id = 140844 order by id desc li
 
 Modules add routes under their own names. Each of these needs its module on:
 
+`GET /api/threads/:id/thread-status` (and the `thread-status/<id>` feed) answers one `{id, title, reason}` per open descendant, not the thread itself. An archived thread is skipped, but its open descendants are included. `reason.kind` is `question` (with `inbox` on; `address`, `text`, and `working: true` if work continues), `working` (`since`, epoch milliseconds, if known), `offline` (`runner`), `thread` (`thread`, the target of an active `schedule({after})` wait, with `schedule` on), `failed` (`text` and `address` when there is a message), `done` (`text`, `address`) or `idle`. The first line of a message is `text`; every `address` is a `thread/message` address. Reading an answer or failure does not clear it from this list.
+
 ```
 GET    /api/context?runner=name&dir=folder    the skills there; leave out dir for the runner’s folder
 GET    /api/search?q=words                    matching messages across threads, best first
