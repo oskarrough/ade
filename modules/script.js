@@ -1,16 +1,16 @@
 /**
- * A scheduled task's check: a script that runs before each automatic run, with no model, and decides whether the run asks
- * anyone. On by default, with schedule; MODULES=-check turns it off.
+ * A scheduled task's script: it runs before each automatic run, with no model, and decides whether the run posts its
+ * instructions. On by default, with schedule; MODULES=-script turns it off.
  *
- * A check is a Code Mode script, run as the agent the run would ask, on its runner and with its tools. It reads `input`,
- * `{state, runs, now, event?}`, and calls `post(text)` to have this run ask, with `text` beside the task's instructions;
- * `done()` to end the task after this run; and `keep(value)` for the `state` its next run gets. Calling none of them is a
- * quiet run. It may not call `schedule`, so a check can't set tasks that set tasks.
+ * A script is Code Mode, run as the agent the run would ask, on its runner and with its tools. It reads `input`,
+ * `{state, runs, now, event?}`, and calls `post(text)` to have this run post, with `text` beside the task's
+ * instructions; `done()` to end the task after this run; and `keep(value)` for the `state` its next run gets. Calling
+ * none of them is a quiet run. It may not call `schedule`, so a script can't set tasks that set tasks.
  *
- * Each check is a CheckRun task of its own in that agent's conversation, background, so the agent never looks busy and
- * its transcript never shows it. Pi keeps it as it keeps any tool call: a restart replays the calls it finished and
- * hands a call it cut off back as interrupted, which fails the check rather than running anything twice. The scheduled
- * task waits on it and reads what it said (outcomeOf).
+ * Each script run is a ScriptRun task of its own in that agent's conversation, background, so the agent never looks
+ * busy and its transcript never shows it. Pi keeps it as it keeps any tool call: a restart replays the calls it
+ * finished and hands a call it cut off back as interrupted, which fails the run rather than running anything twice.
+ * The scheduled task waits on it and reads what it said (outcomeOf).
  *
  * post, done and keep are Code Mode's `globals`, which pi-durable marks internal: examples/61 pins them, so an upgrade
  * that breaks them fails `pnpm examples`.
@@ -30,33 +30,33 @@ import { finished, errorLine } from '../lib/util.js'
 
 export const on = true
 
-/** The tool a check's script runs through: Code Mode's own, callable only by a check */
-const TOOL = 'scheduled_check'
-/** How long a check may run */
+/** The tool a script runs through: Code Mode's own, callable only by a script run */
+const TOOL = 'scheduled_script'
+/** How long a script may run */
 const DEADLINE = 60_000
 /** The longest script, kept state and posted text */
 export const MOST = 16_384
-/** How much of a check's output its run keeps */
+/** How much of a script's output its run keeps */
 const OUTPUT = 2000
 
-/** What a check said: its post, whether it's done, and the state it kept; the CheckRun's own doc */
+/** What a script said: its post, whether it's done, and the state it kept; the ScriptRun's own doc */
 const Said = defineDoc({
-	kind: 'arbe.check-said',
+	kind: 'arbe.script-said',
 	version: 1,
 	scope: 'task',
 	checkpointWhen: () => false,
 	initial: () => ({}),
 })
 
-/** A check's script call is `check-<CheckRun id>/1`, and every call it makes is under it */
-const callOf = (taskId) => `check-${taskId}`
-const checkOf = (callId) => Number(/^check-(\d+)(?:\/|$)/.exec(callId ?? '')?.[1]) || undefined
+/** A script's call is `script-<ScriptRun id>/1`, and every call it makes is under it */
+const callOf = (taskId) => `script-${taskId}`
+const scriptOf = (callId) => Number(/^script-(\d+)(?:\/|$)/.exec(callId ?? '')?.[1]) || undefined
 
-/** A script's call to one of its own globals, written to its CheckRun's Said doc */
+/** A script's call to one of its own globals, written to its ScriptRun's Said doc */
 const global = (name, write) => ({
 	name,
 	execute: async (args, api, context) => {
-		await api.commit(async (tx) => write(await tx.doc(Said, checkOf(api.callId)), args), context)
+		await api.commit(async (tx) => write(await tx.doc(Said, scriptOf(api.callId)), args), context)
 		return null
 	},
 })
@@ -87,11 +87,11 @@ const source = (code, input) =>
 	].join(String.fromCharCode(10))
 
 /**
- * One check: starts its script as a nested tool call of its own, waits on it, and ends with what it said, `{post?,
+ * One script run: starts the script as a nested tool call of its own, waits on it, and ends with what it said, `{post?,
  * done?, state?, output}`, or `{failed, output}`
  */
-export const CheckRun = defineTask({
-	name: 'arbe.check',
+export const ScriptRun = defineTask({
+	name: 'arbe.script-run',
 	version: 1,
 	initial: () => ({ phase: 'start' }),
 	phases: {
@@ -134,7 +134,7 @@ export const CheckRun = defineTask({
 					.join('\n')
 				const output = [text.trim(), calls].filter(Boolean).join('\n').slice(0, OUTPUT)
 				if (!result || result.isError) {
-					console.error(`scheduled check ${id}:`, text, calls)
+					console.error(`scheduled script ${id}:`, text, calls)
 					const error = /Script error:\n([^\n]*)/.exec(text)?.[1] ?? 'its script failed'
 					return finished('completed', {
 						failed: errorLine(error),
@@ -147,16 +147,16 @@ export const CheckRun = defineTask({
 	abort: (_task, rt, ctx) => rt.commit(() => finished('aborted'), ctx),
 })
 
-/** What a finished CheckRun said, or why it failed */
+/** What a finished ScriptRun said, or why it failed */
 export const outcomeOf = (record) => {
 	const outcome = /** @type {any} */ (record?.state)?.outcome
 	if (outcome?.status === 'completed') return outcome.result
-	if (outcome?.error) console.error('scheduled check:', outcome.error)
-	return { failed: errorLine(outcome?.error ?? 'its check ended without an answer'), output: '' }
+	if (outcome?.error) console.error('scheduled script:', outcome.error)
+	return { failed: errorLine(outcome?.error ?? 'its script ended without an answer'), output: '' }
 }
 
 export function server(core) {
-	// Without scheduled tasks there's nothing to check before
+	// Without scheduled tasks there's nothing to run a script before
 	if (!core.modulesOn.includes('schedule')) return {}
 	const codemode = createCodemodeTool({
 		sandbox: new CodemodeSandbox({ memoryLimitBytes: 64 * 1024 * 1024 }),
@@ -175,26 +175,26 @@ export function server(core) {
 		],
 	})
 	const { constrainedSampling: _, ...rest } = codemode
-	const check = defineTool({
+	const script = defineTool({
 		...rest,
 		name: TOOL,
-		description: "A scheduled task's check; only a check runs it",
+		description: "A scheduled task's script; only a script run runs it",
 		callers: ['tools'],
 		deferred: true,
 	})
 	return {
 		extension: defineExtension({
-			name: 'arbe.check',
-			tools: [check],
-			tasks: [CheckRun],
+			name: 'arbe.script',
+			tools: [script],
+			tasks: [ScriptRun],
 			hooks: [
 				hook(ToolTask, {
 					beforeTool: (call) => {
 						const parent = call.parent?.callId
-						if (call.name === TOOL && !(parent && checkOf(parent) && !parent.includes('/')))
-							return { block: 'Only a scheduled task runs its check' }
-						if (call.name === 'schedule' && checkOf(parent))
-							return { block: "A check can't schedule tasks" }
+						if (call.name === TOOL && !(parent && scriptOf(parent) && !parent.includes('/')))
+							return { block: 'Only a scheduled task runs its script' }
+						if (call.name === 'schedule' && scriptOf(parent))
+							return { block: "A script can't schedule tasks" }
 						return {}
 					},
 				}),

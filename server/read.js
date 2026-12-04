@@ -34,7 +34,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { stepText } from '../lib/util.js'
 
 /** The projector's logic: raise it with any change to what a row holds, so `projection.version` names what wrote the file */
-const LOGIC = 5
+const LOGIC = 6
 /** The one version of Pi's tables this reads */
 const PI_SCHEMA = 2
 const DAY = 86_400_000
@@ -308,7 +308,7 @@ const USAGE = 'arbe.usage'
 const DELIVER = 'arbe.deliver'
 const ADMIT = 'arbe.admit'
 const GENERATION = 'pi.generation'
-const SCHEDULED = ['arbe.scheduled-task', 'arbe.wake']
+const SCHEDULED = ['arbe.scheduled-task']
 
 /** A message's kind, from what its entry alone says */
 const kindOf = (data) =>
@@ -320,7 +320,7 @@ const kindOf = (data) =>
 				? 'question'
 				: data.withdraws !== undefined
 					? 'withdrew'
-					: data.scheduledTask || data.wake
+					: data.scheduledTask
 						? 'scheduled'
 						: data.from || data.posted || data.conversation
 							? 'posted'
@@ -494,7 +494,7 @@ function projector(db) {
 			data.images?.length ?? 0,
 			data.from ?? null,
 			runId,
-			data.scheduledTask ?? data.wake ?? null,
+			data.scheduledTask ?? null,
 			data.picked ?? null,
 		)
 		// A message seen again changes nothing: its asks may since be the director's
@@ -743,7 +743,6 @@ function projector(db) {
 		[ADMIT]: admit,
 		[GENERATION]: turn,
 		[SCHEDULED[0]]: schedule,
-		[SCHEDULED[1]]: schedule,
 	}
 
 	/**

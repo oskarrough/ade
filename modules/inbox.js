@@ -68,7 +68,7 @@ export function server(core) {
 			if (saved) return saved.result
 			const { thread, key } = await core.home(api.conversationId)
 			const author = writtenTo(await core.agentOf(api.conversationId, key))
-			/** The messages this turn answers, so a task its own turn set doesn't wake on its question */
+			/** The messages this turn answers, so a task its own turn set doesn't run on its question */
 			const held = await core.heldNow(api.conversationId)
 			const { words, images } = await core.shown(
 				api.conversationId,

@@ -198,7 +198,7 @@ export function server(core) {
 			const placing = await checkout(args.checkout, fresh, to, api.conversationId, key, signal)
 			const content = { body: words, ...(images ? { images } : {}) }
 			const title = fresh ? args.title?.trim() || defaultTitle(words) : ''
-			/** The messages this turn answers, on the new thread's `created` step, so a task its turns serve never wakes on it */
+			/** The messages this turn answers, on the new thread's `created` step, so a task its turns serve never runs on it */
 			const held = fresh ? await core.heldNow(api.conversationId) : []
 			return core.once(`${sendReceipt} ${api.taskId}`, sendReceipt, async (tx) => {
 				signal?.throwIfAborted()

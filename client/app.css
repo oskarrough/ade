@@ -1778,8 +1778,8 @@ button.note-toggle {
 		}
 	}
 
-	/* What the opened run's check printed. */
-	> .check-output {
+	/* What the opened run's script printed. */
+	> .script-output {
 		margin: var(--space-1) var(--space-2) 0;
 		max-height: 10lh;
 		overflow: auto;
@@ -1789,8 +1789,8 @@ button.note-toggle {
 		white-space: pre-wrap;
 	}
 
-	/* A check, folded until you want one: a script box like the instructions, in code's type. */
-	> .check {
+	/* A script, folded until you want one: a box like the instructions, in code's type. */
+	> .script {
 		margin: var(--space-3) var(--space-2) 0;
 
 		> summary {

@@ -125,7 +125,7 @@ const whenOf = (task) =>
 		: [
 				task.at === undefined ? '' : countdown(task.at),
 				repeatOf(task.schedule),
-				task.check ? 'checks first' : '',
+				task.script ? 'runs a script first' : '',
 			]
 				.filter(Boolean)
 				.join(', ')
@@ -201,14 +201,14 @@ function OfflineRunner(props) {
 	`
 }
 
-/** A run that asked no one, in words: skipped and why, its check quiet, or its check failed and why; else nothing */
+/** A run that asked no one, in words: skipped and why, its script quiet, or its script failed and why; else nothing */
 const unasked = (run) =>
 	run.skipped
 		? `skipped at ${runLabel(run.at)}: ${run.skipped}`
-		: run.checked
-			? `checked at ${runLabel(run.at)}, quiet${run.checked > 1 ? ` ${run.checked} times running` : ''}`
+		: run.quiet
+			? `quiet at ${runLabel(run.at)}${run.quiet > 1 ? `, ${run.quiet} times running` : ''}`
 			: run.failed
-				? `check failed at ${runLabel(run.at)}: ${run.failed}`
+				? `script failed at ${runLabel(run.at)}: ${run.failed}`
 				: ''
 
 /** Its last run: when, opening the message it posted; or that it asked no one, and why */
@@ -340,7 +340,7 @@ const WAITS = {
 
 /** When it runs next, for a timetable's column: in 12m within the hour, then 09:00 or Tue 09:00; paused, or what it waits for */
 const nextOf = (task) => {
-	if (task.pausedByFailure) return 'check failed'
+	if (task.pausedByFailure) return 'script failed'
 	if (task.paused) return 'paused'
 	const { schedule } = task
 	if (task.at === undefined) {
@@ -691,8 +691,8 @@ function TaskForm(props) {
 	const initial = props.form
 	const { task } = initial
 	const hooks = () => server().modules.includes('hooks')
-	const checks = () => server().modules.includes('check') || Boolean(task?.check)
-	/** The quiet or failed run whose check output shows under the timeline */
+	const scripts = () => server().modules.includes('script') || Boolean(task?.script)
+	/** The quiet or failed run whose script output shows under the timeline */
 	const [shown, setShown] = createSignal(null)
 	const agentTask = task?.agent !== undefined
 	const [place, setPlace] = createSignal(initial.place)
@@ -829,7 +829,7 @@ function TaskForm(props) {
 		const fields = new FormData(event.currentTarget)
 		const { bot, thread } = destination()
 		const instructions = String(fields.get('instructions') ?? '')
-		const check = String(fields.get('check') ?? '')
+		const script = String(fields.get('script') ?? '')
 		const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 		// An edit sends only what changed; where it runs stays
 		const body = task
@@ -839,7 +839,7 @@ function TaskForm(props) {
 					...(!same(who(), initial.who) && { recipients: who() }),
 					...(task.to && !same(chosen(), task.to) && { to: chosen() }),
 					...(retimed() && when()),
-					...(checks() && check !== (task.check ?? '') && { check }),
+					...(scripts() && script !== (task.script ?? '') && { script }),
 				}
 			: {
 					key: requestKey(),
@@ -850,7 +850,7 @@ function TaskForm(props) {
 							? { thread, recipients: who() }
 							: { to: chosen() }),
 					...when(),
-					...(checks() && check && { check }),
+					...(scripts() && script && { script }),
 				}
 		setSaving(true)
 		try {
@@ -1067,15 +1067,15 @@ function TaskForm(props) {
 						>${(run) =>
 							run.skipped
 								? html`<s class="ran">${`${runLabel(run.at, zone)} skipped: ${run.skipped}`}</s>`
-								: run.checked || run.failed
+								: run.quiet || run.failed
 									? html`<button
 											type="button"
-											class=${{ ran: true, quiet: Boolean(run.checked), failed: Boolean(run.failed) }}
+											class=${{ ran: true, quiet: Boolean(run.quiet), failed: Boolean(run.failed) }}
 											aria-pressed=${() => String(shown() === run)}
-											title=${run.failed ? `Its check failed: ${run.failed}` : 'Its check ran and asked no one'}
+											title=${run.failed ? `Its script failed: ${run.failed}` : 'Its script ran and posted nothing'}
 											onClick=${(_event) => setShown((was) => (was === run ? null : run))}
 										>
-											${`${runLabel(run.at, zone)} ${run.failed ? 'failed' : `quiet${run.checked > 1 ? ` ×${run.checked}` : ''}`}`}
+											${`${runLabel(run.at, zone)} ${run.failed ? 'failed' : `quiet${run.quiet > 1 ? ` ×${run.quiet}` : ''}`}`}
 										</button>`
 									: html`<a
 											class="ran"
@@ -1100,27 +1100,27 @@ function TaskForm(props) {
 				</p>
 			<//>
 			<${Show} when=${shown}>
-				<pre class="check-output">
+				<pre class="script-output">
 ${() =>
 	[shown().failed, shown().output || 'It printed nothing.'].filter(Boolean).join(NEWLINE)}</pre>
 			<//>
-			<${Show} when=${checks}>
-				<details class="check" open=${Boolean(task?.check)}>
-					<summary>Check first</summary>
+			<${Show} when=${scripts}>
+				<details class="script" open=${Boolean(task?.script)}>
+					<summary>Script first</summary>
 					<textarea
 						class="code"
-						name="check"
+						name="script"
 						rows="6"
 						spellcheck="false"
-						aria-label="Check"
+						aria-label="Script"
 						disabled=${() => place() === 'new' && !agentTask}
-						placeholder="A script that runs before each automatic run, with no model. post(text) asks, done() ends the task, keep(value) is input.state next time; nothing, and the run stays quiet."
-						value=${task?.check ?? ''}
+						placeholder="Runs before each automatic run, with no model. post(text) posts the instructions, done() ends the task, keep(value) is input.state next time; nothing, and nothing is posted."
+						value=${task?.script ?? ''}
 					></textarea>
 					<small class="mute"
 						>${() =>
 							place() === 'new' && !agentTask
-								? 'A task that starts a new thread each run has no agent to check as.'
+								? 'A task that starts a new thread each run has no agent to run a script as.'
 								: 'It runs as the agent the run asks, on its runner, with its tools.'}</small
 					>
 				</details>
@@ -1265,11 +1265,11 @@ export function ScheduledTaskSet(props) {
 			args.until === undefined ? '' : `until ${settled.until ? dated(settled.until) : args.until}`,
 			args.count === undefined
 				? ''
-				: `stopping after ${args.count === 1 ? 'its first' : args.count} ${args.check ? 'check' : 'run'}${args.count > 1 ? 's' : ''}`,
+				: `stopping after ${args.count === 1 ? 'its first' : args.count} ${args.script ? 'script run' : 'run'}${args.count > 1 ? 's' : ''}`,
 		]
 		const when = [calledWhen(args, settled), ...ends].filter(Boolean).join(', ')
-		return args.check
-			? `${who()} will run a check ${when}, and come back only if it finds something`
+		return args.script
+			? `${who()} will run a script ${when}, and come back only if it finds something`
 			: `${who()} will come back ${when}`
 	}
 	const instructions = () => props.step.args.instructions
@@ -1356,7 +1356,7 @@ const calledWhen = (args, settled) => {
 }
 
 /** A scheduled task's run, back in the thread: one quiet folded line, read as the note it is, to the agent from itself
- * or from whoever set it; opened, the whole instructions, what an outside event brought and what its check found */
+ * or from whoever set it; opened, the whole instructions, what an outside event brought and what its script found */
 export const ScheduledRun = (props) => {
 	const author = () => props.data.author
 	const own = () => props.data.conversation !== undefined
@@ -1386,8 +1386,8 @@ export const ScheduledRun = (props) => {
 							].join(NEWLINE)}
 					</p>
 				<//>
-				<${Show} when=${() => props.data.checked}>
-					<p class="outside">${() => `its check found:${NEWLINE}${props.data.checked}`}</p>
+				<${Show} when=${() => props.data.found}>
+					<p class="outside">${() => `its script found:${NEWLINE}${props.data.found}`}</p>
 				<//>
 			</div>
 		<//>

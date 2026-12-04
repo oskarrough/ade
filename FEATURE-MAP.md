@@ -123,10 +123,10 @@ modules/                 one file each, or a folder with its server.js and clien
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
   inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
-  schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (asleep, wakeAt, endOf,
-                         onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, happen, already, runner, uninvited,
-                         entryStored, pending, taskForChange, cancel, control, checkerKey, tellPaused, checkOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `checked` phase; serve
-  check.js               a scheduled task's check: CheckRun, Said doc, the `scheduled_check` tool (Code Mode with post, done
+  schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
+                         onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, signalHappened, already, runner, uninvited,
+                         entryStored, pending, taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve
+  script.js              a scheduled task's script: ScriptRun, Said doc, the `scheduled_script` tool (Code Mode with post, done
                          and keep as globals), outcomeOf, the hook that keeps it from `schedule`
   hooks.js               outside events for scheduled tasks: Hook doc, issue, webhook, admit, PROBES, RATE, github,
                          fact, SHAPES, LIFETIME, GENERATION, stale; serve
@@ -266,7 +266,7 @@ Where a feature lives:
 - Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
 - Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
-- Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/check.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
+- Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
 - Threads side by side: client server.js followThread/besideKey/openBeside, `columns`.
 - Menus on rows, the title pill and messages: menu.js withMenu (the popover, or desktop.js desktopMenu in arbe desktop), thread-list.js threadMenu (a bot's home's too, the same on its row, title and Cmd-K), thread.js messageMenu.
@@ -295,4 +295,4 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Tool calls: run.js `Turn`, `Exchange`, `Step`, `Call`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
 - Composer: composer.js `Composer`, `.thread form`, `.bar`, `.icon`, `.pick`, `.stop`, `ul.images`.
 - Small parts: sure.js `Sure`, busy.js `Busy`, notice.js `Notice`, dot.js `Dot`, edit-in-place.js `EditInPlace`.
-- House events: lib/util.js EVENTS, eventText; schedule.js `when` (startOf, happen, inScope, ownRun, houseWide, happenedKey); server.js `events` feed view (heardRunner, inEvents) and the startup conversion of old `when` (oldWhens); cli.js events; inbox.js's `asked` trail step.
+- House events: lib/util.js EVENTS, eventText; schedule.js `when` (startOf, signalHappened, inScope, ownRun, houseWide, happenedKey); server.js `events` feed view (heardRunner, inEvents) and the startup conversions of old `when` (oldWhens) and checks to scripts (convertScripts); cli.js events; inbox.js's `asked` trail step.

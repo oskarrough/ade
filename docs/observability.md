@@ -9,9 +9,9 @@ As of December 2026:
 | Source                                                | What it holds                                                                                                                          | Who can ask it                                                            | Twice, or nowhere                                                                                                                  |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Pi's entries                                          | The truth: every message, model call (model, tokens, cost, time, why it stopped) and tool call (tool, failed, time), whole transcripts | One conversation at a time, through the API                               | Images were stored three times over, until they were kept once                                                                     |
-| Pi's tasks                                            | Turns, tool runs, deliveries, checks, scheduled tasks: status and times                                                                | Nobody directly                                                           |                                                                                                                                    |
+| Pi's tasks                                            | Turns, tool runs, deliveries, scripts, scheduled tasks: status and times                                                               | Nobody directly                                                           |                                                                                                                                    |
 | The `arbe_` tables                                    | The house worked out from Pi: threads, messages, runs, turns, spend per model call, tool calls, trail, schedules                       | The thread list, search, `house`; anyone with `sqlite3`                   |                                                                                                                                    |
-| The trail                                             | Some 27 kinds of step: runs, posts, questions closed, tasks fired and checked, director picks, thread and bot life                     | One thread at a time: `arbe trail` and the API; all of it through `house` | Run steps repeat `arbe_runs`                                                                                                       |
+| The trail                                             | Some 27 kinds of step: runs, posts, questions closed, tasks fired and their scripts run, director picks, thread and bot life           | One thread at a time: `arbe trail` and the API; all of it through `house` | Run steps repeat `arbe_runs`                                                                                                       |
 | Usage                                                 | Spend by thread, model, day                                                                                                            | The Usage panel                                                           | Keeps its own copy of every model call in memory, a second projection of what `arbe_spend` has; Pi keeps a third, per conversation |
 | Search, recap, memory lines                           | Words, summaries                                                                                                                       | Agents, a thread at a time                                                |                                                                                                                                    |
 | Inbox                                                 | Questions open now                                                                                                                     | Everyone                                                                  | Their history is only in the trail                                                                                                 |
@@ -38,10 +38,10 @@ flowchart TD
   spans & events & facts --> views["house_ views: threads, runs, questions, tool calls, days"]
   views --> tool["the house tool: any agent, so you ask in chat"]
   views --> api["GET /api/house: you, any client"]
-  views --> doctor["the doctor: a scheduled task's check"]
+  views --> doctor["the doctor: a scheduled task's script"]
 ```
 
-The doctor needs nothing new. A scheduled task's check already runs a script with no model and asks no one unless it posts, so a check that runs house queries is a regular check-up:
+The doctor needs nothing new. A scheduled task's script already runs with no model and posts nothing unless it finds something, so a script that runs house queries is a regular check-up:
 
 ```js
 // every 2h in a lead's home; posts only when something is wrong
@@ -78,7 +78,7 @@ Taken from a lead bot's home, weighted to diagnosis, and answered from a copy of
 7. Did runs get slower? From 2 to 3 December, Astra went from 29 to 170 seconds a run and Sol from 57 to 235, both making more tool calls per run; Opus and Luna got faster.
 8. What does a day cost? $294, $249 and $197 at list price on 1, 2 and 3 December; 45% of the last in the lead's home thread.
 9. How many runs at once? 16 at the peak, against a lead's aim of six workers.
-10. Which check runs most without asking? One every two minutes: 420 quiet checks, 32 runs.
+10. Which script runs most without posting? One every two minutes: 420 quiet runs, 32 posted.
 11. What changed after the last restart or update? Can't tell: no restart or version is recorded anywhere but the log file.
 12. What landed, and whose work was sent back? Can't tell: messages mention commits, but nothing records a push or a review's verdict.
 

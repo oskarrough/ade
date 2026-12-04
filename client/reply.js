@@ -12,6 +12,5 @@ export const isReply = (data) =>
 		data.conversation ||
 		data.waitingOnPerson ||
 		data.scheduledTask ||
-		data.wake ||
 		data.stopped
 	)

@@ -1,6 +1,6 @@
 /**
  * MODULES=+schedule: a thread answers the thread that started it every time its agent finishes, not only on the turn
- * that held the question. After a first answer, a turn woken only by its own scheduled task still reports back; once a
+ * that held the question. After a first answer, a turn started only by its own scheduled task still reports back; once a
  * person asks in the child, the child's answers stay there.
  */
 import {

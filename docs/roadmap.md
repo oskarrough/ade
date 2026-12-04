@@ -46,9 +46,9 @@ The test: a friend gets the install instructions and their data file and gets ru
 
 No hosted pilot. Hosting versus audience comes back up only if people still won't set up a server once it's easy.
 
-## Waking a thread
+## Scheduled tasks
 
-One primitive: wake a thread when something happens, without anyone posting to it, built on Pi Durable's stored sleeps and signals. Three triggers. A time: an agent scheduling itself ("check CI in 5 minutes") or a recurring routine. Another thread finishing: a review that opens once its fix lands, the dependency idea from Vercel Board. An outside event, the last and optional piece: a push or an email, with MCP Events one possible source. arbe's scheduler is the reference to port from.
+One primitive: post instructions into a thread when something happens, without anyone writing them then, built on Pi Durable's stored sleeps and signals. Three triggers. A time: an agent scheduling itself ("check CI in 5 minutes") or a recurring routine. Another thread finishing: a review that opens once its fix lands, the dependency idea from Vercel Board. An outside event, the last and optional piece: a push or an email, with MCP Events one possible source. arbe's scheduler is the reference to port from.
 
 All three have landed. A time and another thread finishing are the `schedule` module: `schedule({instructions, in, every, repeat, time})`, a background stored sleep per scheduled task that posts the instructions back to its agent, by the clock if asked, survives restarts and Stop, and shows above the composer with pause and × ; a person sets one from the Scheduled tasks list. `schedule({after: N, instructions})` sleeps on a signal the module sends once thread N has no work left, when the server hears that thread's last work task end, archived or not, and on start; it fires at once if N is already idle. Outside events are the `hooks` module, off by default and never published.
 

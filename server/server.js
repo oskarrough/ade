@@ -157,7 +157,7 @@ const startedCommit = existsSync(path.join(root, '.git'))
  * @property {true} [posted]  A bot's own message in a thread it's in, or opens, with its send tool: an agent's, as its answers are.
  * @property {number} [scheduledTask]  The scheduled task that posted it, when its time came: an agent's own instructions
  *   back to it, or a person's, as they set them.
- * @property {string} [checked]  What that task's check found before the run, which the agent reads beside the instructions.
+ * @property {string} [found]  What that task's script found before the run, which the agent reads beside the instructions.
  * @property {true} [error]  The agent gave no answer.
  * @property {true} [stopped]  Its author pressed Stop while the thread was working; the body says `stopped`.
  * @typedef {{ name: string, conversation: import("@earendil-works/pi-durable").ConversationId, to: To | null, status: string, contextWindow?: number, visiting?: true }} Agent  An agent or bot, as a thread view shows it; `visiting`, a bot an @mention asked that isn't a member.
@@ -462,6 +462,172 @@ if (questionsByThread) {
 	console.log(
 		`converted questions to stay open until answered or dismissed, several to a thread; the store as it was is in ${backup}`,
 	)
+}
+
+/**
+ * A store from before a scheduled task's check was called its script: the task's `check`, its quiet runs' `checked`,
+ * the message a check posted's `checked`, the trail's `checked` step and the fired step's `check`, and the check's own
+ * task and doc kinds. They're its `script`, `quiet`, `found`, `script-ran` and `script`, and `arbe.script-run` and
+ * `arbe.script-said`, now. Converted before the store opens, under its lock and in one transaction, after a copy of
+ * the store goes beside it (`convertScripts`). A script cut off by this one restart, or queued for it, fails once as
+ * `scheduled_check` not being there, as a cut-off script always fails; its task goes on.
+ */
+const oldScripts = String.raw`select 1 from tasks where kind in ('"arbe.check"') or (kind = '"pi.tool"' and status != 'terminal' and json_type(record, '$.state.checkpoint.arguments.check') = 'text' and json_type(record, '$.state.checkpoint.arguments.instructions') = 'text') or (kind = '"arbe.scheduled-task"' and (record -> '$.input.check' is not null or record -> '$.state.checkpoint.check' is not null or record -> '$.state.checkpoint.checks' is not null or record ->> '$.state.checkpoint.phase' = 'checked' or exists (select 1 from json_each(record, '$.state.checkpoint.runs') where value -> '$.checked' is not null))) union all select 1 from documents where kind = '"arbe.check-said"' union all select 1 from document_revisions r join documents d on d.id = r.document_id where d.kind in ('"arbe.thread"', '"pi.agent"') and (instr(coalesce(r.content ->> '$.tools', ''), 'scheduled_check') > 0 or instr(coalesce(r.content ->> '$.modelTools', ''), 'scheduled_check') > 0) union all select 1 from entries where record ->> '$.kind' in ('arbe.message', 'arbe.trail') and (record -> '$.data.checked' is not null or record ->> '$.data.kind' = 'checked' or (record ->> '$.data.kind' = 'fired' and record -> '$.data.check' is not null)) limit 1`
+const scriptsAsChecks = (() => {
+	if (!existsSync(file)) return false
+	const db = new DatabaseSync(file, { readOnly: true })
+	try {
+		return Boolean(db.prepare(oldScripts).get())
+	} catch (error) {
+		if (/no such table/.test(error.message)) return false
+		throw error
+	} finally {
+		db.close()
+	}
+})()
+if (scriptsAsChecks) {
+	const backup = [`${file}.before-scripts`, `${file}.before-scripts-${Date.now()}`].find(
+		(name) => !existsSync(name),
+	)
+	const db = new DatabaseSync(file)
+	try {
+		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
+		unconverted ??= backup
+		db.exec('begin immediate')
+		try {
+			const counts = convertScripts(db)
+			db.exec('commit')
+			console.log(
+				`converted scheduled tasks' checks to scripts (${Object.entries(counts)
+					.map(([what, count]) => `${count} ${what}`)
+					.join(', ')}); the store as it was is in ${backup}`,
+			)
+		} catch (error) {
+			db.exec('rollback')
+			throw error
+		}
+	} finally {
+		db.close()
+	}
+}
+
+/** A checkpoint's own names, and those of the one it sleeps on next while its script runs */
+function scriptCheckpoint(checkpoint) {
+	if (!checkpoint || typeof checkpoint !== 'object') return checkpoint
+	const { check, checks, checking, ...rest } = checkpoint
+	const next = {
+		...rest,
+		...(check !== undefined ? { script: check } : {}),
+		...(checks !== undefined ? { scriptRuns: checks } : {}),
+		...(checking !== undefined ? { scriptRun: checking } : {}),
+	}
+	if (next.phase === 'checked') next.phase = 'scripted'
+	if (Array.isArray(next.runs))
+		next.runs = next.runs.map(({ checked, ...run }) =>
+			checked === undefined ? run : { ...run, quiet: checked },
+		)
+	if (next.then?.sleep) next.then = { ...next.then, sleep: scriptCheckpoint(next.then.sleep) }
+	return next
+}
+
+/** Renames a check's every stored name to a script's, in tasks, docs, messages and trail steps; says how many of each */
+function convertScripts(db) {
+	const counts = {
+		tasks: 0,
+		'schedule calls': 0,
+		'tool lists': 0,
+		'script runs': 0,
+		docs: 0,
+		messages: 0,
+		'trail steps': 0,
+	}
+	const update = db.prepare('update tasks set kind = ?, record = ? where id = ?')
+	for (const { id, record } of db
+		.prepare(`select id, record from tasks where kind = '"arbe.scheduled-task"'`)
+		.all()) {
+		const task = JSON.parse(String(record))
+		const before = JSON.stringify(task)
+		if (task.input?.check !== undefined) {
+			const { check, ...input } = task.input
+			task.input = { ...input, script: check }
+		}
+		if (task.state?.checkpoint) task.state.checkpoint = scriptCheckpoint(task.state.checkpoint)
+		const after = JSON.stringify(task)
+		if (after === before) continue
+		update.run('"arbe.scheduled-task"', after, id)
+		counts.tasks++
+	}
+	// A `schedule` call cut off mid-run runs again from the arguments it checked, which said `check`; one not yet
+	// started is checked again, and its old `check` refused, so the agent hears it
+	counts['schedule calls'] = Number(
+		db
+			.prepare(
+				`update tasks set record = json_set(json_remove(record, '$.state.checkpoint.arguments.check'), '$.state.checkpoint.arguments.script', json_extract(record, '$.state.checkpoint.arguments.check')) where kind = '"pi.tool"' and status != 'terminal' and json_type(record, '$.state.checkpoint.arguments.check') = 'text' and json_type(record, '$.state.checkpoint.arguments.instructions') = 'text'`,
+			)
+			.run().changes,
+	)
+	// Tool lists that name the script's tool, as allowed or held back, name it as it's called now
+	const settings = db.prepare(
+		`select r.document_id, r.seq, r.content from document_revisions r join documents d on d.id = r.document_id
+		where d.kind in ('"arbe.thread"', '"pi.agent"') and instr(r.content, 'scheduled_check') > 0`,
+	)
+	const rename = (name) =>
+		/^[+-]?scheduled_check$/.test(name) ? name.replace('check', 'script') : name
+	const save = db.prepare(
+		'update document_revisions set content = ? where document_id = ? and seq = ?',
+	)
+	for (const { document_id, seq, content } of settings.all()) {
+		const doc = JSON.parse(String(content))
+		for (const key of ['tools', 'modelTools']) {
+			const list = doc[key]
+			if (Array.isArray(list)) doc[key] = list.map(rename)
+			else {
+				if (Array.isArray(list?.remove)) list.remove = list.remove.map(rename)
+				if (Array.isArray(list?.add)) list.add = list.add.map(rename)
+			}
+		}
+		const after = JSON.stringify(doc)
+		if (after === String(content)) continue
+		save.run(after, document_id, seq)
+		counts['tool lists']++
+	}
+	counts['script runs'] = Number(
+		db
+			.prepare(
+				`update tasks set kind = '"arbe.script-run"', record = json_set(record, '$.kind', 'arbe.script-run') where kind = '"arbe.check"'`,
+			)
+			.run().changes,
+	)
+	counts.docs = Number(
+		db
+			.prepare(
+				`update documents set kind = '"arbe.script-said"', record = json_set(record, '$.kind', 'arbe.script-said') where kind = '"arbe.check-said"'`,
+			)
+			.run().changes,
+	)
+	counts.messages = Number(
+		db
+			.prepare(
+				`update entries set record = json_remove(json_set(record, '$.data.found', json_extract(record, '$.data.checked')), '$.data.checked') where record ->> '$.kind' = 'arbe.message' and record -> '$.data.checked' is not null`,
+			)
+			.run().changes,
+	)
+	counts['trail steps'] =
+		Number(
+			db
+				.prepare(
+					`update entries set record = json_set(record, '$.data.kind', 'script-ran') where record ->> '$.kind' = 'arbe.trail' and record ->> '$.data.kind' = 'checked'`,
+				)
+				.run().changes,
+		) +
+		Number(
+			db
+				.prepare(
+					`update entries set record = json_remove(json_set(record, '$.data.script', json_extract(record, '$.data.check')), '$.data.check') where record ->> '$.kind' = 'arbe.trail' and record ->> '$.data.kind' = 'fired' and record -> '$.data.check' is not null`,
+				)
+				.run().changes,
+		)
+	return counts
 }
 
 const sendToWorker =
@@ -2460,10 +2626,10 @@ async function outcome(threadId, agent, settled, mine) {
 	/** Its own scheduled tasks and the answers its posts got back: work it set going for whoever asked it last */
 	const ownWork = (entry) =>
 		writtenBy(entry.data) === agent || Boolean(entry.data.from && entry.data.re)
-	const woke = held.filter(asksIt)
-	/** A turn only its own work woke answers the parent too, when the parent's post is still the newest that asked it */
+	const asked = held.filter(asksIt)
+	/** A turn only its own work started answers the parent too, when the parent's post is still the newest that asked it */
 	const carried =
-		!posts.length && parent && woke.length && woke.every(ownWork)
+		!posts.length && parent && asked.length && asked.every(ownWork)
 			? (
 					await messages(threadId, {
 						before: Math.min(...held.map((entry) => entry.id)),
@@ -4177,6 +4343,13 @@ if ('invites' in settings.config || 'ownerLogins' in settings.config) {
 	copyFileSync(settings.file, `${settings.file}.before-invites-only`)
 	delete settings.config.invites
 	delete settings.config.ownerLogins
+	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
+}
+// The check module is the script module now: a list that names it names script, once, with the file as it was beside it
+const renamedModule = (name) => name.replace(/^([+-]?)check$/, '$1script')
+if (settings.config.modules?.some?.((name) => renamedModule(name) !== name)) {
+	copyFileSync(settings.file, `${settings.file}.before-scripts`)
+	settings.config.modules = settings.config.modules.map(renamedModule)
 	writeFileSync(settings.file, `${JSON.stringify(settings.config, null, '\t')}\n`)
 }
 core.config = settings.config

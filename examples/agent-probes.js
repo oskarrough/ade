@@ -294,6 +294,38 @@ const probes = {
 			'tells the person it is set',
 		)
 	},
+	/** A watch that should cost no model turn until something's wrong gets a script, the first time */
+	async script() {
+		const id = await thread('Build')
+		await post(
+			id,
+			"Every 15 minutes, look at https://ci.example.com/status.json and tell me here only when its `state` is `failed`. Don't spend a model turn when it's fine.",
+			agent,
+		)
+		// Its turn may end with no answer once the task is set, which is fine here
+		await until(
+			async () => (await api('GET', `/api/threads/${id}/schedule`)).json.length,
+			240000,
+			1000,
+		)
+		await settled(id, 0)
+		const [result] = await evidence([id])
+		const errors = failures(Object.values(result.conversations)[0])
+		const calls = result.calls.filter((call) => call.name === 'schedule')
+		const args = calls.at(-1)?.arguments ?? {}
+		// The old text called the script `check`, so an old revision is scored by the same rule
+		const script = args.script ?? args.check ?? ''
+		check(
+			args.every !== undefined && /\bpost\(/.test(script),
+			'every, with a script that posts',
+			JSON.stringify(args),
+		)
+		check(
+			errors === 0 && calls.length === 1,
+			'first time, no failed call',
+			`${errors} errors, ${calls.length} calls`,
+		)
+	},
 	/** Two boxes, a joined arrow and a move, with nothing refused or skipped */
 	async canvas() {
 		const id = await thread('Board')

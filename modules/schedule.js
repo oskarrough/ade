@@ -29,20 +29,20 @@
  * true already on set or on start, the task runs at once (already). A task `when` a house event happens (lib/util.js
  * EVENTS) sleeps on Happened `happened`, then `happened-N` (happenedKey), and runs with the event beside its
  * instructions, once, or again each time with `count` or `until`. `{event, thread}` is one thread, `{event, under}` a
- * thread and every thread below it, neither the whole house, which only a task with a check may wait for, so no model
- * turn is spent until the check finds something; `{event, runner}` a runner coming online or going offline, which is
- * also a state, run at once if it holds. A task never wakes on what its own runs did (ownRun). Nothing polls: the
- * server tells the module (ended, runner, entryStored) and happen signals the tasks whose trigger that makes true.
+ * thread and every thread below it, neither the whole house, which only a task with a script may wait for, so no model
+ * turn is spent until the script finds something; `{event, runner}` a runner coming online or going offline, which is
+ * also a state, run at once if it holds. A task never runs on what its own runs did (ownRun). Nothing polls: the
+ * server tells the module (ended, runner, entryStored) and signalHappened signals the tasks whose trigger that makes true.
  * With hooks on, one `on` an outside event (hooks.js) sleeps on its next Hooked signal and posts each event beside its
  * instructions as `event`, which the agent reads as outside data.
  *
  * A run, or a run skipped, is a step in its thread's
  * trail; every change tells every page (`schedule` changed). Archiving a thread cancels its tasks.
  *
- * With check on, as it is by default, a task may carry a `check` (check.js): an automatic run waits on the check first,
- * as the agent the run asks, and posts only if the check said `post`, with what it found beside the
- * instructions (`checked`). A quiet check is a run too, counted toward `count`, kept among its runs (quiet ones in a
- * row as one) and in the trail; one that fails is kept with why, and STRIKES in a row pause the task with a note.
+ * With script on, as it is by default, a task may carry a `script` (script.js): an automatic run waits on the script
+ * first, as the agent the run asks, and posts only if the script said `post`, with what it found beside the
+ * instructions (`found`). A quiet run is a run too, counted toward `count`, kept among its runs (quiet ones in a
+ * row as one) and in the trail; one whose script fails is kept with why, and STRIKES in a row pause the task with a note.
  * `done` ends the task after the run.
  */
 import { createHash } from 'node:crypto'
@@ -62,7 +62,7 @@ import {
 import { defaultTitle } from '../client/title.js'
 import { clockTime, DAYS, instant, lastRun, nextRun, span } from '../client/clock.js'
 import { EVENTS, Hooked, issue } from './hooks.js'
-import { CheckRun, MOST, outcomeOf } from './check.js'
+import { ScriptRun, MOST, outcomeOf } from './script.js'
 
 export const on = true
 
@@ -174,8 +174,7 @@ const happening = ({ event, thread, under, runner }) =>
 		? `when ${runner} ${event === 'online' ? 'comes online' : 'goes offline'}`
 		: `when ${HAPPENS[event]} ${thread !== undefined ? `in thread ${thread}` : under !== undefined ? `under thread ${under}` : 'anywhere in the house'}`
 
-/** The Happened key a `when` task sleeps on now: `happened` first, as an `after` task's, then one per run */
-/** Whether a task waits for an event anywhere in the house, which only a task with a check may */
+/** Whether a task waits for an event anywhere in the house, which only a task with a script may */
 const anywhere = ({ when }) =>
 	when !== undefined &&
 	HOUSE_EVENTS[when.event] === 'thread' &&
@@ -305,25 +304,28 @@ async function startOf(asked, { core, hooks, threadId, now }) {
 const Happened = defineSignal({
 	name: 'arbe.happened',
 	version: 1,
-	// The event a `when` task woke on, as lib/util.js EVENTS has it; nothing for `after`
+	// The event a `when` task runs on, as lib/util.js EVENTS has it; nothing for `after`
 	schema: unknown(),
 })
 /** Pause (with a note why), resume or run now, on the next `control-N` key the task sleeps on */
 const Control = defineSignal({
 	name: 'arbe.scheduled-task-control',
-	version: 2,
-	// Version 1 edits named a `when`'s event as its key, `{failed: 12}`
+	version: 3,
+	// Version 1 edits named a `when`'s event as its key, `{failed: 12}`; version 2 edits called a script a `check`
 	migrate: (value) => {
-		const edit = /** @type {any} */ (value)?.edit
-		const when = edit?.schedule?.when
+		let edit = /** @type {any} */ (value)?.edit
+		if (!edit) return /** @type {any} */ (value)
+		if (edit.check !== undefined) {
+			const { check, ...rest } = edit
+			edit = { ...rest, script: check }
+		}
+		const when = edit.schedule?.when
 		const [kind] = when ? Object.keys(when) : []
-		if (!['online', 'offline', 'failed', 'answered'].includes(kind))
-			return /** @type {any} */ (value)
-		const where = kind === 'online' || kind === 'offline' ? 'runner' : 'thread'
-		return /** @type {any} */ ({
-			.../** @type {any} */ (value),
-			edit: { ...edit, schedule: { ...edit.schedule, when: { event: kind, [where]: when[kind] } } },
-		})
+		if (['online', 'offline', 'failed', 'answered'].includes(kind)) {
+			const where = kind === 'online' || kind === 'offline' ? 'runner' : 'thread'
+			edit = { ...edit, schedule: { ...edit.schedule, when: { event: kind, [where]: when[kind] } } }
+		}
+		return /** @type {any} */ ({ .../** @type {any} */ (value), edit })
 	},
 	schema: obj({
 		paused: opt(bool()),
@@ -338,7 +340,7 @@ const Control = defineSignal({
 const QUEUED = 50
 /** How many past runs a task keeps */
 const RUNS = 5
-/** How many failed checks in a row pause a task */
+/** How many failed scripts in a row pause a task */
 const STRIKES = 3
 
 /** What a task does now: what it was set to, with what edits changed since */
@@ -348,15 +350,15 @@ const current = (input, checkpoint) => ({
 	...(checkpoint?.instructions ? { instructions: checkpoint.instructions } : {}),
 	...(input.to !== undefined && checkpoint?.to ? { to: checkpoint.to } : {}),
 	...(checkpoint?.recipients !== undefined ? { recipients: checkpoint.recipients } : {}),
-	...(checkpoint?.check !== undefined ? { check: checkpoint.check || undefined } : {}),
+	...(checkpoint?.script !== undefined ? { script: checkpoint.script || undefined } : {}),
 })
 
 /** Its first run from `now`: by the clock or every so often, the next one due; once, its time */
 const firstRun = (schedule, now) =>
 	schedule.times || schedule.every ? nextRun(schedule, now) : schedule.at
 
-/** When a task wakes by the clock: its next run, or its end time if that comes first or it has no run by time */
-const wakeAt = (schedule, checkpoint) =>
+/** When a task's sleep ends by the clock: its next run, or its end time if that comes first or it has no run by time */
+const sleepUntil = (schedule, checkpoint) =>
 	checkpoint.paused || checkpoint.at === undefined
 		? schedule.until
 		: Math.min(checkpoint.at, schedule.until ?? Infinity)
@@ -366,9 +368,11 @@ const triggerOf = (schedule) =>
 	schedule.after !== undefined ? { idle: schedule.after } : schedule.when
 
 /** What a task sleeps on at `checkpoint`: its next run's time or its end, its next event or Happened, and its next Control key */
-const asleep = (schedule, checkpoint) => ({
+const sleepOn = (schedule, checkpoint) => ({
 	status: /** @type {const} */ ('sleeping'),
-	...(wakeAt(schedule, checkpoint) === undefined ? {} : { until: wakeAt(schedule, checkpoint) }),
+	...(sleepUntil(schedule, checkpoint) === undefined
+		? {}
+		: { until: sleepUntil(schedule, checkpoint) }),
 	signals: [
 		Control.key(`control-${checkpoint.c}`),
 		...(checkpoint.paused
@@ -392,7 +396,7 @@ const endOf = (schedule, ran, at) =>
 
 export function server(core) {
 	const hooks = core.modulesOn.includes('hooks')
-	const checking = core.modulesOn.includes('check')
+	const scripting = core.modulesOn.includes('script')
 	/** Scheduled tasks in one thread or all, `sleeping` or not yet (`pending`); those already cancelled are gone */
 	const sleeping = async (threadId, status = 'sleeping') =>
 		(
@@ -451,7 +455,7 @@ export function server(core) {
 					...(input.bot === undefined ? {} : { bot: homes[conversationId] ?? input.bot }),
 					...(input.to === undefined ? {} : { to: input.to }),
 					...(input.recipients === undefined ? {} : { recipients: names.get(id) }),
-					...(input.check ? { check: input.check } : {}),
+					...(input.script ? { script: input.script } : {}),
 				}
 			})
 			.sort(
@@ -463,7 +467,7 @@ export function server(core) {
 	/** Each task still to run, sleeping or not yet, with what it waits on now */
 	async function waiting() {
 		// A task just set may not sleep yet; Pi keeps a signal that comes first
-		// One whose check works waits on its next key already, so an event meanwhile waits for it there
+		// One whose script runs waits on its next key already, so an event meanwhile waits for it there
 		return [
 			...(await sleeping()),
 			...(await sleeping(undefined, 'pending')),
@@ -483,10 +487,10 @@ export function server(core) {
 	}
 
 	/**
-	 * Wakes each task whose trigger `holds` for it, with `event`, what happened, for a `when` task; a `duplicate`
+	 * Signals each task whose trigger `holds` for it, with `event`, what happened, for a `when` task; a `duplicate`
 	 * signal is fine
 	 */
-	async function happen(holds, event = undefined, only = undefined) {
+	async function signalHappened(holds, event = undefined, only = undefined) {
 		const seen = new Set()
 		for (const task of await waiting()) {
 			if (seen.has(task.id) || (only !== undefined && task.id !== only)) continue
@@ -509,8 +513,8 @@ export function server(core) {
 					break
 		}
 	}
-	const waking = (holds, event = undefined, only = undefined) =>
-		happen(holds, event, only).catch((error) => console.error(error))
+	const happened = (holds, event = undefined, only = undefined) =>
+		signalHappened(holds, event, only).catch((error) => console.error(error))
 	/** A state a task waits for that's true already: its thread idle, its runner online or offline */
 	const already = async (trigger) =>
 		trigger.idle !== undefined
@@ -527,7 +531,7 @@ export function server(core) {
 				core.descendants(trigger.under).includes(thread)
 	/**
 	 * Whether a step is the task's own doing: it is one of the messages the task's runs posted, or the turn that set the
-	 * task answered, or a turn answering one of them did it; so waiting for `answered` or `asked` doesn't wake on its own
+	 * task answered, or a turn answering one of them did it; so waiting for `answered` or `asked` doesn't run on its own
 	 */
 	const ownRun = (step, { turn, checkpoint }) => {
 		const own = new Set([
@@ -656,20 +660,20 @@ export function server(core) {
 		return { to }
 	}
 
-	/** The agent that checks: the one that set the task, its bot, or its first recipient. */
-	function checkerKey(threadId, input, agents) {
+	/** The agent a script runs as: the one that set the task, its bot, or its first recipient. */
+	function scriptAgentKey(threadId, input, agents) {
 		if (input.conversation !== undefined)
 			return Object.keys(agents).find((key) => agents[key].conversation === input.conversation)
 		return input.bot !== undefined ? String(threadId) : (input.recipients ?? Object.keys(agents))[0]
 	}
 
-	/** The check's agent gets one note to itself, not another scheduled run. */
+	/** The script's agent gets one note to itself, not another scheduled run. */
 	async function tellPaused(tx, threadId, input, id, error) {
 		const row = await core.threadIn(tx, threadId)
 		if (row.hidden) return
 		const { agents } = row
-		const checker = checkerKey(threadId, input, agents)
-		const key = agents[checker] ? checker : agents[AGENT] ? AGENT : Object.keys(agents)[0]
+		const scriptAgent = scriptAgentKey(threadId, input, agents)
+		const key = agents[scriptAgent] ? scriptAgent : agents[AGENT] ? AGENT : Object.keys(agents)[0]
 		if (!key) return
 		const { conversation } = agents[key]
 		const to = await core.agentOf(conversation, key, tx)
@@ -681,8 +685,8 @@ export function server(core) {
 				author: writtenTo(to),
 				conversation,
 				to: [to],
-				body: `Scheduled task ${id} (“${firstLine(input.instructions)}”) paused after ${STRIKES} failed checks. To resume it, open the task in Scheduled and choose Resume. Last error below.`,
-				checked: error,
+				body: `Scheduled task ${id} (“${firstLine(input.instructions)}”) paused after its script failed ${STRIKES} times. To resume it, open the task in Scheduled and choose Resume. Last error below.`,
+				found: error,
 			},
 			{ member: true },
 		)
@@ -712,7 +716,7 @@ export function server(core) {
 	 * Posts one run's instructions: where it landed, `{thread, entry}`, with whom it asks there, `to`, their conversations, in its own thread;
 	 * or false when there's no one left to ask
 	 */
-	async function run(tx, { id, threadId, input, asked, event, checked }) {
+	async function run(tx, { id, threadId, input, asked, event, found }) {
 		const row = await core.threadIn(tx, threadId)
 		if (row.hidden || !asked) return false
 		/** The task as it stood for this run, kept on its `fired` step, so two runs compare without replaying its edits */
@@ -721,15 +725,15 @@ export function server(core) {
 			schedule: json(input.schedule),
 			recipients: (asked.to ?? []).map(writtenTo),
 			...(input.to?.runner ? { runner: input.to.runner } : {}),
-			...(input.check
-				? { check: createHash('sha256').update(input.check).digest('hex').slice(0, 12) }
+			...(input.script
+				? { script: createHash('sha256').update(input.script).digest('hex').slice(0, 12) }
 				: {}),
 		}
 		const mark = {
 			body: input.instructions,
 			scheduledTask: id,
 			...(event ? { event } : {}),
-			...(checked ? { checked } : {}),
+			...(found ? { found } : {}),
 		}
 		if (input.conversation !== undefined) {
 			const key = Object.keys(row.agents).find(
@@ -777,8 +781,8 @@ export function server(core) {
 	/**
 	 * What a run of task `id` does once it knows what to: `end` it with a step in the trail; go on as `then` says with
 	 * its runs (`next`: sleep on `{sleep}`, or `{end}` after a one-off); `onward`, unless that run was its last, its
-	 * count used up or its next run past its end time; and `post` one run, with what its check found if it had one,
-	 * ending the task if the check said `{done}`, or when there's no one left to ask
+	 * count used up or its next run past its end time; and `post` one run, with what its script found if it had one,
+	 * ending the task if the script said `{done}`, or when there's no one left to ask
 	 */
 	const steps = ({ id, threadId, input, checkpoint }, rt, ctx) => {
 		const { schedule } = input
@@ -789,20 +793,20 @@ export function server(core) {
 		const next = (then, runs, last = undefined) =>
 			then.end
 				? finished('completed', { fired: true })
-				: asleep(schedule, { ...then.sleep, runs, ...(last ? { last } : {}) })
+				: sleepOn(schedule, { ...then.sleep, runs, ...(last ? { last } : {}) })
 		const onward = async (tx, state, count) => {
 			if (state.status === 'terminal') return state
 			const why = endOf(schedule, count, state.checkpoint.paused ? undefined : state.checkpoint.at)
 			if (why) return end(tx, why)
 			return { ...state, checkpoint: { ...state.checkpoint, ran: count } }
 		}
-		const post = async (event, then, checked = undefined) => {
+		const post = async (event, then, found = undefined) => {
 			const asked = await recipients(threadId, input, rt.signal).catch((error) => {
 				rt.report(error)
 				return null
 			})
 			return rt.commit(async (tx) => {
-				const landed = await run(tx, { id, threadId, input, asked, event, checked })
+				const landed = await run(tx, { id, threadId, input, asked, event, found })
 				if (!landed) {
 					await core.trailed(tx, threadId, undefined, 'skipped', {
 						task: id,
@@ -812,7 +816,7 @@ export function server(core) {
 					})
 					return finished()
 				}
-				if (then.done) return end(tx, 'its check said done', { fired: true })
+				if (then.done) return end(tx, 'its script said done', { fired: true })
 				const { to: _, ...where } = landed
 				const runs = [...(checkpoint.runs ?? []), { at: rt.now(), ...where }].slice(-RUNS)
 				return onward(tx, next(then, runs, landed), (checkpoint.ran ?? 0) + 1)
@@ -834,7 +838,7 @@ export function server(core) {
 			sleep: ({ input }, rt, ctx) =>
 				rt.commit(
 					() =>
-						asleep(input.schedule, {
+						sleepOn(input.schedule, {
 							phase: 'fire',
 							c: 0,
 							n: 0,
@@ -850,38 +854,38 @@ export function server(core) {
 				const runs = checkpoint.runs ?? []
 				const ran = (run) => [...runs, run].slice(-RUNS)
 				const { end, onward, post, next } = steps({ id, threadId, input, checkpoint }, rt, ctx)
-				/** One run, going on as `then` says after it; with a check, it waits on that first, and its phase decides */
+				/** One run, going on as `then` says after it; with a script, it waits on that first, and its phase decides */
 				const due = async (heard, then) => {
 					const event = heard?.kind === 'value' ? json(heard.value) : undefined
-					// Anywhere in the house with no check to run, it asks no model: the run is skipped, as checks being off says
-					if (anywhere(schedule) && !(input.check && checking))
+					// Anywhere in the house with no script to run, it asks no model: the run is skipped, as scripts being off says
+					if (anywhere(schedule) && !(input.script && scripting))
 						return rt.commit(async (tx) => {
 							await core.trailed(tx, threadId, undefined, 'skipped', {
 								task: id,
-								why: 'it waits for an event anywhere in the house, and has no check to run',
+								why: 'it waits for an event anywhere in the house, and has no script to run',
 							})
-							return then.end ? end(tx, 'it has no check to run') : asleep(schedule, then.sleep)
+							return then.end ? end(tx, 'it has no script to run') : sleepOn(schedule, then.sleep)
 						}, ctx)
-					if (!(input.check && checking)) return post(event, then)
+					if (!(input.script && scripting)) return post(event, then)
 					const { agents } = await core.thread(threadId)
-					const conversation = agents[checkerKey(threadId, input, agents)]?.conversation
-					const after = { ...(then.sleep ?? checkpoint), phase: 'checked', then }
+					const conversation = agents[scriptAgentKey(threadId, input, agents)]?.conversation
+					const after = { ...(then.sleep ?? checkpoint), phase: 'scripted', then }
 					if (conversation === undefined)
 						return rt.commit(
 							() => ({
 								status: 'running',
-								checkpoint: { ...after, said: { failed: 'it has no agent to check as' } },
+								checkpoint: { ...after, said: { failed: 'it has no agent to run its script as' } },
 							}),
 							ctx,
 						)
 					return rt.commit(async (tx) => {
 						const task = await tx.createTask(
-							CheckRun,
+							ScriptRun,
 							{
-								code: input.check,
+								code: input.script,
 								input: {
 									state: checkpoint.state ?? null,
-									runs: checkpoint.checks ?? 0,
+									runs: checkpoint.scriptRuns ?? 0,
 									now: rt.now(),
 									...(event ? { event } : {}),
 								},
@@ -892,12 +896,12 @@ export function server(core) {
 							status: 'waiting',
 							on: [task],
 							policy: 'allSettled',
-							checkpoint: { ...after, checking: task, ...(event ? { event } : {}) },
+							checkpoint: { ...after, scriptRun: task, ...(event ? { event } : {}) },
 						}
 					}, ctx)
 				}
 				const told = await rt.readSignal(Control, `control-${checkpoint.c}`, ctx)
-				// Woken by its time, its Control key expired; the next sleep takes a fresh one
+				// Its time came, so its Control key expired; the next sleep takes a fresh one
 				if (told?.kind === 'expired') checkpoint.c += 1
 				if (told?.kind === 'value') {
 					const word = /** @type {any} */ (json(told.value))
@@ -912,7 +916,7 @@ export function server(core) {
 								at: firstRun(word.edit.schedule, rt.now()),
 								since: rt.now(),
 								ran: 0,
-								// A fresh key, so a wake meant for what it waited for before can't run it
+								// A fresh key, so a signal meant for what it waited for before can't run it
 								...(word.edit.schedule.when ? { n: 0, g: (checkpoint.g ?? 0) + 1 } : {}),
 							})
 						return rt.commit(async (tx) => {
@@ -921,7 +925,7 @@ export function server(core) {
 								changed: Object.keys(word.edit),
 								...word.edit,
 							})
-							return asleep(edited.schedule ?? schedule, edited)
+							return sleepOn(edited.schedule ?? schedule, edited)
 						}, ctx)
 					}
 					const after = {
@@ -949,10 +953,10 @@ export function server(core) {
 								...(word.paused && word.note ? { note: word.note } : {}),
 							},
 						)
-						return asleep(schedule, after)
+						return sleepOn(schedule, after)
 					}, ctx)
 				}
-				// Woken by its end time, paused, listening, or with its next run past it, it ends without a run
+				// At its end time, paused, listening, or with its next run past it, it ends without a run
 				if (
 					schedule.until !== undefined &&
 					(checkpoint.paused || checkpoint.at === undefined
@@ -960,16 +964,16 @@ export function server(core) {
 						: checkpoint.at > schedule.until)
 				)
 					return rt.commit((tx) => end(tx, 'its end time passed'), ctx)
-				if (checkpoint.paused) return rt.commit(() => asleep(schedule, checkpoint), ctx)
+				if (checkpoint.paused) return rt.commit(() => sleepOn(schedule, checkpoint), ctx)
 				if (schedule.on !== undefined) {
 					const heard = await rt.readSignal(Hooked, `event-${checkpoint.n}`, ctx)
-					if (heard?.kind !== 'value') return rt.commit(() => asleep(schedule, checkpoint), ctx)
+					if (heard?.kind !== 'value') return rt.commit(() => sleepOn(schedule, checkpoint), ctx)
 					return due(heard, { sleep: { ...checkpoint, n: checkpoint.n + 1 } })
 				}
 				if (schedule.when !== undefined) {
 					const heard = await rt.readSignal(Happened, happenedKey(checkpoint), ctx)
-					if (heard?.kind !== 'value') return rt.commit(() => asleep(schedule, checkpoint), ctx)
-					// A wake from before events came with it carries none
+					if (heard?.kind !== 'value') return rt.commit(() => sleepOn(schedule, checkpoint), ctx)
+					// A signal from before events came with one carries none
 					const told = /** @type {any} */ (json(heard.value))?.kind ? heard : undefined
 					const listening = schedule.count !== undefined || schedule.until !== undefined
 					return due(
@@ -998,12 +1002,12 @@ export function server(core) {
 				return due(undefined, then)
 			},
 			/**
-			 * Its check ended. A post runs it as any run does, with what the check found beside it; quiet or failed, the run
+			 * Its script ended. A post runs it as any run does, with what the script found beside it; quiet or failed, the run
 			 * is kept among its runs and in the trail. STRIKES failures in a row pause it; done ends it after this run.
 			 */
-			checked: async ({ id, conversationId: threadId, input: set, state }, rt, ctx) => {
+			scripted: async ({ id, conversationId: threadId, input: set, state }, rt, ctx) => {
 				const {
-					checking,
+					scriptRun,
 					then,
 					event,
 					said: given,
@@ -1012,13 +1016,13 @@ export function server(core) {
 				const checkpoint = { ...rest, phase: 'fire' }
 				const input = current(set, checkpoint)
 				const { end, onward, post, next } = steps({ id, threadId, input, checkpoint }, rt, ctx)
-				const said = given ?? outcomeOf(await rt.getTask(checking, ctx))
+				const said = given ?? outcomeOf(await rt.getTask(scriptRun, ctx))
 				const at = rt.now()
 				const runs = checkpoint.runs ?? []
 				const count = (checkpoint.ran ?? 0) + 1
 				const kept = {
 					...(said.state !== undefined ? { state: said.state } : {}),
-					checks: (checkpoint.checks ?? 0) + 1,
+					scriptRuns: (checkpoint.scriptRuns ?? 0) + 1,
 					strikes: 0,
 				}
 				const going = then.end ? then : { sleep: { ...then.sleep, ...kept } }
@@ -1029,17 +1033,17 @@ export function server(core) {
 					)
 					const after = then.end ? then : { sleep: { ...then.sleep, strikes } }
 					return rt.commit(async (tx) => {
-						await core.trailed(tx, threadId, undefined, 'checked', {
+						await core.trailed(tx, threadId, undefined, 'script-ran', {
 							task: id,
 							failed: said.failed,
 						})
 						const state = await onward(tx, next(after, failed), count)
 						if (state.status === 'terminal' || strikes < STRIKES) return state
 						if (input.schedule.until <= rt.now()) return end(tx, 'its end time passed')
-						const note = `its check failed ${STRIKES} times: ${said.failed}`.slice(0, 200)
+						const note = `its script failed ${STRIKES} times: ${said.failed}`.slice(0, 200)
 						await tellPaused(tx, threadId, input, id, said.failed)
 						await core.trailed(tx, threadId, undefined, 'task-paused', { task: id, note })
-						return asleep(input.schedule, {
+						return sleepOn(input.schedule, {
 							...state.checkpoint,
 							paused: true,
 							note,
@@ -1050,15 +1054,15 @@ export function server(core) {
 				if (said.post) return post(event, said.done ? { done: true } : going, said.post)
 				const last = runs.at(-1)
 				const quiet =
-					last?.checked !== undefined
-						? [...runs.slice(0, -1), { at, checked: last.checked + 1, output: said.output ?? '' }]
-						: [...runs, { at, checked: 1, output: said.output ?? '' }].slice(-RUNS)
+					last?.quiet !== undefined
+						? [...runs.slice(0, -1), { at, quiet: last.quiet + 1, output: said.output ?? '' }]
+						: [...runs, { at, quiet: 1, output: said.output ?? '' }].slice(-RUNS)
 				return rt.commit(async (tx) => {
-					await core.trailed(tx, threadId, undefined, 'checked', {
+					await core.trailed(tx, threadId, undefined, 'script-ran', {
 						task: id,
 						...(said.output ? { said: firstLine(said.output) } : {}),
 					})
-					if (said.done) return end(tx, 'its check said done')
+					if (said.done) return end(tx, 'its script said done')
 					return onward(tx, next(going, quiet), count)
 				}, ctx)
 			},
@@ -1072,7 +1076,7 @@ export function server(core) {
 
 	/** Makes one in `threadId` and says so; hooks give an event's task its secret in the same commit */
 	async function make(requestKey, threadId, input) {
-		houseWide(input.schedule, input.check)
+		houseWide(input.schedule, input.script)
 		const id = await core.once(requestKey, 'schedule', async (tx) => {
 			const made = await tx.createTask(ScheduledTask, input, background(threadId))
 			await core.trailed(tx, threadId, undefined, 'scheduled', {
@@ -1084,15 +1088,15 @@ export function server(core) {
 			if (input.schedule.on !== undefined) await issue(tx, made)
 			return made
 		})
-		if (triggerOf(input.schedule)) waking(already, undefined, id)
+		if (triggerOf(input.schedule)) happened(already, undefined, id)
 		return id
 	}
 
-	/** A task that waits for an event anywhere in the house has a check, so it asks no model until the check finds something */
-	const houseWide = (schedule, check) => {
-		if (anywhere(schedule) && !check)
+	/** A task that waits for an event anywhere in the house has a script, so it asks no model until the script finds something */
+	const houseWide = (schedule, script) => {
+		if (anywhere(schedule) && !script)
 			throw new Error(
-				`Waiting for ${schedule.when.event} anywhere in the house needs a check, which decides when your agent hears of it; or give thread or under`,
+				`Waiting for ${schedule.when.event} anywhere in the house needs a script, which decides when your agent hears of it; or give thread or under`,
 			)
 	}
 
@@ -1116,7 +1120,7 @@ export function server(core) {
 
 	const schedule = defineTool({
 		name: 'schedule',
-		description: `Come back to this thread later: your instructions arrive here as a message to you, once, repeating, at clock times, after another thread's work, on an event in arbe${hooks ? ' or on each outside event `on` names' : ''}; give one of those. Returns at once. This tool can't edit a task: cancel it by its id and make it again.`,
+		description: `Have your instructions come back to this thread later as a message to you: at a time (\`in\`, \`at\`, \`every\`, \`times\`)${hooks ? ', ' : ' or '}when something happens in arbe (\`after\`, \`when\`)${hooks ? ' or on an outside event (`on`)' : ''}; give one of those.${scripting ? ' A `script` can run first, with no model, and decide whether the message is posted.' : ''} Returns at once. To change a task, cancel it by its id and make it again.`,
 		parameters: obj({
 			instructions: opt(
 				str({
@@ -1160,18 +1164,18 @@ export function server(core) {
 					},
 					{
 						description:
-							'A house event: {event: "failed", thread: 12} when a run in thread 12 fails, under: 12 for it and every thread below it, neither for anywhere (needs a check); {event: "online", runner: "vps"}, already online runs at once. Runs once, or each time with count or until; never on what its own runs did.',
+							'A house event: {event: "failed", thread: 12} when a run in thread 12 fails, under: 12 for it and every thread below it, neither for anywhere (needs a script); {event: "online", runner: "vps"}, already online runs at once. Runs once, or each time with count or until; never on what its own runs did.',
 					},
 				),
 			),
 			until: opt(
 				str({
-					description: `With every or times${hooks ? ' or on' : ''}: stop after this, a date and time in ${ZONE} or a duration from now like 2h`,
+					description: `With every, times${hooks ? ', when or on' : ' or when'}: stop after this, a date and time in ${ZONE} or a duration from now like 2h`,
 				}),
 			),
 			count: opt(
 				num({
-					description: `With every or times${hooks ? ' or on' : ''}: stop after this many runs`,
+					description: `With every, times${hooks ? ', when or on' : ' or when'}: stop after this many runs`,
 				}),
 			),
 			...(hooks
@@ -1184,12 +1188,12 @@ export function server(core) {
 						),
 					}
 				: {}),
-			...(checking
+			...(scripting
 				? {
-						check: opt(
+						script: opt(
 							str({
 								description:
-									'A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}; post(text) has this run ask you, with text beside the instructions; done() ends the task after this run; keep(value) is input.state next time. Calling none, the run stays quiet. It cannot call schedule.',
+									'A Code Mode script that runs before each automatic run, as you, with your tools and no model: `input` is {state, runs, now, event?}; post(text) has this run post your instructions, with text beside them; done() ends the task after this run; keep(value) is input.state next time. If it calls none, nothing is posted. It cannot call schedule.',
 							}),
 						),
 					}
@@ -1219,15 +1223,15 @@ export function server(core) {
 				hooks,
 				threadId: at.thread,
 			})
-			const check = checkOf(args, {})
+			const script = scriptOf(args, {})
 			const id = await make(`schedule ${api.taskId}`, at.thread, {
 				conversation: api.conversationId,
-				// What the turn that sets it answers, so what that turn goes on to do doesn't wake it
+				// What the turn that sets it answers, so what that turn goes on to do doesn't run it
 				...(planned.when ? { turn: await core.heldNow(api.conversationId) } : {}),
 				by: at.name,
 				instructions,
 				schedule: planned,
-				...(check ? { check } : {}),
+				...(script ? { script } : {}),
 			})
 			const others = (await pending(at.thread)).filter((one) => one.id !== id)
 			return {
@@ -1315,21 +1319,21 @@ export function server(core) {
 
 	/** Instructions from a request, trimmed; required */
 	/**
-	 * A check from a request, trimmed: `''` removes one on an edit; refused without check on, too long, or for a task that
-	 * starts a new thread each run, which has no agent to check as
+	 * A script from a request, trimmed: `''` removes one on an edit; refused without script on, too long, or for a task
+	 * that starts a new thread each run, which has no agent to run it as
 	 */
-	const checkOf = (body, place) => {
-		if (body.check === undefined) return undefined
-		if (!checking)
-			throw new Error('A check needs the check module, which MODULES=-check turned off')
-		if (typeof body.check !== 'string') throw new Error('check is the text of a script')
-		const check = body.check.trim()
-		if (check.length > MOST) throw new Error(`A check is at most ${MOST} characters`)
-		if (check && place.to !== undefined)
+	const scriptOf = (body, place) => {
+		if (body.script === undefined) return undefined
+		if (!scripting)
+			throw new Error('A script needs the script module, which MODULES=-script turned off')
+		if (typeof body.script !== 'string') throw new Error('script is the text of a script')
+		const script = body.script.trim()
+		if (script.length > MOST) throw new Error(`A script is at most ${MOST} characters`)
+		if (script && place.to !== undefined)
 			throw new Error(
-				"A task that starts a new thread each run has no agent to check as; it can't have a check",
+				"A task that starts a new thread each run has no agent to run a script as; it can't have one",
 			)
-		return check
+		return script
 	}
 
 	const instructionsOf = (body) => {
@@ -1351,10 +1355,10 @@ export function server(core) {
 			threadId: where.threadId,
 		})
 		const key = typeof body.key === 'string' && body.key ? body.key.slice(0, 100) : undefined
-		const check = checkOf(body, where.input)
+		const script = scriptOf(body, where.input)
 		return makeIn(
 			where,
-			{ by: user, instructions, schedule, ...(check ? { check } : {}) },
+			{ by: user, instructions, schedule, ...(script ? { script } : {}) },
 			key && `schedule ${user}/${key}`,
 		)
 	}
@@ -1404,15 +1408,15 @@ export function server(core) {
 			was.bot === undefined && was.to === undefined && was.conversation === undefined
 				? (await recipientsOf(body, record.conversationId)).recipients
 				: undefined
-		const check = checkOf(body, was)
-		houseWide(schedule ?? was.schedule, check === undefined ? was.check : check)
+		const script = scriptOf(body, was)
+		houseWide(schedule ?? was.schedule, script === undefined ? was.script : script)
 		const accepted = await control(
 			threadId,
 			id,
 			{
 				edit: {
 					...(instructions ? { instructions } : {}),
-					...(check !== undefined ? { check } : {}),
+					...(script !== undefined ? { script } : {}),
 					...(schedule ? { schedule } : {}),
 					...(to ? { to } : {}),
 					...(recipients ? { recipients } : {}),
@@ -1421,7 +1425,7 @@ export function server(core) {
 			user,
 		)
 		if (schedule && triggerOf(schedule))
-			void landed(id, schedule).then(() => waking(already, undefined, id))
+			void landed(id, schedule).then(() => happened(already, undefined, id))
 		return accepted
 	}
 
@@ -1464,7 +1468,7 @@ export function server(core) {
 						record && current(record.input, /** @type {any} */ (record.state).checkpoint).schedule
 					if (schedule && triggerOf(schedule))
 						void landed(body.resume, schedule, (checkpoint) => !checkpoint?.paused).then(() =>
-							waking(already, undefined, body.resume),
+							happened(already, undefined, body.resume),
 						)
 				}
 				return accepted
@@ -1521,14 +1525,14 @@ export function server(core) {
 		start: () => {
 			// Only a task that hasn't run yet: one that has saw the state already, and waits for it to change
 			const fresh = (trigger, task) => !(task.checkpoint.runs ?? []).length && already(trigger)
-			waking((trigger, task) => trigger.event !== 'offline' && fresh(trigger, task))
+			happened((trigger, task) => trigger.event !== 'offline' && fresh(trigger, task))
 			setTimeout(
-				() => waking((trigger, task) => trigger.event === 'offline' && fresh(trigger, task)),
+				() => happened((trigger, task) => trigger.event === 'offline' && fresh(trigger, task)),
 				60_000,
 			).unref()
 		},
 		/** A thread's work ended */
-		ended: (threadId) => waking((trigger) => trigger.idle === threadId && already(trigger)),
+		ended: (threadId) => happened((trigger) => trigger.idle === threadId && already(trigger)),
 		/** Someone was put out of the house: the tasks that run as them end */
 		uninvited: async (name) => {
 			const theirs = [
@@ -1559,7 +1563,7 @@ export function server(core) {
 		runner: (name, online) => {
 			const kind = online ? 'online' : 'offline'
 			const event = { kind, runner: name, at: Date.now() }
-			waking((trigger) => trigger.event === kind && trigger.runner === name, {
+			happened((trigger) => trigger.event === kind && trigger.runner === name, {
 				...event,
 				text: eventText(event),
 			})
@@ -1568,7 +1572,7 @@ export function server(core) {
 		entryStored: (entry) => {
 			const step = entry.kind === 'arbe.trail' ? /** @type {any} */ (entry.data) : undefined
 			if (HOUSE_EVENTS[step?.kind] !== 'thread') return
-			waking(
+			happened(
 				(trigger, task) =>
 					trigger.event === step.kind && inScope(trigger, step.thread) && !ownRun(step, task),
 				{ ...step, text: eventText(step) },
