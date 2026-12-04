@@ -185,6 +185,7 @@ client/                  the web client, Solid 2, no build (README.md there)
     Composer             submit, add, pickRecipients, filled, compactNow, folderOf, where
     piKey                pi's keys: Shift+Tab cycleThinking, Ctrl/Cmd+P cycleModel (shortList), Ctrl/Cmd+L opens the picker
     PickerBot            bots in the picker
+  folder.js              homeShort shows the runner’s home as ~ in paths
   agent.js               agent labels and live work: doing, agentTo, formatAgent, modelWord, lastToolCall, liveOf, modelsOf
   model-picker.js        model search, thinking and folder: ModelPicker, matches, fromRunner, metered, Metered
   runner.js              Runners (Settings' page: what a runner is for, each runner, revoke), ConnectRunner (the commands carry the house's reachable address, or say how to get one; Commands, under the new runner's row, and the In a Docker box tick that adds --docker); Stranded, runnersWith

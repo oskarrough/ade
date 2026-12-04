@@ -1,4 +1,5 @@
 /** Runners show their agents and choose whom the composer asks. */
+import { homeShort } from './folder.js'
 import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
@@ -178,6 +179,8 @@ export function Runners(props) {
 }
 
 function RunnerItem(props) {
+	const folder = () => homeShort(props.runner.dir, props.runner.home)
+	const tail = () => folder().match(/[\\/][^\\/]+[\\/]?$/)?.[0] ?? folder()
 	const countThreads = (status) =>
 		new Set(
 			props.active
@@ -255,7 +258,17 @@ function RunnerItem(props) {
 				</span>
 			<//>
 			<div>
-				<small>${() => props.runner.dir ?? 'Not connected yet'}</small>
+				<${Show} when=${() => props.runner.dir} fallback=${html`<small>Not connected yet</small>`}>
+					<button
+						type="button"
+						class="runner-folder"
+						title=${() => props.runner.dir}
+						aria-label=${() => `Copy folder path: ${props.runner.dir}`}
+						onClick=${(_event) => copyText(props.runner.dir).catch(report)}
+					>
+						<span>${() => folder().slice(0, -tail().length)}</span><span>${tail}</span>
+					</button>
+				<//>
 				<${Show} when=${details}><small>${details}</small><//>
 				<${Show} when=${() => props.runner.updating || props.runner.outdated}>
 					<small

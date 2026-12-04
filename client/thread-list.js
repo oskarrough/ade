@@ -1,5 +1,6 @@
 /** The same thread row in the list, its family, and a bot's other threads; with search on, its field above them; its foot opens the inbox, and offers a reload once arbe has changed since the page loaded. */
 import html from '@solidjs/html'
+import { homeShort } from './folder.js'
 import { Icon } from './icons.js'
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import {
@@ -393,14 +394,13 @@ export function ThreadItem(props) {
 	`
 }
 
-const homeShort = (dir) => dir.replace(/^\/(home|Users)\/[^/]+/, '~')
-
 /** Where an agent works: its folder, under its runner's own when relative */
 const workingIn = (to) => {
-	const root = runners.find((runner) => runner.name === to.runner)?.dir
+	const runner = runners.find((runner) => runner.name === to.runner)
+	const root = runner?.dir
 	const dir = to.dir ?? root
 	if (!dir) return
-	return homeShort(/^([/\\]|[A-Za-z]:)/.test(dir) || !root ? dir : `${root}/${dir}`)
+	return homeShort(/^([/\\]|[A-Za-z]:)/.test(dir) || !root ? dir : `${root}/${dir}`, runner?.home)
 }
 
 /** A message's opening words as plain text: up to its first code block, without markdown's marks */

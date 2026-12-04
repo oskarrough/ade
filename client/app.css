@@ -2168,6 +2168,31 @@ svg.ring {
 		}
 	}
 
+	.runner-folder {
+		display: flex;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--mute);
+		font-size: var(--text-small);
+		white-space: nowrap;
+
+		span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		span + span {
+			flex-shrink: 0;
+			max-width: 75%;
+		}
+
+		span:empty + span {
+			max-width: 100%;
+		}
+	}
+
 	input.bare {
 		width: 100%;
 		margin-inline-start: calc(-1px - var(--space-1));
