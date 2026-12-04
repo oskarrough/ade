@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux'
+import { getCurrentTools, hasToolRedefinitions } from '@earendil-works/pi-ai/utils/transcript'
 import { BACKGROUND_CONTEXT, withCancel } from '@earendil-works/chord/context'
 import { ExecutionError, FileError } from '@earendil-works/pi-durable/env'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
@@ -537,6 +538,20 @@ export function serveRunner(config) {
 		}
 		const models = config.models
 		let { model } = await resolve(ref)
+		// Claude Code folds the entire system prompt to the head if it sees a redefined tool.
+		// Fold just the tools so later section updates can still stay where they happened.
+		if (
+			model.provider === 'claude-code' &&
+			context.messages[0]?.role === 'system' &&
+			hasToolRedefinitions(context.messages)
+		) {
+			const tools = getCurrentTools(context.messages)
+			context.messages = context.messages.map((message, index) => {
+				if (message.role !== 'system') return message
+				const { toolsAdded: _added, toolsRemoved: _removed, ...section } = message
+				return index === 0 ? { ...section, toolsAdded: tools } : section
+			})
+		}
 		if (model.provider === 'echo') {
 			echo.appendResponses([
 				(ctx, streamOptions) =>
