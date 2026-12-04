@@ -599,10 +599,9 @@ export function Thread(props) {
 					row.incoming?.some((question) => question.id === entry)),
 		)
 	/** The thread's open questions, as the inbox has them, for the strip above the composer */
-	const asking = createMemo(
-		() => inbox.filter((item) => item.kind === 'question' && item.thread === props.id),
-		{ equals: sameItems },
-	)
+	const asking = createMemo(() => inbox.filter((item) => item.thread === props.id), {
+		equals: sameItems,
+	})
 	/** The question the composer answers, picked from the strip, while it's still open */
 	const [answering, setAnswering] = createSignal(null)
 	const answer = () => asking().find((item) => item.question.id === answering())

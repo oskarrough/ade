@@ -140,14 +140,9 @@ export function DetailsPage(props) {
 			server().modules.includes('thread-status') &&
 			`thread-status/${id()}`,
 	)
-	/** The inbox's own say on what's unread: only answers you'd read, not the hundreds agents gave each other, which a thread's status counts too. Without an inbox, the status stands. */
-	const unread = (thread) =>
-		server().modules.includes('inbox')
-			? inbox.some((item) => item.kind !== 'question' && item.thread === thread.id)
-			: ['done', 'error'].includes(thread.status)
 	/** What a thread asks of you now: `blocked`, `working`, or a failure or answer you haven't read; else `idle` */
 	const stateOf = (thread) =>
-		['blocked', 'working'].includes(thread.status) || unread(thread) ? thread.status : 'idle'
+		['blocked', 'working'].includes(thread.status) || thread.unread ? thread.status : 'idle'
 	/**
 	 * The threads around this one as pieces of work: each thread whose parent isn't among them, with everything
 	 * under it. Sort by the most urgent member, then by latest activity. Keep the path to each live
@@ -161,12 +156,7 @@ export function DetailsPage(props) {
 			(thread) => parentOf(thread.id),
 		)
 		const reasons = new Map(statusRows().map((row) => [row.id, row.reason]))
-		const questions = new Map(
-			inbox
-				.filter((item) => item.kind === 'question')
-				.toReversed()
-				.map((item) => [item.thread, item.question]),
-		)
+		const questions = new Map(inbox.toReversed().map((item) => [item.thread, item.question]))
 		const under = (thread, level) => {
 			const reason = reasons.get(thread.id)
 			const state = stateOf(thread)

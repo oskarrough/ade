@@ -230,7 +230,7 @@ check(
 	Boolean(parentRow) &&
 		parentRow.family.map((member) => `${member.id}:${member.depth}`).join(',') ===
 			`${parent.id}:0,${child.id}:1` &&
-		parentRow.unread === false,
+		parentRow.unread === null,
 	'threads arrive on the feed with server-computed family and unread',
 	JSON.stringify(parentRow),
 )

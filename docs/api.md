@@ -62,14 +62,26 @@ Everything a page hears from the server comes over one versioned feed on `/ws`. 
 		{
 			"key": 170311,
 			"seq": 48207,
-			"row": { "id": 170311, "title": "...", "status": "done", "unread": true, "latest": 170342 }
+			"row": {
+				"id": 170311,
+				"title": "...",
+				"status": "done",
+				"unread": {
+					"id": 170342,
+					"author": "sonnet@laptop",
+					"createdAt": "…",
+					"opening": "Done: …",
+					"failed": false
+				},
+				"latest": 170342
+			}
 		}
 	],
 	"del": [170200]
 }
 ```
 
-`reset: true` is the full bootstrap (and what a reconnect gets after a restart, mismatched `boot`, or eviction); later updates send only changed rows in `put` and removed keys in `del`, and a reconnect with `after` and the current `boot` gets only what changed since that `seq`. In `threads`, each row's `latest` is the id of its newest message (its own id until it has one), so thread rows sort by latest activity; each family's root row carries `family: [{id, depth}, ...]` and descendants carry `root`. In `bots`, each row carries its server-computed `color`, `defaultColor`, `customColor`, `working` and `status`. In `thread/<id>`, key `"thread"` holds the thread's row, `people` and `earlier`, and integer entry ids hold the shaped messages (the newest 15 on bootstrap, then every new message as `put`, a later director pick as a `put` of the same key, and a withdrawal as a `del`).
+`reset: true` is the full bootstrap (and what a reconnect gets after a restart, mismatched `boot`, or eviction); later updates send only changed rows in `put` and removed keys in `del`, and a reconnect with `after` and the current `boot` gets only what changed since that `seq`. In `threads`, each row's `latest` is the id of its newest message (its own id until it has one), so thread rows sort by latest activity; its `unread` is, for you and only in an open thread you wrote in, the answer or failure you haven't read, `{id, author, createdAt, opening, failed}` with its first 200 characters as `opening`, else `null`, and clears once you read the thread (`POST /api/threads/:id/read`); each family's root row carries `family: [{id, depth}, ...]` and descendants carry `root`. In `bots`, each row carries its server-computed `color`, `defaultColor`, `customColor`, `working` and `status`. In `thread/<id>`, key `"thread"` holds the thread's row, `people` and `earlier`, and integer entry ids hold the shaped messages (the newest 15 on bootstrap, then every new message as `put`, a later director pick as a `put` of the same key, and a withdrawal as a `del`).
 
 In `agents/<id>`, each of the thread's agents has three kinds of row, keyed by its conversation: `<agent>/live`, what it does now as `{run, message, tools, delivery}` (the message it's writing, each tool call with its `args`, and the delivery it answers with the messages it `held`); `<agent>/cut`, its newest compaction as `{id, model, first}` (the summary, and the first message it still reads whole), or `null`; and `<agent>/<entry id>`, each conversation entry, as far back as the thread's newest page, an image in it without its bytes. `agents/<id>?from=<message id>` reaches back to that message's turns instead, and `?from=0` to all of them. In `trail/<id>`, the thread's newest 200 trail steps, keyed by `id`, each as `GET /api/threads/:id/trail` gives it. `events` is the house's events as they happen, `events?thread=<id>` one thread's, `events?under=<id>` a thread's and every thread's below it ([Events](#events)). Fetch earlier messages with `GET /api/threads/3?before=<id>&last=50`, and subscribe to `agents/3?from=<its oldest id>` for their agents' turns.
 
@@ -273,7 +285,7 @@ GET    /api/threads/:id/memory?zoom=id,n opens one line, as the agent's `zoom` d
 With `inbox` on:
 
 ```
-GET    /api/inbox                       what needs you: each open question `{thread, kind: "question", question, asker}`, then one per thread `{thread, kind: "failed" | "answered", message}`
+GET    /api/inbox                       each open question, newest first: `{thread, kind: "question", question, asker}`; failed runs and unread answers are the thread rows' `unread`
 POST   /api/threads/:id/inbox {dismiss}   closes that question (its message id) without answering it; `{dismissed: null}` if it's no longer open
 ```
 

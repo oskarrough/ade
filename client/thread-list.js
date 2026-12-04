@@ -15,7 +15,8 @@ import {
 	fork,
 	homeBot,
 	hrefOf,
-	waiting,
+	waits,
+	inbox,
 	api,
 	openInbox,
 	openThread,
@@ -54,9 +55,7 @@ export { setArchivedPage }
 
 export function ThreadList() {
 	/** The newest open question's name, as the inbox shows it, for under the Inbox row */
-	const newestAsk = createMemo(() =>
-		questionName(waiting().find((item) => item.kind === 'question')?.question.data.body),
-	)
+	const newestAsk = createMemo(() => questionName(inbox[0]?.question.data.body))
 	/** Most recently answered first, anywhere, not only at home; a bot that's never answered sits last, oldest-made first */
 	const sortedBots = () =>
 		bots.toSorted((a, b) =>
@@ -100,7 +99,7 @@ export function ThreadList() {
 									class="row"
 									aria-current=${() => (page().kind === 'inbox' ? 'page' : undefined)}
 									aria-pressed=${() => (onPhone() ? undefined : String(page().kind === 'inbox'))}
-									aria-label=${() => (waiting().length ? `Inbox, ${waiting().length} waiting` : 'Inbox')}
+									aria-label=${() => (waits() ? `Inbox, ${waits()} waiting` : 'Inbox')}
 									aria-describedby=${() => (newestAsk() ? 'inbox-ask' : undefined)}
 									onClick=${(_e) => {
 										setArchivedPage(false)
@@ -110,8 +109,8 @@ export function ThreadList() {
 								>
 									<span class="plus" aria-hidden="true"></span>
 									Inbox
-									<${Show} when=${() => waiting().length}>
-										<small class="pill" aria-hidden="true">${() => waiting().length}</small>
+									<${Show} when=${waits}>
+										<small class="pill" aria-hidden="true">${waits}</small>
 									<//>
 									<${Show} when=${newestAsk}>
 										<small class="ask" id="inbox-ask">${newestAsk}</small>

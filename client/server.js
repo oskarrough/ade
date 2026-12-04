@@ -340,7 +340,9 @@ export const {
 	bots,
 	sidebarReady,
 	inbox,
+	unread,
 	dismiss,
+	markRead,
 	threadOf,
 	homeOf,
 	familyOf,
@@ -547,16 +549,9 @@ export const {
 			)
 		},
 	)
-	/** An inbox row is what it is in its thread: a question its own, a thread's failure or answer the thread's */
-	const inboxKey = (item) =>
-		item.kind === 'question'
-			? `question ${item.thread} ${item.question.id}`
-			: `${item.kind} ${item.thread}`
-	const inboxRank = { question: 0, failed: 1, answered: 2 }
-	const inboxTime = (item) => (item.question ?? item.message).data.createdAt ?? ''
-	const inboxSort = (left, right) =>
-		inboxRank[left.kind] - inboxRank[right.kind] ||
-		(inboxTime(left) < inboxTime(right) ? 1 : inboxTime(left) > inboxTime(right) ? -1 : 0)
+	/** A question is its own inbox row, in each thread that shows it; the store asks this of what's nested in one too */
+	const inboxKey = (item) => item.question && `question ${item.thread} ${item.question.id}`
+	const newestAsked = (left, right) => right.question.id - left.question.id
 	const byNewest = (left, right) => right.id - left.id
 	const openSub = subscribeView('threads', { sort: byNewest })
 	// The sidebar waits for bots, so they're asked for before the archive and the runners
@@ -591,22 +586,32 @@ export const {
 		for (const name of untrack(sidebarViews))
 			if (!views.get(name)?.arrived()) sendSocket({ sub: name })
 	}, 2000)
-	/** What needs you: each open question, then threads' failures, then their unread answers */
+	/** Every open question, newest first */
 	const [inbox, setOptimisticInbox] = viewStore(
-		subscribeView('inbox', { sort: inboxSort }),
+		subscribeView('inbox', { sort: newestAsked }),
 		inboxKey,
 	)
-	/** A question is closed for everyone without an answer; a failure or an answer is marked read, for you */
+	/** The open threads with an answer or failure you haven't read, newest first: the rest of what the inbox lists */
+	const unread = createMemo(() =>
+		threadRows()
+			.open.filter((row) => row.unread)
+			.sort((left, right) => right.unread.id - left.unread.id),
+	)
+	/** Closes a question for everyone without an answer */
 	const dismiss = action(function* (item) {
 		const key = inboxKey(item)
 		setOptimisticInbox((rows) => rows.filter((row) => inboxKey(row) !== key))
-		const { seq, boot } = yield item.question
-			? write(`/api/threads/${item.thread}/inbox`, { dismiss: item.question.id })
-			: write(`/api/threads/${item.thread}/read`, {})
+		const { seq, boot } = yield write(`/api/threads/${item.thread}/inbox`, {
+			dismiss: item.question.id,
+		})
 		yield caughtUp('inbox', seq, boot)
 	})
 	const bothLists = ({ seq, boot }) =>
 		Promise.all([caughtUp('threads', seq, boot), caughtUp('archived', seq, boot)])
+	/** Marks a thread's answer or failure read, for you, without opening it; it leaves once the list says so */
+	const markRead = action(function* (id) {
+		yield bothLists(yield write(`/api/threads/${id}/read`, {}))
+	})
 	/** The row moves the moment you ask; if the server refuses, it moves back and this throws why */
 	const moveRow = (id, archived) => {
 		if (archived && id === current()) openThread(null)
@@ -845,7 +850,9 @@ export const {
 		bots,
 		sidebarReady,
 		inbox,
+		unread,
 		dismiss,
+		markRead,
 		threadOf,
 		homeOf,
 		familyOf,
@@ -869,13 +876,15 @@ export const {
 	}
 })
 
-/** The agent that asked an inbox question, by its conversation, as the item or the thread list has it now */
+/** The agent that asked an inbox question, by its conversation, as the thread list has it now */
 export const askerOf = (item) =>
-	item.askerTo ??
 	threadOf(item.thread)?.agents.find((agent) => agent.conversation === item.asker)?.to
 
-/** What stops until you act: open questions and failed runs. The inbox's count is these, never unread answers. */
-export const waiting = () => inbox.filter((item) => item.kind !== 'answered')
+/** The open threads whose last run failed where you wrote, newest first */
+export const failures = () => unread().filter((row) => row.unread.failed)
+
+/** How many things stop until you act: open questions and failed runs; never unread answers */
+export const waits = () => inbox.length + failures().length
 
 /** Subscribe to a dynamic view while `nameOf()` returns a view name; releases when it changes or disposes */
 export function feedView(nameOf, options) {

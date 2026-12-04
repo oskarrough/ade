@@ -5,15 +5,13 @@
  * and a scheduled task's run posted in a person's name. Every open question also lists in one inbox, answered from
  * there. On by default; MODULES=-inbox turns it off.
  *
- * `GET /api/inbox` answers what needs you, most pressing first. Open questions, newest first, one item each:
- * `{thread, kind: 'question', question, asker}`, `question` being the `ask_person` message as the thread holds it and
- * `asker` the conversation of the agent that asked, whom an answer goes to. The agent that asked can also take one back
- * (`ask_person {withdraw}`, once the answer reached it another way). Everyone sees them; the trail says who answered,
- * dismissed or withdrew each. Then, for you alone and only in threads you wrote in, the ones the sidebar dots as failed
- * or unread, newest first: `{thread, kind: 'failed' | 'answered', message}`, the message behind it. Those leave once you
- * read the thread (`POST /api/threads/:id/read`), which is also how to dismiss one. `POST /api/threads/:id/inbox
- * {dismiss: <message id>}` closes that question without answering it, if it's still open (else it answers
- * `{dismissed: null}`). The thread keeps its dismissed questions' ids, so every device agrees.
+ * `GET /api/inbox` answers the open questions, newest first, one item each: `{thread, kind: 'question', question,
+ * asker}`, `question` being the `ask_person` message as the thread holds it and `asker` the conversation of the agent
+ * that asked, whom an answer goes to. The agent that asked can also take one back (`ask_person {withdraw}`, once the
+ * answer reached it another way). Everyone sees them; the trail says who answered, dismissed or withdrew each. The
+ * failed runs and unread answers the inbox lists under them are the thread list's own, each row's `unread`.
+ * `POST /api/threads/:id/inbox {dismiss: <message id>}` closes that question without answering it, if it's still open
+ * (else it answers `{dismissed: null}`). The thread keeps its dismissed questions' ids, so every device agrees.
  */
 import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
@@ -106,8 +104,7 @@ export function server(core) {
 	async function questionItem(thread, row, question) {
 		const key = await core.writerKey(row, question.data)
 		const asker = (key && row.agents[key]?.conversation) ?? null
-		const askerTo = asker ? await core.agentOf(asker, key) : null
-		return { thread, kind: 'question', question: addressed(thread, question), asker, askerTo }
+		return { thread, kind: 'question', question: addressed(thread, question), asker }
 	}
 
 	/**
@@ -152,57 +149,30 @@ export function server(core) {
 		})
 	}
 
-	/**
-	 * What a thread holds for `reader`, if anything; an archived one holds nothing. Its open questions, oldest first.
-	 * Else, as the sidebar's dots say it and only where they wrote: its last run failed (`error`) or its answer they
-	 * haven't read (`done`), with the message behind it, which leaves once they read the thread.
-	 */
-	async function itemsOf(thread, reader, work) {
+	/** A thread's open questions, oldest first; an archived one holds none */
+	async function itemsOf(thread) {
 		const row = await core.thread(thread)
 		if (!row || row.hidden) return []
 		const facts = await core.factsOf(thread)
 		const questions = !facts || facts.question ? await openQuestions(thread, row) : []
-		if (questions.length)
-			return Promise.all(questions.map((question) => questionItem(thread, row, question)))
-		const jobs = work.filter((job) => job.thread === thread)
-		if (!reader || !['done', 'error'].includes(await core.statusOf(thread, jobs, reader))) return []
-		const message = await core.latestMessage(thread, ({ data }) =>
-			Boolean(data.answer || data.error),
-		)
-		if (!message) return []
-		const failed = Boolean(message.data.error)
-		return [{ thread, kind: failed ? 'failed' : 'answered', message }]
+		return Promise.all(questions.map((question) => questionItem(thread, row, question)))
 	}
-	const KINDS = ['question', 'failed', 'answered']
-	const time = (item) => (item.question ?? item.message).data.createdAt ?? ''
-	/** A question is its own row, in each thread that shows it, a fork too; a failure or an answer its thread's */
-	const keyOf = (item) =>
-		item.kind === 'question'
-			? `question ${item.thread} ${item.question.id}`
-			: `${item.kind} ${item.thread}`
+	const time = (item) => item.question.data.createdAt ?? ''
+	/** A question is its own row, in each thread that shows it, a fork too */
+	const keyOf = (item) => `question ${item.thread} ${item.question.id}`
 
-	/** Every thread's, most pressing first: questions, failed runs, then answers, each newest first */
-	const list = async (reader) => {
-		const work = await core.work()
-		const items = await Promise.all(core.threadIds().map((thread) => itemsOf(thread, reader, work)))
-		return KINDS.flatMap((kind) =>
-			items
-				.flat()
-				.filter((item) => item.kind === kind)
-				.sort((a, b) => (time(a) < time(b) ? 1 : -1)),
-		)
-	}
+	/** Every thread's, newest first */
+	const list = async () =>
+		(await Promise.all(core.threadIds().map(itemsOf)))
+			.flat()
+			.sort((a, b) => (time(a) < time(b) ? 1 : -1))
 	core.feed.define('inbox', {
-		perViewer: true,
 		keyOf,
 		all: list,
 		/** A touched thread's items, and nothing under the keys it had before but those */
-		rows: async (threads, reader, _param, _query, state) => {
-			const work = await core.work()
+		rows: async (threads, _reader, _param, _query, state) => {
 			const touched = new Set(threads)
-			const items = (
-				await Promise.all(threads.map((thread) => itemsOf(thread, reader, work)))
-			).flat()
+			const items = (await Promise.all(threads.map(itemsOf))).flat()
 			const now = new Map(items.map((item) => [keyOf(item), item]))
 			const gone = [...state.rows.entries()]
 				.filter(([key, { row }]) => touched.has(row.thread) && !now.has(key))
@@ -215,7 +185,7 @@ export function server(core) {
 	async function serve(threadId, _query, body, reader) {
 		if (threadId === undefined) {
 			if (body !== undefined) throw new Error('Dismiss a question in its thread')
-			return list(reader)
+			return list()
 		}
 		if (!Number.isInteger(body?.dismiss)) throw new Error('dismiss is the question message id')
 		await core.conversation(threadId)

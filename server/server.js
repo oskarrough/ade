@@ -2972,13 +2972,27 @@ async function threadRow(
 		status: rowStatus,
 		/** What a blocked thread waits for, in the Program Status Protocol's words: `question` while a person must answer; none while only its runner is offline */
 		kind: asked ? 'question' : undefined,
-		unread: ['done', 'error'].includes(rowStatus),
+		/** An archived thread's never waits in the inbox, and reading it back would cost the list a read of each */
+		unread: !hidden && ['done', 'error'].includes(rowStatus) ? await unreadOf(id) : null,
 		/** The id of its newest message, which sorts threads by latest activity; its own id before it has one */
 		latest:
 			(facts ? facts.latest : await back(id, KIND, (entry) => entry.kind === KIND && entry.id)) ||
 			id,
 		...(!hidden && familyField(id)),
 		conversation: await conversationRecord(id),
+	}
+}
+/** The answer or failure a reader hasn't read, as their row shows it: who wrote it, when, and how it starts */
+async function unreadOf(id) {
+	const message = await latestMessage(id, ({ data }) => Boolean(data.answer || data.error))
+	if (!message) return null
+	const { author, createdAt, body = '', error } = message.data
+	return {
+		id: message.id,
+		author,
+		createdAt,
+		opening: [...body].slice(0, 200).join(''),
+		failed: Boolean(error),
 	}
 }
 /** `[id, row]` for each of `ids`, the row null for a thread the list doesn't show: the open ones, or the archived */

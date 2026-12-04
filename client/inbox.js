@@ -5,8 +5,8 @@
  * whole, one at a time: who asked, the thread's recap line, the rest of the question as the thread shows it, and the
  * thread's own composer under it, which answers that question, or Dismiss, which closes it unanswered. Then runs that
  * failed in threads you wrote in. Under those, what finished: an answer you haven't read is one line, its thread and
- * how the answer starts, which a tap opens to the whole answer. A thread's title opens it, which clears its failure or
- * answer; dismissing one marks the thread read, for you alone.
+ * how the answer starts, which a tap opens in its thread, at the answer. Failures and answers are the thread list's
+ * own, each row's `unread`: opening the thread clears one, and dismissing a failure marks it read, for you alone.
  */
 import html from '@solidjs/html'
 import { createSignal, For, Show, untrack } from 'solid-js'
@@ -18,17 +18,20 @@ import {
 	tintOf,
 	current,
 	dismiss,
+	failures,
 	feedItem,
 	followThread,
 	hrefOf,
 	inbox,
+	markRead,
 	openThread,
 	server,
 	threadRows,
 	titleOf,
-	waiting,
+	unread,
+	waits,
 } from './server.js'
-import { Body, Clamp, Images, links } from './thread.js'
+import { Body, Clamp, Images, links, showMessage } from './thread.js'
 import { authorLabel } from './agent.js'
 import { Composer } from './composer.js'
 import { topicsOf } from './recap.js'
@@ -38,7 +41,8 @@ import { Stamp } from './time.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
 
-const finished = () => inbox.filter((item) => item.kind === 'answered')
+/** The open threads with an answer you haven't read */
+const finished = () => unread().filter((row) => !row.unread.failed)
 
 /** The question open in the inbox, by its thread and message id: one at a time */
 const [opened, setOpened] = createSignal(null)
@@ -114,12 +118,12 @@ function idleLines() {
 
 /** The page in a sentence, as a colleague would say it */
 function brief(idle) {
-	const waits = waiting().length
+	const waiting = waits()
 	const done = finished().length
 	const working = threadRows().open.filter((row) => row.status === 'working').length
 	return [
-		waits
-			? `${count(waits)} ${waits === 1 ? 'thing is' : 'things are'} waiting on you.`
+		waiting
+			? `${count(waiting)} ${waiting === 1 ? 'thing is' : 'things are'} waiting on you.`
 			: working
 				? idle.working
 				: idle.quiet,
@@ -137,7 +141,7 @@ export function Inbox() {
 			<header>
 				<h2 class="title">
 					<button type="button" class="ghost thread-name">
-						<span>${() => (waiting().length ? `Inbox ${waiting().length}` : 'Inbox')}</span>
+						<span>${() => (waits() ? `Inbox ${waits()}` : 'Inbox')}</span>
 					</button>
 				</h2>
 				<button
@@ -153,27 +157,17 @@ export function Inbox() {
 			<ul>
 				<li class="room"><${Notice} /></li>
 				<li class="brief">${() => brief(idle)}</li>
-				<${For}
-					each=${waiting}
-					keyed=${(item) =>
-						item.kind === 'question'
-							? `question ${item.thread} ${item.question.id}`
-							: `${item.kind} ${item.thread}`}
-				>
-					${(item) => html`
-						<${Show}
-							when=${() => item().kind === 'question'}
-							fallback=${() => html`<${Failed} item=${item} />`}
-						>
-							<${Question} item=${item} />
-						<//>
-					`}
+				<${For} each=${() => inbox} keyed=${(item) => `${item.thread} ${item.question.id}`}>
+					${(item) => html`<${Question} item=${item} />`}
+				<//>
+				<${For} each=${failures} keyed=${(row) => row.id}>
+					${(row) => html`<${Failed} row=${row} />`}
 				<//>
 				<${Show} when=${() => finished().length}>
 					<li class="band"><h3>Finished</h3></li>
 				<//>
-				<${For} each=${finished} keyed=${(item) => `${item.kind} ${item.thread}`}>
-					${(item) => html`<${Finished} item=${item} />`}
+				<${For} each=${finished} keyed=${(row) => row.id}>
+					${(row) => html`<${Finished} row=${row} />`}
 				<//>
 			</ul>
 		</article>
@@ -183,7 +177,7 @@ export function Inbox() {
 /** An item's first line: its thread as the link that opens it, who, when, and the way to put it aside; under a row,
  * which already names the thread and when, only who */
 function Meta(props) {
-	const thread = untrack(() => props.item.thread)
+	const thread = untrack(() => props.thread)
 	return html`
 		<small class="meta">
 			${() => props.children}
@@ -207,7 +201,7 @@ function Meta(props) {
 				type="button"
 				class="ghost small dismiss"
 				title=${() => props.dismiss}
-				onClick=${() => dismiss(props.item).catch(report)}
+				onClick=${() => props.onDismiss().catch(report)}
 			>
 				Dismiss
 			</button>
@@ -247,7 +241,8 @@ function Question(props) {
 			</div>
 			<${Show} when=${open}>
 				<${Meta}
-					item=${() => props.item}
+					thread=${thread}
+					onDismiss=${(_e) => dismiss(props.item)}
 					data=${data}
 					row
 					says=" asks"
@@ -272,27 +267,33 @@ function Question(props) {
 	`
 }
 
-/** A failed run in a thread you wrote in: its dot, thread, who, when, and what went wrong; opening the thread clears it */
+/** A failed run in a thread you wrote in: its dot, thread, who, when, and how the error starts; opening the thread clears it */
 function Failed(props) {
-	const thread = untrack(() => props.item.thread)
-	const data = () => props.item.message.data
+	const thread = untrack(() => props.row.id)
+	const data = () => ({ ...props.row.unread, body: props.row.unread.opening })
 	return html`
 		<li class="question" data-thread=${thread}>
-			<${Meta} item=${() => props.item} data=${data} says=" failed" dismiss="Mark it read">
+			<${Meta}
+				thread=${thread}
+				onDismiss=${(_e) => markRead(thread)}
+				data=${data}
+				says=" failed"
+				dismiss="Mark it read"
+			>
 				<${Dot} state="error" />
 			<//>
-			<${Clamp}><${Body} data=${() => data()} /><//>
+			<${Clamp}><${Body} data=${data} /><//>
 		</li>
 	`
 }
 
-/** An answer you haven't read, in a thread you wrote in, on one line: its thread, how the answer starts, and when; a tap on the line opens the whole answer under it */
+/** An answer you haven't read, in a thread you wrote in, on one line: its thread, how the answer starts, and when; a tap
+ * on the line opens the thread at the answer */
 function Finished(props) {
-	const thread = untrack(() => props.item.thread)
-	const data = () => props.item.message.data
-	const [open, setOpen] = createSignal(false)
+	const thread = untrack(() => props.row.id)
+	const answer = () => props.row.unread
 	return html`
-		<li class=${() => ({ finished: true, open: open() })} data-thread=${thread}>
+		<li class="finished" data-thread=${thread}>
 			<div class="line">
 				<${Dot} state="done" />
 				<a
@@ -304,27 +305,15 @@ function Finished(props) {
 				<button
 					type="button"
 					class="ghost in"
-					title="Read the answer here"
-					aria-expanded=${() => String(open())}
-					onClick=${() => setOpen((was) => !was)}
+					title="Read it in its thread"
+					onClick=${() => showMessage(thread, answer().id)}
 				>
-					${() => (data().body ?? '').replace(/\s+/g, ' ')}
+					${() => answer().opening.replace(/\s+/g, ' ')}
 				</button>
-				<small><${Stamp} time=${() => data().createdAt && Date.parse(data().createdAt)} /></small>
+				<small
+					><${Stamp} time=${() => answer().createdAt && Date.parse(answer().createdAt)}
+				/></small>
 			</div>
-			<${Show} when=${open}>
-				<${Body} data=${() => data()} />
-				<div class="links">
-					<button
-						type="button"
-						class="ghost small"
-						title="Mark it read"
-						onClick=${() => dismiss(props.item).catch(report)}
-					>
-						Dismiss
-					</button>
-				</div>
-			<//>
 		</li>
 	`
 }

@@ -1,4 +1,4 @@
-/** MODULES=+inbox: what needs you waits in one inbox: each question agents ask, until you answer that one or dismiss it, then failed runs and unread answers where you wrote */
+/** MODULES=+inbox: what needs you waits in one inbox: each question agents ask, until you answer that one or dismiss it, then failed runs and unread answers where you wrote, which are the thread rows' own */
 import WebSocket from 'ws'
 import {
 	createThread,
@@ -335,12 +335,14 @@ check(
 )
 socket.close()
 
-// After the questions, what else needs you: a failed run, then an answer you haven't read, only where you wrote
-const everything = async () => (await api('GET', '/api/inbox')).json
-const kinds = (items, ids) =>
-	items
-		.filter((item) => ids.includes(item.thread))
-		.map((item) => `${item.kind} ${item.thread}`)
+// After the questions, what else needs you is the thread list's own: each row's `unread`, a failed run or an answer you
+// haven't read, only where you wrote. The inbox lists questions alone
+const rows = async (reader) => (await api('GET', '/api/threads', undefined, reader)).json
+const unreadIn = async (ids, reader) =>
+	(await rows(reader))
+		.filter((row) => ids.includes(row.id) && row.unread)
+		.map((row) => `${row.unread.failed ? 'failed' : 'answered'} ${row.id}`)
+		.sort()
 		.join(' | ')
 const answeredHere = await createThread('answered')
 const failedHere = await createThread('failed')
@@ -351,70 +353,79 @@ await post(failedHere, 'fail please')
 await until(async () => (await view(failedHere)).status === 'error')
 await post(askedHere, 'ask: one more?')
 const ids = [answeredHere, failedHere, askedHere]
-const want = `question ${askedHere} | failed ${failedHere} | answered ${answeredHere}`
-let all = await until(async () => ((list) => kinds(list, ids) === want && list)(await everything()))
+const want = [`answered ${answeredHere}`, `failed ${failedHere}`].sort().join(' | ')
+const listed = await until(async () => (await unreadIn(ids)) === want)
+const all = await until(async () =>
+	((list) => list.some((item) => item.thread === askedHere) && list)(
+		(await api('GET', '/api/inbox')).json,
+	),
+)
+const answeredRow = (await rows()).find((row) => row.id === answeredHere)
 check(
-	Boolean(all),
-	'the inbox lists questions first, then a failed run, then an unread answer',
-	JSON.stringify(kinds(await everything(), ids)),
+	Boolean(listed) &&
+		answeredRow.unread.opening === 'got: hello' &&
+		answeredRow.unread.author === 'echo@laptop' &&
+		answeredRow.unread.id ===
+			(await view(answeredHere)).entries.findLast((e) => e.data.answer).id &&
+		all.every((item) => item.kind === 'question') &&
+		all.some((item) => item.thread === askedHere),
+	'a row carries its unread answer or failure, who wrote it and how it starts; the inbox lists questions alone, the thread waiting on one shows no answer',
+	JSON.stringify([await unreadIn(ids), answeredRow, all]),
 )
 const friendThread = await createThread('agents among themselves')
 await sendEntry(friendThread, 'hi', 'echo/echo@laptop', 'ida')
 await answered(friendThread)
 check(
-	!(await everything()).some((item) => item.thread === friendThread),
+	!(await rows()).find((row) => row.id === friendThread)?.unread,
 	"a thread you never wrote in isn't yours to read",
-	JSON.stringify(await everything()),
+	JSON.stringify((await rows()).find((row) => row.id === friendThread)),
 )
 const heardRead = []
 const readSocket = new WebSocket(`${base.replace('http', 'ws')}/ws`)
 readSocket.onmessage = ({ data }) => heardRead.push(JSON.parse(String(data)))
 await new Promise((resolve) => (readSocket.onopen = resolve))
-readSocket.send(JSON.stringify({ sub: 'inbox' }))
-await until(async () => heardRead.some((message) => message.view === 'inbox' && message.reset))
+readSocket.send(JSON.stringify({ sub: 'threads' }))
+await until(async () => heardRead.some((message) => message.view === 'threads' && message.reset))
 await api('POST', `/api/threads/${answeredHere}/read`, {})
 await api('POST', `/api/threads/${failedHere}/read`, {})
-all = await until(async () =>
-	((list) => kinds(list, ids) === `question ${askedHere}` && list)(await everything()),
-)
-const cleared = await until(
-	async () =>
-		heardRead.some(
-			(message) => message.view === 'inbox' && message.del?.includes(`answered ${answeredHere}`),
-		) &&
-		heardRead.some(
-			(message) => message.view === 'inbox' && message.del?.includes(`failed ${failedHere}`),
-		),
-)
+const putUnread = (id) =>
+	heardRead.some(
+		(message) =>
+			message.view === 'threads' &&
+			message.put?.some((put) => put.key === id && put.row.unread === null),
+	)
+const cleared = await until(async () => putUnread(answeredHere) && putUnread(failedHere))
 check(
-	Boolean(all && cleared),
-	'reading a thread clears its failure or answer on the inbox feed',
-	JSON.stringify([kinds(await everything(), ids), heardRead]),
+	Boolean(cleared) && (await unreadIn(ids)) === '',
+	'reading a thread clears its failure or answer on the threads feed',
+	JSON.stringify([await unreadIn(ids), heardRead.slice(-4)]),
 )
 readSocket.close()
 
-// Work starting on a failed thread takes it out at once on the inbox feed
+// Work starting on a failed thread clears it at once on the threads feed
 const retried = await createThread('retried')
 await post(retried, 'fail please')
-await until(async () => (await everything()).some((item) => item.thread === retried))
+await until(async () => (await unreadIn([retried])) === `failed ${retried}`)
 const heardStart = []
 const startSocket = new WebSocket(`${base.replace('http', 'ws')}/ws`)
 startSocket.onmessage = ({ data }) => heardStart.push(JSON.parse(String(data)))
 await new Promise((resolve) => (startSocket.onopen = resolve))
-startSocket.send(JSON.stringify({ sub: 'inbox' }))
-await until(async () => heardStart.some((message) => message.view === 'inbox' && message.reset))
+startSocket.send(JSON.stringify({ sub: 'threads' }))
+await until(async () => heardStart.some((message) => message.view === 'threads' && message.reset))
 await api('POST', `/api/threads/${retried}/entries`, { body: 'sleep 3', to: 'echo/echo@laptop' })
 await until(async () => (await view(retried)).busy)
 const toldStart = await until(async () =>
 	heardStart.some(
-		(message) => message.view === 'inbox' && message.del?.includes(`failed ${retried}`),
+		(message) =>
+			message.view === 'threads' &&
+			message.put?.some((put) => put.key === retried && put.row.unread === null),
 	),
 )
 const stillBusy = (await view(retried)).busy
 check(
-	Boolean(toldStart) && stillBusy && !(await everything()).some((item) => item.thread === retried),
-	'a failed thread that starts work again leaves the inbox on the feed while it runs',
-	JSON.stringify([heardStart, stillBusy]),
+	Boolean(toldStart) && stillBusy && (await unreadIn([retried])) === '',
+	'a failed thread that starts work again is no longer unread while it runs',
+	JSON.stringify([heardStart.slice(-4), stillBusy]),
 )
 startSocket.close()
 
@@ -434,7 +445,7 @@ const idaRow = (await api('GET', '/api/threads', undefined, 'ida')).json.find(
 check(
 	childRow.status !== 'error' &&
 		wren.status !== 'error' &&
-		!(await everything()).some((item) => item.thread === child) &&
+		!childRow.unread &&
 		idaRow?.status === 'error',
 	'a failure where you never wrote shows red only to who did: not on your thread row, its bot or your inbox',
 	JSON.stringify([childRow.status, wren.status, idaRow?.status]),

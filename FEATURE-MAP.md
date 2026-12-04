@@ -40,7 +40,7 @@ server/
     reachable                         a message waits for its agent's runner
     moveAgent, askAgain               move an agent to another runner (POST /api/threads/:id/move); a turn stuck on the offline one starts again there, unless it had called a tool
     work, status, busiest, agentsIn   working / blocked / idle for agents, threads, runners
-    threadIds, threadList, threadRows, threadRow, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares
+    threadIds, threadList, threadRows, threadRow, unreadOf, threadPage, threadView, people, newest   GET /api/threads and a thread's view, which `thread/<id>` shares; a row's `unread` answer or failure, which the inbox lists
     listFacts, placedTo               what a whole list reads of messages and agents, from the `arbe_` tables while they're current
     factsOf                           listFacts for one thread, read once after a start for the bots list and inbox, dropped at its next entry
     loadEntries                       the shared entry cache
@@ -122,7 +122,7 @@ modules/                 one file each, or a folder with its server.js and clien
     float.js             the note out of the column: floatNote, dockNote, pinNote, placeOf (kept whole in the window), track
                          (drag and resize); per thread in localStorage `notes-float`, the pin in `notes-pinned`
     client.js            Notes page (edit, save, replace, toggle, clear), last seen revision and change tint; Line, addNotes, NotesRow; noteToggle in both thread headers
-  inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf, list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
+  inbox.js               `ask_person` (and its `withdraw`: unask), openQuestions (a thread's, from its messages), unanswered (from the `arbe_` tables), itemsOf (a thread's open questions), list, the `inbox` feed a question at a time; serve (GET /api/inbox, dismissals); posted (the trail's question-answered)
   schedule.js            scheduled tasks: `schedule` tool, create, edit, placed, recipientsOf, current, ScheduledTask (sleepOn, sleepUntil, endOf,
                          onward, Control, Hooked, Happened, triggerOf), run, scheduleOf, startOf, firstRun, signalHappened, already, runner, uninvited,
                          entryStored, pending, taskForChange, cancel, control, scriptAgentKey, tellPaused, scriptOf, stillGoing (the overlap skip), steps (end, next, onward, post), the `scripted` phase; serve
@@ -265,7 +265,7 @@ Where a feature lives:
 - Forks: server.js forkThread, client server.js fork, thread.js Message (forked →) and Thread (forked from).
 - Status dots and questions: server.js status/questionWaits/busiest/concerns (a failure is red and an answer blue only to who wrote in the thread, as the inbox lists it), dot.js, modules/inbox.js openQuestions, client reply.js isReply; a person's answer: server.js sendEntry/answering (`re`), questionsAnswered and lib/util.js said (what the agent reads); old stores: server.js convertQuestions; in its thread, thread.js rows `asks`, Message, and `.notice.asks` above the composer (Answer sets the composer's `re`).
 - Thread status: modules/thread-status/server.js `threadStatusList` (scoped API and feed), modules/thread-status/lines.js `statusReason`/`statusLine`; talk.js `threads({under})`, cli.js `threads --under`, client thread-details.js `pieces`. server.js `latestRun` (trail) and schedule.js `waitsAfter` give reasons that don't belong to the unread dot.
-- Inbox: modules/inbox.js, client inbox.js, server.js inbox/dismiss/page, thread-list.js.
+- Inbox: modules/inbox.js (questions), client inbox.js, server.js inbox/unread/failures/waits/dismiss/markRead/page, thread-list.js; failures and unread answers are server.js threadRow's `unread`.
 - Pi session files: modules/pi-sessions.js, protocol.js serveRunner and RUNNER_FILES, cli.js `import`.
 - Scheduled tasks: modules/schedule.js, modules/hooks.js, modules/script.js, util.js said, client schedule.js and clock.js, time.js `ahead`.
 - Settings and modules: modules.js, server.js saveSettings/restart, settings.js, sections.js (the section list, search and phone list-then-page).
