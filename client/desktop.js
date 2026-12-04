@@ -66,8 +66,6 @@ export const selectedIn = (element) => {
 		: ''
 }
 
-export const copyText = (text) => navigator.clipboard.writeText(text)
-
 /** The desktop app's version, asked once; empty in a browser, or in an app too old to say */
 const [desktopVersion, setDesktopVersion] = createSignal('')
 mygo?.call('Desktop.Version').then(setDesktopVersion, () => {})

@@ -1,4 +1,5 @@
 /** Runners show their agents and choose whom the composer asks. */
+import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import {
@@ -321,8 +322,7 @@ function Commands() {
 	const [copied, setCopied] = createSignal('')
 	const line = (which) => `${minted()[which]}${boxed() && !minted().box ? ' --docker' : ''}`
 	const copy = (which) =>
-		navigator.clipboard
-			.writeText(line(which))
+		copyText(line(which))
 			.then(() => setCopied(which))
 			.catch(report)
 	const unreachable = () => minted().address === null

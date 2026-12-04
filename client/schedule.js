@@ -4,6 +4,7 @@
  * house from the list's foot, grouped by thread, with a form for a new one; the row a schedule call leaves in the chat,
  * and a run's own line.
  */
+import { requestKey } from './request-key.js'
 import html from '@solidjs/html'
 import { createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
 import { Icon } from './icons.js'
@@ -814,7 +815,7 @@ function TaskForm(props) {
 					...(checks() && check !== (task.check ?? '') && { check }),
 				}
 			: {
-					key: crypto.randomUUID(),
+					key: requestKey(),
 					instructions,
 					...(bot !== undefined
 						? { bot }

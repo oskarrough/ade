@@ -10,6 +10,7 @@
  * The inbox mounts the same composer under each question (`inbox`): it sends as the thread's own would, without opening it.
  * Answering a question (`re`, its id), in the inbox or its thread, it goes to the agent that asked (`asks`) and names it.
  */
+import { requestKey } from './request-key.js'
 import { defaultTitle } from './title.js'
 import { threadMention } from './markdown.js'
 import html from '@solidjs/html'
@@ -286,7 +287,7 @@ export function Composer(props) {
 				!props.thread && named().length && agent(null) ? [agent(null), ...whom()] : whom(),
 			)
 		// It posts under its draft's key, so it lands once and empties that draft wherever it's open
-		const sent = draft().key || crypto.randomUUID()
+		const sent = draft().key || requestKey()
 		const message = { body, key: sent, ...(images.length && { images }) }
 		const post = {
 			...message,
@@ -326,7 +327,7 @@ export function Composer(props) {
 				Object.assign(store.drafts[key], {
 					text: '',
 					images: [],
-					key: crypto.randomUUID(),
+					key: requestKey(),
 				})
 				delete store.drafts[key].restored
 				// A choice holds for one message, including the invitation that turns a solo thread into a group
@@ -784,12 +785,12 @@ const changeDraftFor = (key, change, fields = ['text']) => {
 	setCompose((store) => {
 		store.drafts[key] ??= { ...emptyDraft, images: [] }
 		change(store.drafts[key])
-		store.drafts[key].key ||= crypto.randomUUID()
+		store.drafts[key].key ||= requestKey()
 	})
 	if (fields.length) saveLater(key, fields)
 }
 /** This page, so it tells its own saves from another device's */
-const page = crypto.randomUUID()
+const page = requestKey()
 /** Each thread's save waiting out the typing: the fields it carries and its timer; what's waiting here wins over the server's */
 const saving = new Map()
 /** Text goes half a second after the typing pauses; images and a pick at once, being a deliberate act */
@@ -868,7 +869,7 @@ function wasSent(thread, key, typedHere = false) {
 			draft.text !== draft.restored &&
 			Boolean(draft.text.trim() || draft.images.length)
 		if (!kept) Object.assign(draft, { text: '', images: [] })
-		draft.key = crypto.randomUUID()
+		draft.key = requestKey()
 		delete draft.restored
 		// A new thread's model stays for the next one; Send has already taken its bots off
 		if (!kept && thread !== 'new' && store.picks[thread] && !store.picks[thread].held)
@@ -894,7 +895,7 @@ function tookDraft(thread, saved) {
 			images: saved?.images ?? [],
 			// None saved, or one under no key yet like a new thread's pick left behind, gets a key of its own here: the
 			// one this page had may be spent already
-			key: saved?.key || crypto.randomUUID(),
+			key: saved?.key || requestKey(),
 		})
 		delete draft.restored
 		if (saved?.pick) store.picks[thread] = saved.pick

@@ -1,4 +1,5 @@
 /** The walkthrough loads messages and their recorded memory without asking a model. */
+import { requestKey } from './request-key.js'
 import { lines } from './tutorial-shed-memory.js'
 /** The example thread's messages, each by its author; the server writes them, as only it can name people */
 export const SHED = [
@@ -52,7 +53,7 @@ export const SHED = [
 ]
 
 export async function loadShed(api, open) {
-	const { id } = await api('/api/threads/shed', { key: crypto.randomUUID() })
+	const { id } = await api('/api/threads/shed', { key: requestKey() })
 	await api(`/api/threads/${id}/memory`, { lines })
 	open(id)
 	return id

@@ -43,6 +43,8 @@ Only the model is scripted; skills, AGENTS.md and modules load as usual. To catc
 
 A change to how transcript rows, sidebar dots or reply labels render gets checked in more than one plain thread: a solo worker thread, a bot home with an unread child, a group of two people and two bots, a thread with cross-thread asks and a worker report, and one with a scheduled task above its composer. New UI that shows a list (cards, sidebars, pickers) gets its screenshot taken against a copy of Oskar's real data, not try.js's handful of threads — see "Real data" below; a bot card that listed hundreds of threads looked fine on try.js and wasn't.
 
+To share a scratch house on the same tailnet without changing Serve, start `server/server.js` directly with `HOST=$(tailscale ip -4)` and share its key link at `http://<tailnet-ip>:<port>`; `try.js` binds to localhost only.
+
 ## The CLI
 
 `node bin.js post --to bot1 --to bot2 "hi"` starts a thread and prints the answers; `post --thread N "@bot3 …"` writes and waits; `--no-wait` then `wait N`; `read N --after id`; `threads`. Naming a bot invites it.

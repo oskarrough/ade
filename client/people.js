@@ -1,5 +1,6 @@
 /** Settings' Sharing: the house as others reach it, then everyone in it, each with the link that brings a device in as
  * them. The owner invites, copies anyone's link and removes people; a guest sees the house and their own link. */
+import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createSignal, For, Show } from 'solid-js'
 import { api, me, runners, server, write } from './server.js'
@@ -96,8 +97,7 @@ function QR(props) {
 function Link(props) {
 	const [copied, setCopied] = createSignal(false)
 	const copy = () =>
-		navigator.clipboard
-			.writeText(props.link)
+		copyText(props.link)
 			.then(() => setCopied(true))
 			.catch(report)
 	return html`<div class="command">
@@ -115,7 +115,7 @@ function Link(props) {
 function CopyLink(props) {
 	const [copied, setCopied] = createSignal(false)
 	const copy = busy(async () => {
-		await navigator.clipboard.writeText(await props.get())
+		await copyText(await props.get())
 		setCopied(true)
 		setTimeout(() => setCopied(false), 2000)
 	})

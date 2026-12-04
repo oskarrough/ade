@@ -1,4 +1,5 @@
 /** The story's buttons use the same server and picker as the chat. */
+import { copyText } from './copy-text.js'
 import { loadShed } from './tutorial-shed.js'
 import { defaultTitle } from './title.js'
 import html from '@solidjs/html'
@@ -122,7 +123,7 @@ const TRIES = {
 		if (!current()) openThread(id)
 		const link = new URL(location.pathname, location.origin)
 		link.searchParams.set('thread', id)
-		await navigator.clipboard.writeText(link.href)
+		await copyText(link.href)
 		report(
 			/^(localhost|127(?:\.\d+){3}|\[::1\])$/.test(location.hostname)
 				? `Copied ${link.href}. It opens only on this machine: for a friend, run tailscale serve on the server's serve port and send its address.`

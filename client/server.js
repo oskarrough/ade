@@ -1,4 +1,5 @@
 /** The server, as this client sees it: one versioned feed over /ws, one store in memory */
+import { requestKey } from './request-key.js'
 import {
 	action,
 	createEffect,
@@ -462,7 +463,7 @@ export const {
 	/** Writes that failed to reach the server, resent on socket reconnect with the same `key` */
 	const inflight = new Map()
 	const write = async (path, body, method = 'POST') => {
-		const key = crypto.randomUUID()
+		const key = requestKey()
 		const target =
 			body === undefined
 				? `${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`

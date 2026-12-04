@@ -153,6 +153,8 @@ client/                  the web client, Solid 2, no build (README.md there)
   from-ade.js            this device's `ade.…` localStorage keys moved to `arbe.…` before anything reads them
   server.js              the server as the client sees it: api, write, the one socket, restart and restarting (reload once it's back), in-memory feed store (`subscribeView` with its `heard`, `feedView`, `feedItem`, `caughtUp`),
                          actions (`archiveThread`, `renameThread`, `dismiss`, `forgetBot`, `revokeRunner`), threadOf, familyOf, forksIn, current, page, openThread, fork, earlier, loadEarlier, sending, me
+  request-key.js         requestKey, a random UUID for writes and draft pages, including over plain HTTP
+  copy-text.js           copyText, the copy buttons and menus, including over plain HTTP
   thread.js              one thread on screen
     Thread               `thread/<id>` (shaped messages, people, earlier) and `agents/<id>` (turns, cuts, live work, `?from=` for earlier pages) feeds; follow, onScreen, shownFrom, nearTop, hold
     rows                 server-shaped messages laid out with agent turns, grouped housekeeping, lasting calls, cuts and memory lines

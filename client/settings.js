@@ -1,5 +1,6 @@
 /** The server's settings, as sections: Sharing, the bots', memory's and the director's
  * options, every module on or off, and House. Saving restarts the server. */
+import { copyText } from './copy-text.js'
 import html from '@solidjs/html'
 import { createSignal, createStore, For, onSettled, Show, snapshot } from 'solid-js'
 import { me, openUsage, restart, restarting, runners, server, setChat } from './server.js'
@@ -210,7 +211,7 @@ export function Settings() {
 		director: 'Picks who answers a group message that names no one.',
 	}
 	const address = () => houseAddress() || location.origin
-	const copyAddress = busy(() => navigator.clipboard.writeText(address()))
+	const copyAddress = busy(() => copyText(address()))
 	const sections = [
 		{
 			id: 'house',
