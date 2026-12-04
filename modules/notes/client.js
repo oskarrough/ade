@@ -336,7 +336,24 @@ export function Notes(props) {
 /** The note out of the column, over the thread: moved by its top edge, sized by its corner, pinned or dismissed from its top edge */
 function Floating(props) {
 	const id = untrack(() => props.id)
-	const place = () => placeOf(id)
+	const [bottom, setBottom] = createSignal(Infinity)
+	createEffect(current, (thread) => {
+		if (!matchMedia('(pointer: coarse)').matches) return
+		const stage = document.querySelector('.stage')
+		const composer = document.querySelector(`article.thread[data-thread="${thread}"] form.compose`)
+		const sizes = new ResizeObserver(() => {
+			const bounds = stage.getBoundingClientRect()
+			setBottom(
+				composer?.getClientRects().length
+					? composer.getBoundingClientRect().top - bounds.top
+					: bounds.height,
+			)
+		})
+		sizes.observe(stage)
+		if (composer) sizes.observe(composer)
+		return () => sizes.disconnect()
+	})
+	const place = () => placeOf(id, bottom())
 	const elsewhere = () => (onPhone() ? current() !== id : !columns().includes(id))
 	return html`
 		<section
@@ -353,7 +370,7 @@ function Floating(props) {
 				onPointerDown=${(event) => {
 					if (event.button !== 0 || event.target.closest('button, a')) return
 					event.preventDefault()
-					track(id, event, 'move')
+					track(id, event, 'move', place)
 				}}
 			>
 				<${Show} when=${elsewhere}>
@@ -389,7 +406,7 @@ function Floating(props) {
 				onPointerDown=${(event) => {
 					if (event.button !== 0) return
 					event.preventDefault()
-					track(id, event, 'resize')
+					track(id, event, 'resize', place)
 				}}
 			></div>
 		</section>

@@ -42,8 +42,9 @@ const firstPlace = (id) => {
 }
 
 /** Where the note shows: as left, moved and shrunk only as far as it takes to stay whole in the window */
-export const placeOf = (id) => {
-	const { w: W, h: H } = view()
+export const placeOf = (id, bottom) => {
+	const { w: W, h: height } = view()
+	const H = Math.max(2 * MARGIN + 44, Math.min(height, bottom))
 	const saved = floats()[id] ?? {}
 	const w = Math.min(Math.max(saved.w ?? 300, LEAST.w), W - 2 * MARGIN)
 	const h = Math.min(Math.max(saved.h ?? 300, LEAST.h), H - 2 * MARGIN)
@@ -68,8 +69,8 @@ export const pinNote = (id) => {
 }
 
 /** Follows a pointer from `start` on the note's top edge (move) or its corner (resize), saving where it's let go */
-export const track = (id, start, kind) => {
-	const from = placeOf(id)
+export const track = (id, start, kind, place) => {
+	const from = place()
 	const target = start.currentTarget
 	target.setPointerCapture(start.pointerId)
 	const at = (event, save) => {
@@ -82,7 +83,7 @@ export const track = (id, start, kind) => {
 		)
 		if (!save) return
 		// What's kept is what shows, so a note pushed against the edge doesn't jump back on the next drag
-		const { x, y, w, h } = placeOf(id)
+		const { x, y, w, h } = place()
 		keep(id, kind === 'move' ? { x, y } : { w, h })
 	}
 	const move = (event) => at(event, false)

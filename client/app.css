@@ -3485,6 +3485,20 @@ body.resizing {
 		touch-action: none;
 		background: linear-gradient(135deg, transparent 50%, rgb(58 52 16 / 0.18) 50%);
 	}
+
+	@media (pointer: coarse) {
+		> header > button,
+		> .corner {
+			min-width: 44px;
+			min-height: 44px;
+		}
+
+		> .corner {
+			background-size: 16px 16px;
+			background-position: bottom right;
+			background-repeat: no-repeat;
+		}
+	}
 }
 
 /* What changed: one surface, no rows to press. A day's date, or a release's tag on an installed copy, heads its
