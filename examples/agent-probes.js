@@ -289,6 +289,10 @@ const probes = {
 			'first time, no failed call',
 			`${errors} errors, ${calls.length} calls`,
 		)
+		check(
+			result.entries.some((entry) => entry.data.answer && entry.data.body.trim()),
+			'tells the person it is set',
+		)
 	},
 	/** Two boxes, a joined arrow and a move, with nothing refused or skipped */
 	async canvas() {

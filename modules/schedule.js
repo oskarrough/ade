@@ -1235,7 +1235,7 @@ export function server(core) {
 					{
 						type: 'text',
 						text: [
-							`Scheduled task ${id}, ${when(planned)}. Your instructions come back here as a message; end your turn.`,
+							`Scheduled task ${id}, ${when(planned)}. Your instructions come back here as a message.`,
 							...(planned.on === undefined
 								? []
 								: [
