@@ -10,10 +10,11 @@ import { PageTabs, SideToggle } from './side.js'
 import { Panes } from './panes.js'
 import { Icon } from './icons.js'
 import { Dot } from './dot.js'
-import { api, feedItem, followThread, loadEarlier, threadOf } from './server.js'
+import { api, feedItem, followThread, threadOf } from './server.js'
 import { inline } from './markdown.js'
 import { busy, Busy } from './busy.js'
-import { links, reveal } from './thread.js'
+import { followMessage, links } from './thread.js'
+import { addressOf } from './address.js'
 
 export function Recap(props) {
 	// One thread for this column's whole life
@@ -52,7 +53,7 @@ export function Recap(props) {
 									: 'No recap yet. It is written after the next answer, or now with ↻.'}
 					</p>`}
 				>
-					<${Page} text=${() => page().page} thread=${id} />
+					<${Page} text=${() => page().page} />
 				<//>
 				<${Show} when=${() => page()?.writtenAt}>
 					<p class="mute">
@@ -76,32 +77,22 @@ export const topicsOf = (page) =>
 		.map(([, mark, text]) => ({
 			done: mark === 'x',
 			text: text
-				.replace(/\[#\d+\]\(#message-\d+\)/g, '')
+				.replace(MESSAGE_LINK, '')
 				.replace(/[\s,;]+$/, '')
 				.trim(),
-			at: [...text.matchAll(/\[#\d+\]\(#message-(\d+)\)/g)].map((link) => link[1]),
+			at: [...text.matchAll(MESSAGE_LINK)].map((link) => link[1]),
 		}))
+/** A recap's link to a message, `[#34](/?thread=12&message=34)`, its address the link */
+const MESSAGE_LINK = /\[#\d+\]\((\/?\?thread=\d+&message=\d+)\)/g
 
-/** The checklist; a link to a message scrolls the thread beside it there, one to a thread opens it */
+/** The checklist; a link to a message scrolls its thread there, one to a thread opens it */
 const Page = (props) => html`
 	<ul
 		class="rows"
 		onClick=${(event) => {
 			const link = event.target.closest('a')
 			if (link?.dataset.thread) return followThread(event, Number(link.dataset.thread))
-			const at = link?.getAttribute('href')?.match(/^#message-(\d+)$/)?.[1]
-			if (!at) return
-			event.preventDefault()
-			// Messages count from the thread's first, so the thread brings all of them before one is found
-			loadEarlier(props.thread, true).then(() =>
-				requestAnimationFrame(() => {
-					const rows = document.querySelectorAll(
-						`.thread[data-thread="${props.thread}"] li[data-message]`,
-					)
-					const row = [...rows].find((row) => row.getAttribute('data-message') === at)
-					if (row) reveal(row)
-				}),
-			)
+			followMessage(event)
 		}}
 	>
 		<${For} each=${() => topicsOf(props.text)}>${(topic) => html`<${Topic} topic=${topic} />`}<//>
@@ -126,7 +117,7 @@ function Topic(props) {
 			<div>
 				<${Text} html=${said} />
 				<small
-					>${props.topic.at.map((at) => [' ', html`<a href=${`#message-${at}`}>#${at}</a>`])}</small
+					>${props.topic.at.map((at) => [' ', html`<a href=${at}>#${addressOf(at)?.message}</a>`])}</small
 				>
 			</div>
 		</li>

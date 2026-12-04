@@ -22,7 +22,6 @@ import {
 	drawer,
 	feedItem,
 	hrefOf,
-	loadEarlier,
 	openBeside,
 	openSearch,
 	openThread,
@@ -31,7 +30,7 @@ import {
 import { authorLabel } from '#client/agent.js'
 import { Stamp } from '#client/time.js'
 import { Icon } from '#client/icons.js'
-import { reveal } from '#client/thread.js'
+import { showMessage } from '#client/thread.js'
 
 const searchQuery = () => (page().kind === 'search' ? page().query : null)
 
@@ -175,22 +174,3 @@ export const marked = (snippet) =>
 		const [match, ...after] = piece.split('\u0002')
 		return [html`<mark>${match}</mark>`, after.join('')]
 	})
-
-/** Opens a thread on one message, by its entry id: once its newest page is on screen, the rest if it's further back */
-export function showMessage(thread, message) {
-	openThread(thread)
-	const within = `.thread[data-thread="${thread}"]`
-	let all = false
-	let frames = 0
-	const look = () => {
-		const row = document.querySelector(`${within} li[data-entry="${message}"]`)
-		// A thread just opened is still laying out: straight there, where smooth scrolling would be cut short
-		if (row) return reveal(row, 'instant')
-		if (!all && document.querySelector(`${within} li[data-entry]`)) {
-			all = true
-			return loadEarlier(thread, true).then(() => requestAnimationFrame(look))
-		}
-		if (++frames < 600) requestAnimationFrame(look)
-	}
-	requestAnimationFrame(look)
-}

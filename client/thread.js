@@ -53,7 +53,10 @@ import {
 	threadOf,
 	inbox,
 	askerOf,
+	besideKey,
+	openBeside,
 } from './server.js'
+import { addressOf } from './address.js'
 import { authorLabel, doing, setDoing, shortLabel, unmarked } from './agent.js'
 import {
 	Activity,
@@ -194,6 +197,8 @@ export function Thread(props) {
 		},
 	)
 	const [unfolded, setUnfolded] = createSignal(false)
+	/** Whether this thread's feed has sent its first page since it opened, so the messages on hand aren't a stale page */
+	const [fed, setFed] = createSignal({ arrived: () => false })
 	const [openedGaps, setOpenedGaps] = createStore({})
 	/** Where the messages on screen start: the oldest one, while there are more before it */
 	const start = createMemo(() =>
@@ -599,18 +604,19 @@ export function Thread(props) {
 	/** The question the composer answers, picked from the strip, while it's still open */
 	const [answering, setAnswering] = createSignal(null)
 	const answer = () => asking().find((item) => item.question.id === answering())
-	/** Scrolls to a message's row, bringing it on screen first if it's above the rows shown */
-	const showRow = (entry) => {
+	/** Scrolls to a message's row, bringing it on screen first if it's above the rows shown; `instant` in a thread just
+	 * opened, still laying out, where a smooth scroll would be cut short */
+	const showRow = (entry, behavior = /** @type {ScrollBehavior} */ ('smooth')) => {
 		const row = rowOf(entry)
 		if (!row) return
-		if (row.at < (shownFrom() ?? -Infinity)) {
+		if (row.at < effectiveFrom()) {
 			hold()
 			setShownFrom(row.at)
 		}
 		let frames = 0
 		const look = () => {
 			const element = list?.querySelector(`:scope > li[data-entry="${row.entry.id}"]`)
-			if (element) reveal(element)
+			if (element) reveal(element, behavior)
 			else if (++frames < 60) requestAnimationFrame(look)
 		}
 		requestAnimationFrame(look)
@@ -703,6 +709,7 @@ export function Thread(props) {
 					})
 				return asking
 			})
+			setFed({ arrived: messages.arrived })
 			setScrollMode({ kind: 'following' })
 			setShownFrom(null)
 			answerRoom = null
@@ -721,6 +728,41 @@ export function Thread(props) {
 					delete work[id]
 				})
 			}
+		},
+	)
+	// After the effect above opens the thread at its end. A message asked for from a link, a search or a recap: everything before it loaded, the memory lines that hold it
+	// unfolded, then its row, or a notice why there's none
+	createEffect(
+		() => {
+			const message = wanted()[props.id]
+			// Once the feed's first page replaced any kept from before, and the rows on screen have their first window, so
+			// a jump above it moves the window, not the other way round
+			return message && fed().arrived() && ready() && initialFrom() !== undefined
+				? [message, messages().some((entry) => entry.id === message)]
+				: null
+		},
+		(asked) => {
+			if (!asked) return
+			const [message, loaded] = asked
+			if (!loaded && earlier[props.id]) return void loadEarlier(props.id, true)
+			if (!loaded) {
+				shown(props.id)
+				api(`/api/messages/${message}?thread=${props.id}`).then(
+					({ entry }) =>
+						report(
+							new Error(
+								entry.data.withdrawn
+									? `${authorLabel(entry.data.author)} took that message back`
+									: "That message isn't shown in this thread",
+							),
+						),
+					report,
+				)
+				return
+			}
+			if (!rowOf(message) && cut()) return void setUnfolded(true)
+			shown(props.id)
+			showRow(message, 'instant')
 		},
 	)
 	// What you send keeps some of the view free under it, so the answer fills that without moving anything, and what came before stays in sight
@@ -1168,6 +1210,9 @@ function Message(props) {
 		return [
 			text.trim() ? { label: 'Quote', run: () => appendQuote(column, text) } : null,
 			text.trim() ? { label: 'Copy', run: () => copyText(text) } : null,
+			props.entry.sending
+				? null
+				: { label: 'Copy link', run: () => copyText(messageHref(props.thread, props.entry.id)) },
 			null,
 			props.entry.sending || props.waiting
 				? null
@@ -1368,6 +1413,53 @@ export function reveal(row, behavior = /** @type {ScrollBehavior} */ ('smooth'))
 	setTimeout(() => row.classList.remove('handed'), 1500)
 }
 
+/** The message each thread is asked to show, by thread id, until its column has shown it or said why it can't */
+const [wanted, setWanted] = createSignal(/** @type {Record<number, number>} */ ({}))
+const shown = (thread) =>
+	setWanted((all) => {
+		const { [thread]: _done, ...rest } = all
+		return rest
+	})
+
+/**
+ * Opens a thread on one message, by its entry id, from anywhere: its column loads what it needs, unfolds memory lines
+ * that hold it, scrolls there and lights it, or says why it can't. `beside`, in a column beside the ones on screen. The
+ * address keeps the message, so a reload, Back and Forward come back to it.
+ */
+export function showMessage(thread, message, { beside = false } = {}) {
+	;(beside ? openBeside : openThread)(thread)
+	if (!beside) {
+		const here = new URL(location.href)
+		here.searchParams.set('message', String(message))
+		history.replaceState(history.state, '', here)
+	}
+	setWanted((all) => ({ ...all, [thread]: message }))
+}
+
+/** A click on a link to a message, `?thread=12&message=34`, in this house: that message, beside with Ctrl or Cmd */
+export function followMessage(event) {
+	const link = event.target.closest('a[href]')
+	if (!link || event.shiftKey || event.altKey) return false
+	const href = new URL(link.href, location.href)
+	const address = href.origin === location.origin && addressOf(href.search)
+	if (!address?.thread) return false
+	event.preventDefault()
+	showMessage(address.thread, address.message, { beside: besideKey(event) })
+	return true
+}
+
+/** A message's link, to open it from anywhere */
+export const messageHref = (thread, message) =>
+	new URL(`${hrefOf(thread)}&message=${message}`, location.href).href
+
+// A link to a message, loaded or come back to with Back or Forward, opens there
+const linked = () => {
+	const address = addressOf(location.search)
+	if (address?.thread) setWanted((all) => ({ ...all, [address.thread]: address.message }))
+}
+linked()
+addEventListener('popstate', linked)
+
 /** What a message says: markdown, except an error, which stays as written. A thread it mentions opens here. */
 export const Body = (props) => html`
 	<${Show}
@@ -1396,6 +1488,7 @@ export function MessageMarkdown(props) {
 				onClick=${(event) => {
 					const link = event.target.closest('a[data-thread]')
 					if (link) followThread(event, Number(link.dataset.thread))
+					else followMessage(event)
 				}}
 			/>`
 		}}<//

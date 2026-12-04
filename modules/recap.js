@@ -71,6 +71,21 @@ export function server(core) {
 			const task = taskId && (await tx.task(taskId))
 			return { page, through, writtenAt, writing: !!task && task.state.status !== 'terminal' }
 		})
+	/**
+	 * The recap as people and agents read it: the model writes messages by their place in the thread, as memory counts
+	 * them, and each becomes that message's address, so a recap read anywhere opens the right one
+	 */
+	const shown = async (threadId) => {
+		const recap = await read(threadId)
+		if (!recap.page) return recap
+		const { ids } = await indexOf(core, threadId)
+		const page = recap.page.replace(/\[#\d+\]\(#message-(\d+)\)/g, (link, at) =>
+			ids[Number(at)]
+				? `[#${ids[Number(at)]}](/?thread=${threadId}&message=${ids[Number(at)]})`
+				: link,
+		)
+		return { ...recap, page }
+	}
 
 	async function writerOf(threadId, signal) {
 		if (chosen) {
@@ -261,7 +276,7 @@ export function server(core) {
 			const page = await read(threadId)
 			if (!page.writing && page.through < (await indexOf(core, threadId)).ids.length)
 				await core.commit((tx) => ask(tx, threadId))
-			return [{ key: 'recap', ...(await read(threadId)) }]
+			return [{ key: 'recap', ...(await shown(threadId)) }]
 		},
 		match: (change, param) => {
 			const id = Number(param)
@@ -296,29 +311,29 @@ export function server(core) {
 		if (threadId === undefined) throw new Error('An recap belongs to a thread')
 		await core.conversation(threadId)
 		if (body === undefined) {
-			if (!query.has('open')) return read(threadId)
+			if (!query.has('open')) return shown(threadId)
 			// Opened, a page with new messages catches up
 			const before = looked(threadId)
 			looking.set(threadId, Date.now())
 			const page = await read(threadId)
 			if (!before && !page.writing && page.through < (await indexOf(core, threadId)).ids.length)
 				await core.commit((tx) => ask(tx, threadId))
-			return read(threadId)
+			return shown(threadId)
 		}
 		const task = await core.commit((tx) => ask(tx, threadId, { fresh: body.fresh === true }))
 		await core.waitForTask(task)
-		return read(threadId)
+		return shown(threadId)
 	}
 
 	const tool = defineTool({
 		name: 'recap',
 		description:
-			"Read a thread's recap: a checklist of where it stands, one topic a line, `- [x]` done or `- [ ]` open, each with links to the messages behind it ([#12](#message-12) is message 12, the position `zoom` takes). Leave out `thread` for your own.",
+			"Read a thread's recap: a checklist of where it stands, one topic a line, `- [x]` done or `- [ ]` open, each with links to the messages behind it, which `threads({message})` opens. Leave out `thread` for your own.",
 		parameters: obj({ thread: opt(num()) }),
 		replay: 'safe',
 		execute: async ({ thread }, api) => {
 			const id = thread ?? (await core.home(api.conversationId))?.thread
-			const { page, through } = await read(id)
+			const { page, through } = await shown(id)
 			return {
 				output: [
 					{

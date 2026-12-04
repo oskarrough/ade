@@ -11,6 +11,9 @@ import { TITLE_RULES } from './auto-title.js'
 
 export const on = true
 
+/** A long message's page, in characters */
+const PAGE = 16 * 1024
+
 export function server(core) {
 	const { agentOf, home } = core
 	/** Numbers and digit strings are ids; other strings are exact titles. */
@@ -261,7 +264,8 @@ export function server(core) {
 		name: 'threads',
 		description:
 			"Read a thread's latest entries, or those containing `query`, or list every thread by leaving out both. " +
-			"With `agent`, read that agent's own work there instead: what it was handed, its tool calls and what they printed, word for word.",
+			"With `agent`, read that agent's own work there instead: what it was handed, its tool calls and what they printed, word for word. " +
+			'With `message`, read one message whole. A message is `#141700` in these lines and `141238/141700` (thread/message) in an address.',
 		parameters: obj({
 			thread: opt(
 				union([num(), str()], {
@@ -275,12 +279,28 @@ export function server(core) {
 						"An agent in that thread: a bot by its name, the thread's agent as model@runner or `agent`, any unique part of either, or thread/name",
 				}),
 			),
+			message: opt(
+				union([num(), str()], {
+					description:
+						"A message's address: thread/message like 141238/141700, the message's number alone, or a link to it",
+				}),
+			),
+			at: opt(
+				num({ description: "With `message`, the character a long one's next page starts at" }),
+			),
 			last: opt(num({ description: 'How many entries, 20 by default' })),
 			query: opt(str({ description: 'Only entries containing this text, ignoring case' })),
 		}),
 		replay: 'safe',
 		execute: async (input, api) => {
 			const args = /** @type {any} */ (input)
+			if (args.message !== undefined) {
+				const address =
+					args.thread === undefined
+						? String(args.message)
+						: `${await resolveThread(args.thread)}/${args.message}`
+				return { output: [{ type: 'text', text: await opened(address, args.at ?? 0) }] }
+			}
 			const { thread: mine, name } = await home(api.conversationId)
 			const thread = await resolveThread(args.thread)
 			if (args.agent !== undefined) {
@@ -317,6 +337,20 @@ export function server(core) {
 			return { output: [{ type: 'text', text }] }
 		},
 	})
+
+	/** One message whole, a long one a page at a time from character `at` */
+	async function opened(address, at) {
+		const { thread, title, entry } = await core.messageAt(address)
+		const { data: message } = entry
+		const to = message.to ? ` to ${(await core.toNames(message.to)).join(', ')}` : ''
+		const head = `#${entry.id} in thread ${thread} "${title}", ${message.author}${message.from ? ` from thread ${message.from}` : ''}${to}, ${message.createdAt}:`
+		if (message.withdrawn) return `${head}\n(taken back by ${message.author})`
+		const body = message.body ?? ''
+		if (!Number.isInteger(at) || at < 0 || (at && at >= body.length))
+			throw new Error(`Message ${entry.id} has ${body.length} characters; no page at ${at}`)
+		const end = Math.min(body.length, at + PAGE)
+		return `${head}\n${body.slice(at, end)}${end < body.length ? `\n\n[characters ${at} to ${end} of ${body.length}: threads({message: "${thread}/${entry.id}", at: ${end}}) goes on]` : ''}`
+	}
 
 	async function work(threadId, { agent, query, last = 20 }) {
 		const { agents } = await core.thread(threadId)

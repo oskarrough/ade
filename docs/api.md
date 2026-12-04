@@ -33,6 +33,8 @@ A message its author takes back leaves a withdrawal entry (`arbe.withdrawal`, `{
 
 Every message carries `createdAt`, the ISO time the server wrote it; one brought in from a pi session keeps pi's time.
 
+A message's id is counted across the whole house, so it is the message's address: arbe writes it `thread/message`, like `141238/141700`, and takes the id alone or the page's link to it, `?thread=141238&message=141700`, as well. `GET /api/messages/:id` answers `{thread, title, entry}`, the message as the thread that wrote it shows it; `?thread=` asks for it as another thread shows it, as a fork shows its parent's messages from before it forked. The entry is shaped as a thread page's, but alone: `showName` and `to` say what they would with no message above it. One its author took back comes with only its author and `withdrawn: true`. A thread that doesn't show it is a 404 that names the thread that does, one that doesn't exist a 404 `Thread not found`, and an id that's no message a 404 `No message <id>`. A link is read by its numbers in the house you ask, whatever house it names. Agents open one with `threads({message})`, the CLI with `arbe read 141238/141700`, and the page's link opens its thread scrolled there. A recap names its messages by these links.
+
 Every message returned by `GET /api/threads/:id` or the `/ws` feed arrives already shaped for the viewer asking:
 
 - `speaker`: who spoke (`data.author`)
@@ -137,6 +139,7 @@ POST   /api/threads/:id/pause {paused}  only @mentions and named recipients get 
 POST   /api/threads/:id/move {conversation, runner}  moves that agent in place to another runner: its model and thinking there, its folder starting over; what it waits to answer goes with it
 POST   /api/threads/:id/typing {typing}  you're typing (a beat lasts 6 s) or stopped; the director's picks wait for it
 POST   /api/threads/:id/read
+GET    /api/messages/:id               {thread, title, entry}: that message, as the thread that wrote it shows it, or `?thread=` another
 GET    /api/threads/:id/trail          what happened, step by step, oldest first; `?entry=id` that message's story only
 POST   /api/threads/:id/stop
 POST   /api/threads/:id/compact
@@ -232,11 +235,11 @@ GET    /api/threads/:id/recap       {page, through, writtenAt, writing}; `?open`
 POST   /api/threads/:id/recap {fresh?}   writes it now, from scratch with `fresh`, and answers once it's written
 ```
 
-The `page` is a checklist of at most six lines, one per topic, newest last. A line is `- [x] ` for done or `- [ ] ` for open, a sentence, then the messages behind it as `[#12](#message-12)`, counting from the thread's first message as 0:
+The `page` is a checklist of at most six lines, one per topic, newest last. A line is `- [x] ` for done or `- [ ] ` for open, a sentence, then the messages behind it as links to their addresses:
 
 ```
-- [x] Settled on SQLite over Postgres for one machine [#3](#message-3)
-- [ ] Import still drops images from pi sessions [#14](#message-14) [#17](#message-17)
+- [x] Settled on SQLite over Postgres for one machine [#203](/?thread=180&message=203)
+- [ ] Import still drops images from pi sessions [#341](/?thread=180&message=341) [#366](/?thread=180&message=366)
 ```
 
 It never says whether something is running right now; a thread's `status` does.
@@ -338,6 +341,7 @@ arbe thread fix the login bug            # a thread working in this folder; prin
 arbe post "hello" --to sonnet@laptop    # prints the answer as it lands
 arbe threads
 arbe read 3
+arbe read 3/141                         # one message, whole; its id alone or its link work too
 arbe wait 3                             # waits for its agents, then prints the answers
 arbe stop 3
 arbe backup ~/arbe-backup               # the store and arbe.json, copied while it runs

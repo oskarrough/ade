@@ -88,6 +88,7 @@ import {
 } from './modules.js'
 import { DEFAULT_VOICE } from '../modules/bots.js'
 import { isReply } from '../client/reply.js'
+import { addressOf } from '../client/address.js'
 import { WebSocketServer } from 'ws'
 import { marked } from 'marked'
 import {
@@ -2926,6 +2927,27 @@ async function threadView(id, reader, { after, before, last, all } = {}) {
 	return { ...(await threadPage(id, reader, raw, seed)), ...(earlier !== undefined && { earlier }) }
 }
 /**
+ * The message at an address (client/address.js), shaped for `reader`: `{thread, title, entry}`, the message as `thread`
+ * shows it, or the thread that wrote it when the address names none. A thread that doesn't show it, a fork's
+ * parent's message after it forked say, fails naming the one that does; nothing guesses.
+ */
+async function messageAt(address, reader) {
+	const { thread: asked, message } = addressOf(address) ?? {}
+	if (!message) throw Object.assign(new Error(`${address} is no message address`), { status: 400 })
+	const record = (await storage.entry(message, context))?.entry
+	if (!record || record.kind !== KIND)
+		throw Object.assign(new Error(`No message ${message}`), { status: 404 })
+	const id = asked ?? record.conversationId
+	const [entry] = await newest(await conversation(id), { after: message - 1, before: message + 1 })
+	if (!entry)
+		throw Object.assign(
+			new Error(`Thread ${id} has no message ${message}; thread ${record.conversationId} does`),
+			{ status: 404 },
+		)
+	const page = await threadPage(id, reader, [entry])
+	return { thread: id, title: page.title, entry: page.entries[0] }
+}
+/**
  * A thread's trail: its steps oldest first, each `{id, entry?, at, kind, text, …}`. With `entry`, that message's story
  * only: its own steps and the runs that took it; else the newest `last` steps.
  */
@@ -3938,6 +3960,7 @@ const core = {
 	threadMatch: (change) => threadMatch(change),
 	entries,
 	messages,
+	messageAt,
 	routed,
 	shapeMessages,
 	latestMessage,
@@ -4448,6 +4471,11 @@ const routes = /** @type {[string, Function][]} */ ([
 		},
 		'GET /api/threads/:id/images/:name': async (_req, id, url, res) =>
 			serveImage(await conversation(id), url, res),
+		'GET /api/messages/:id': (req, id, url) =>
+			messageAt(
+				url.searchParams.has('thread') ? `${url.searchParams.get('thread')}/${id}` : String(id),
+				user(req),
+			),
 		'GET /api/threads/:id/trail': (req, id, url) =>
 			trail(id, {
 				entry: url.searchParams.has('entry') ? Number(url.searchParams.get('entry')) : undefined,

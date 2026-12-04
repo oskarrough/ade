@@ -10,7 +10,7 @@ import { openSide, PageTabs, SideToggle } from './side.js'
 import { Panes } from './panes.js'
 import { Dot } from './dot.js'
 import { api, feedView } from './server.js'
-import { showMessage } from '../modules/search/client.js'
+import { showMessage } from './thread.js'
 
 /** The message each thread's column tells the story of; none shows the whole trail */
 const [stories, setStories] = createSignal(new Map())

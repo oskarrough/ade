@@ -1,6 +1,7 @@
 /** The API from a terminal */
 import { agentTo, errorLine, unreachable } from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
+import { addressOf } from '../client/address.js'
 import { parseArgs } from 'node:util'
 import { on, once } from 'node:events'
 import os from 'node:os'
@@ -31,7 +32,8 @@ const usage = `arbe [--server url | --house name] <command>
                    It runs on a runner on this machine, outside a box, on that runner's default model;
                    opening @s ask those bots instead, as in the page
   threads          every thread, with its status and agents
-  read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all
+  read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all;
+                   read <thread/message>, a message's number alone or its link: that message whole
   trail <thread>   what happened in it, step by step, or only to one --message id
   wait <thread>    wait until its agents are done, then print the answers to the latest ask, or all --after id
   runners          every runner holding a key: online, offline, outdated or updating, its machine,
@@ -143,7 +145,7 @@ function agent(name) {
 
 function show({ id, data: message }) {
 	console.log(
-		`#${id} ${message.author}${message.to ? ` → ${message.to.join(', ')}` : ''}${message.from ? ` (from thread ${message.from})` : ''}\n${message.body}\n`,
+		`#${id} ${message.author}${message.to ? ` → ${message.to.join(', ')}` : ''}${message.from ? ` (from thread ${message.from})` : ''}\n${message.withdrawn ? `(taken back by ${message.author})` : message.body}\n`,
 	)
 }
 
@@ -295,12 +297,33 @@ const commands = {
 			)
 	},
 	async read() {
+		const address = addressOf(rest[0] ?? '')
+		/** A message whole, by its address; a number alone is a thread's when one has it, ids being the house's */
+		const message = async () => {
+			const { message, thread: id } = address
+			const {
+				thread: at,
+				title,
+				entry,
+			} = await api('GET', `/api/messages/${message}${id ? `?thread=${id}` : ''}`)
+			console.log(`thread ${at} ${title}`)
+			show(entry)
+		}
+		if (address && (address.thread || !/^#?\d+$/.test(rest[0]))) return message()
 		const query = [
 			flags.after !== undefined && `after=${Number(flags.after)}`,
 			flags.last !== undefined && `last=${Number(flags.last)}`,
 			flags.all && 'all',
 		].filter(Boolean)
-		const { entries } = await api('GET', `/api/threads/${Number(rest[0])}?${query.join('&')}`)
+		const read = await api(
+			'GET',
+			`/api/threads/${Number(address?.message ?? rest[0])}?${query.join('&')}`,
+		).catch((error) => {
+			if (address && error.message === 'Thread not found') return null
+			throw error
+		})
+		if (!read) return message()
+		const { entries } = read
 		for (const entry of entries.slice(-(Number(flags.last) || entries.length))) show(entry)
 	},
 	async trail() {

@@ -29,7 +29,7 @@ import { ModelPicker } from './model-picker.js'
 import { PlainStep } from './run.js'
 import { ahead } from './time.js'
 import { report } from './notice.js'
-import { showMessage } from '../modules/search/client.js'
+import { showMessage } from './thread.js'
 import { runnersWith } from './runner.js'
 import { DAYS as DAY_KEYS, runsAfter, span } from './clock.js'
 

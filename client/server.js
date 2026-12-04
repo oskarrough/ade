@@ -234,6 +234,7 @@ export { page }
 const placeOf = (url) => {
 	const search = new URLSearchParams(url.search)
 	search.delete('columns')
+	search.delete('message')
 	return url.pathname + search
 }
 
@@ -315,7 +316,7 @@ export function followThread(event, id) {
 /** A thread's address: what a real link needs, so it can also be opened in a new tab or copied */
 export function hrefOf(id) {
 	const next = new URL(location.href)
-	for (const key of [...PAGE_PARAMS, 'columns']) next.searchParams.delete(key)
+	for (const key of [...PAGE_PARAMS, 'columns', 'message']) next.searchParams.delete(key)
 	if (id) next.searchParams.set('thread', id)
 	else next.searchParams.delete('thread')
 	return next.pathname + next.search

@@ -93,7 +93,7 @@ lib/
   util.js                shared helpers: serveLine (a named house's Serve line takes its own https port), errorLine, plainError, personName, agentTo, writtenTo, smallModel, mentioned, summoned, keyOf, speaker, said,
                          written, byAgent, finished, background, collect, firstIn, complete (module model calls), stepText
 modules/                 one file each, or a folder with its server.js and client.js; a client half is served at /modules/<name>/
-  talk.js                `post` and `threads` tools; resolveThread, reply, member
+  talk.js                `post` and `threads` tools; resolveThread, reply, member; opened, a message by its address
   auto-title.js          AutoTitle, sanitizeThreadTitle, TITLE_RULES, fits, agentTitled (a new thread an agent titled); serve
   memory.js              memory lines (Line task), `zoom`, writerOf, demand, beforeCompact, inTurn, writeLines,
                          indexOf, messagesAt, checked, remembers, turn, view, opened, views, layOut, render, rendered,
@@ -134,7 +134,7 @@ modules/                 one file each, or a folder with its server.js and clien
   matrix.js              Matrix rooms as threads (MatrixSend, relay, sync)
   search/                search over the read model's FTS5 index of messages (read.js)
     server.js            search, matchOf; serve, the `search` tool
-    client.js            SearchField, Search, Result, marked, showMessage
+    client.js            SearchField, Search, Result, marked
   jump.js                Cmd-K's switch; the client does the rest
   house.js               the house asked about itself: VIEWS (house_threads, house_runs, house_questions, house_tool_calls,
                          house_days), CHILD (the process a query runs in, read-only, its authorizer), query, schema; serve, the `house` tool
@@ -254,7 +254,8 @@ Where a feature lives:
 - Talk between threads: modules/talk.js, server.js append/whom and Admit (tells the receiving agent how to reply), thread.js `Message`, run.js `Exchange`.
 - Models: composer.js pick/choose, model-picker.js, server.js whom/reconfigure.
 - Live work: server.js work/liveOf/`agents/`, agent.js doing, run.js heardAgents and Turn.
-- Recaps: modules/recap.js, client recap.js, side.js.
+- Recaps: modules/recap.js (shown: its links as message addresses), client recap.js, side.js.
+- Message addresses: client/address.js addressOf; server.js messageAt and GET /api/messages/:id; talk.js `threads({message})`; cli.js read; client thread.js showMessage, followMessage, messageHref (Copy link) and the `?message=` link on load.
 - Canvas: modules/canvas/, server.js upgrade, side.js.
 - Notes: modules/notes/, side.js, composer.js note (Alt+Enter), system.js `floating` (notes floating over the threads), thread.js and run.js LASTING for its row.
 - Memory and compaction: modules/memory.js, server.js compact, agent-memory.js, thread.js rows, run.js cutOf.

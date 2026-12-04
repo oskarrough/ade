@@ -13,6 +13,7 @@
 - **Member**: a bot in a thread for good, added on purpose with the model picker or the thread's details. The director picks among members. A bot's list of threads holds those it's a member of.
 - **Visitor**: a bot a message asked by opening with its @name, which answers in the thread without becoming a member. Replies with no @ go back to it as to anyone asked last. An @name later in a message, a bot's answer's too, only refers to the bot and asks no one.
 - **Checkout**: a working copy of a repo. A thread works in its folder's main checkout, or with `checkouts` on, in its own: a jj workspace or git worktree named after it.
+- **Address**: where a message is, written `thread/message`, like `141238/141700`. Message ids are counted across the house, so the id alone finds it too, and so does the page's link to it. [docs/api.md](docs/api.md)
 - **Conversation**: what one agent has read, its tool calls and its answers.
 - **Client**: the web page, the CLI or a Matrix room you use to read and write in threads; the server keeps the data.
 - **Trail**: what happened in a thread, one step at a time: a task firing, a message posted and to whom, the director's pick, a run started, answered or failed. Each step is written with what it records and kept with the thread.
