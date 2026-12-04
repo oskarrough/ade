@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.22
+
+- House updates check the Arbe app you have now, even if an older app started your house.
+- If a house update needs a newer app, Arbe says whether to update the app or wait for it to come out.
+
 ## 0.1.21
 
 - Arbe starts a newer house release with `arbe start`, as plain `arbe` now prints its help. A house command you set yourself needs `start` after `arbe` once your house runs that release.
