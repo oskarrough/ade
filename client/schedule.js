@@ -70,32 +70,27 @@ const daysOf = (days) => {
 	return listed(days.map((day) => DAYS[day].slice(0, 3)))
 }
 
-/** What a task `when` waits for, as the server's schedule.js says it: a runner by name, a thread by id */
+/** The house events the form offers, as the server's schedule.js `when` takes them; an agent can wait for the rest */
 const HAPPENINGS = {
-	online: {
-		runner: true,
-		said: (name) => `when ${name} comes online`,
-		label: 'When a runner comes online',
-	},
-	offline: {
-		runner: true,
-		said: (name) => `when ${name} goes offline`,
-		label: 'When a runner goes offline',
-	},
-	failed: {
-		said: (id) => `when ${titleOf(id)} fails`,
-		label: 'When a thread fails',
-	},
-	answered: {
-		said: (id) => `when ${titleOf(id)} answers`,
-		label: 'When a thread answers',
-	},
+	online: { runner: true, label: 'When a runner comes online' },
+	offline: { runner: true, label: 'When a runner goes offline' },
+	failed: { label: 'When a thread fails' },
+	answered: { label: 'When a thread answers' },
 }
-/** when vps comes online, when Deploy fails */
-const happening = (when) => {
-	const [name] = Object.keys(when)
-	return HAPPENINGS[name]?.said(when[name]) ?? name
+/** Each house event in a thread, in words */
+const HAPPENS = {
+	failed: 'fails',
+	answered: 'answers',
+	created: 'gets a new thread',
+	archived: 'is archived',
+	asked: 'asks you something',
+	'question-answered': 'has a question answered',
 }
+/** when vps comes online, when Deploy fails, when anything under Deploy answers */
+const happening = ({ event, thread, under, runner }) =>
+	runner !== undefined
+		? `when ${runner} ${event === 'online' ? 'comes online' : 'goes offline'}`
+		: `when ${thread !== undefined ? titleOf(thread) : under !== undefined ? `anything under ${titleOf(under)}` : 'any thread'} ${HAPPENS[event] ?? event}`
 
 /** How it ends, if it does: until 18:00, 3 runs */
 const endOf = (schedule) =>
@@ -327,7 +322,16 @@ function Controls(props) {
 }
 
 /** Words for what an event task waits for, short enough for the when column */
-const WAITS = { online: 'online', offline: 'offline', failed: 'on fail', answered: 'on answer' }
+const WAITS = {
+	online: 'online',
+	offline: 'offline',
+	failed: 'on fail',
+	answered: 'on answer',
+	created: 'on new',
+	archived: 'on archive',
+	asked: 'on ask',
+	'question-answered': 'on reply',
+}
 
 /** When it runs next, for a timetable's column: in 12m within the hour, then 09:00 or Tue 09:00; paused, or what it waits for */
 const nextOf = (task) => {
@@ -337,7 +341,7 @@ const nextOf = (task) => {
 	if (task.at === undefined) {
 		if (schedule.on !== undefined) return `on ${schedule.on}`
 		if (schedule.after !== undefined) return 'after'
-		if (schedule.when !== undefined) return WAITS[Object.keys(schedule.when)[0]] ?? 'waiting'
+		if (schedule.when !== undefined) return WAITS[schedule.when.event] ?? 'waiting'
 		return 'waiting'
 	}
 	return task.at - now() < 3_600_000 ? countdown(task.at) : runLabel(task.at)
@@ -665,9 +669,8 @@ const formFor = (thread, task = undefined) => {
 		task,
 		place,
 		who: task?.recipients ?? agentsOf(destinationOf(place).thread).map(keyOf),
-		runner:
-			when?.online ?? when?.offline ?? runners.find((one) => !one.online)?.name ?? runners[0]?.name,
-		watched: when?.failed ?? when?.answered ?? thread ?? threadRows().open[0]?.id,
+		runner: when?.runner ?? runners.find((one) => !one.online)?.name ?? runners[0]?.name,
+		watched: when?.thread ?? when?.under ?? thread ?? threadRows().open[0]?.id,
 	}
 }
 
@@ -700,7 +703,7 @@ function TaskForm(props) {
 			: schedule.after !== undefined
 				? 'after'
 				: schedule.when !== undefined
-					? Object.keys(schedule.when)[0]
+					? schedule.when.event
 					: schedule.every
 						? 'every'
 						: schedule.times || !task
@@ -719,7 +722,8 @@ function TaskForm(props) {
 	const [runner, setRunner] = createSignal(initial.runner)
 	const [watched, setWatched] = createSignal(initial.watched)
 	/** Whether it repeats, so it can end: never, `until` a time, or after `count` runs */
-	const repeats = () => ['every', 'days', 'on'].includes(kind())
+	const repeats = () =>
+		['every', 'days', 'on', ...Object.keys(HAPPENINGS), schedule.when?.event].includes(kind())
 	const [ends, setEnds] = createSignal(
 		schedule.count !== undefined ? 'count' : schedule.until !== undefined ? 'until' : 'never',
 	)
@@ -750,18 +754,29 @@ function TaskForm(props) {
 	const runCount = () => Number(runs())
 	const when = () => {
 		const mode = kind()
+		const limits =
+			ends() === 'until'
+				? { until: new Date(endAt()).toISOString() }
+				: ends() === 'count'
+					? { count: runCount() }
+					: {}
+		// The event it waits for keeps its scope, under a thread or one thread, as the task had it
+		const scope = schedule.when?.under !== undefined ? 'under' : 'thread'
 		if (mode in HAPPENINGS)
-			return { when: { [mode]: HAPPENINGS[mode].runner ? runner() : Number(watched()) } }
+			return {
+				when: HAPPENINGS[mode].runner
+					? { event: mode, runner: runner() }
+					: { event: mode, [scope]: Number(watched()) },
+				...limits,
+			}
+		// One the form doesn't offer, set by an agent, stays as it is
+		if (mode === schedule.when?.event) return { when: schedule.when, ...limits }
 		if (mode === 'after') return { after: schedule.after }
 		if (mode === 'once') return timing()
 		return {
 			...(mode === 'on' ? { on: schedule.on ?? 'hook' } : timing()),
 			...(mode === 'every' && { every: `${Number(count())}${unit()}` }),
-			...(ends() === 'until'
-				? { until: new Date(endAt()).toISOString() }
-				: ends() === 'count'
-					? { count: runCount() }
-					: {}),
+			...limits,
 		}
 	}
 	// What the fields said when the form opened: an edit sends when only if it changed, since the fields can't hold
@@ -870,6 +885,9 @@ function TaskForm(props) {
 				<${Show} when=${() => (task ? schedule.on !== undefined : hooks())}>
 					<option value="on">${`On ${EVENTS[schedule.on ?? 'hook']}`}</option>
 				<//>
+				<${Show} when=${() => schedule.when && !(schedule.when.event in HAPPENINGS)}>
+					<option value=${() => schedule.when.event}>${() => happening(schedule.when)}</option>
+				<//>
 				<optgroup label="When something happens">
 					<${For} each=${Object.keys(HAPPENINGS)}
 						>${(name) => html`<option value=${name}>${HAPPENINGS[name].label}</option>`}<//
@@ -893,7 +911,7 @@ function TaskForm(props) {
 			<//>
 			<${Show} when=${() => kind() === 'failed' || kind() === 'answered'}>
 				<div class="when">
-					<span>when</span>
+					<span>${schedule.when?.under !== undefined ? 'when anything under' : 'when'}</span>
 					<select
 						aria-label="Thread"
 						value=${watched}
@@ -1280,12 +1298,6 @@ const dated = (iso) => {
 }
 
 /** What a task `when` waits for, in the chat's words: one already true runs at once */
-const AWAITED = {
-	online: (name) => `once runner ${name} is online`,
-	offline: (name) => `once runner ${name} is offline`,
-	failed: (id) => `when a run in “${titleOf(id)}” fails`,
-	answered: (id) => `when an agent in “${titleOf(id)}” answers`,
-}
 const OUTSIDE = {
 	push: 'after each GitHub push',
 	ci: 'after each failed GitHub CI run',
@@ -1313,10 +1325,7 @@ const weekdaysOf = (days) =>
 const calledWhen = (args, settled) => {
 	if (args.on !== undefined) return OUTSIDE[args.on] ?? `on ${args.on}`
 	if (args.after !== undefined) return `once “${titleOf(args.after)}” is done`
-	if (args.when !== undefined) {
-		const [name] = Object.keys(args.when)
-		return AWAITED[name]?.(args.when[name]) ?? name
-	}
+	if (args.when !== undefined) return happening(args.when)
 	if (args.times) {
 		const days = args.days === undefined ? [] : weekdaysOf(args.days)
 		const key = days.join('')
@@ -1353,7 +1362,10 @@ export const ScheduledRun = (props) => {
 		>
 			<div class="whole">
 				<p>${() => props.data.body}</p>
-				<${Show} when=${() => props.data.event}>
+				<${Show} when=${() => props.data.event && !props.data.event.from}>
+					<p class="outside">${() => props.data.event.text}</p>
+				<//>
+				<${Show} when=${() => props.data.event?.from}>
 					<p class="outside">
 						${() =>
 							[

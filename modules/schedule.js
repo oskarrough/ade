@@ -25,12 +25,14 @@
  * posts once, outside its schedule; an edit's instructions, schedule, model and runner live in its checkpoint from then
  * on (current). From its time coming until that run is posted its key is expired, so it takes none: it's firing. A webhook task, paused, refuses events.
  *
- * A task `after` thread N, or `when` something happens, sleeps on Happened, runs once and ends. Inside, `after` is the
- * trigger `{idle: N}` (triggerOf), beside `when`'s `{online}` or `{offline}`, a runner by name, and `{failed}` or
- * `{answered}`, a thread. Idle, online and offline are states: true already on set or on start, the task runs at once
- * (already). Failed and answered are events, the next run there to fail or agent to answer, as its trail says
- * (entryStored). Nothing polls: the server tells the module (ended, runner, entryStored) and happen signals the tasks
- * whose trigger that makes true.
+ * A task `after` thread N sleeps on Happened, runs once and ends; `after` is the trigger `{idle: N}` (triggerOf), a state:
+ * true already on set or on start, the task runs at once (already). A task `when` a house event happens (lib/util.js
+ * EVENTS) sleeps on Happened `happened`, then `happened-N` (happenedKey), and runs with the event beside its
+ * instructions, once, or again each time with `count` or `until`. `{event, thread}` is one thread, `{event, under}` a
+ * thread and every thread below it, neither the whole house, which only a task with a check may wait for, so no model
+ * turn is spent until the check finds something; `{event, runner}` a runner coming online or going offline, which is
+ * also a state, run at once if it holds. A task never wakes on what its own runs did (ownRun). Nothing polls: the
+ * server tells the module (ended, runner, entryStored) and happen signals the tasks whose trigger that makes true.
  * With hooks on, one `on` an outside event (hooks.js) sleeps on its next Hooked signal and posts each event beside its
  * instructions as `event`, which the agent reads as outside data.
  *
@@ -46,7 +48,17 @@
 import { createHash } from 'node:crypto'
 import { arr, bool, num, obj, opt, str, unknown } from '@earendil-works/pi-schema'
 import { defineExtension, defineSignal, defineTask, defineTool } from '@earendil-works/pi-durable'
-import { AGENT, background, collect, finished, keyOf, storedTo, writtenTo } from '../lib/util.js'
+import {
+	AGENT,
+	background,
+	collect,
+	EVENTS as HOUSE_EVENTS,
+	eventText,
+	finished,
+	keyOf,
+	storedTo,
+	writtenTo,
+} from '../lib/util.js'
 import { defaultTitle } from '../client/title.js'
 import { clockTime, DAYS, instant, lastRun, nextRun, span } from '../client/clock.js'
 import { EVENTS, Hooked, issue } from './hooks.js'
@@ -80,9 +92,9 @@ function duration(text, name) {
  */
 
 /**
- * What a task waits for inside arbe, one of: a runner coming `online` or going `offline`, by name, or a thread whose next
- * run `failed` or that `answered`, by id
- * @typedef {{ online?: string, offline?: string, failed?: number, answered?: number }} When
+ * A house event a task waits for, by kind (lib/util.js EVENTS): in one `thread`, `under` one and every thread below it,
+ * or anywhere; a runner's by its name
+ * @typedef {{ event: string, thread?: number, under?: number, runner?: string }} When
  */
 
 /** A timed schedule's next run after the one at `at`, from `now`, skipping those missed; none for a one-off */
@@ -146,23 +158,31 @@ function zone(timeZone) {
 
 /** What a request says about when: the fields scheduleOf reads */
 const WHEN = ['in', 'at', 'every', 'times', 'days', 'after', 'when', 'on', 'until', 'count']
-/** What `when` can wait for: a runner's name, or a thread's id */
-const HAPPENINGS = {
-	online: 'runner',
-	offline: 'runner',
-	failed: 'thread',
-	answered: 'thread',
+/** Each house event a thread has, in words */
+const HAPPENS = {
+	failed: 'a run fails',
+	answered: 'an agent answers',
+	created: 'a thread is created',
+	archived: 'a thread is archived',
+	asked: 'an agent asks a person',
+	'question-answered': 'a person answers a question',
 }
 
-/** `when` in words: when vps comes online, when thread 12 fails */
-const happening = (when) =>
-	when.online !== undefined
-		? `when ${when.online} comes online`
-		: when.offline !== undefined
-			? `when ${when.offline} goes offline`
-			: when.failed !== undefined
-				? `when thread ${when.failed} fails`
-				: `when thread ${when.answered} answers`
+/** `when` in words: when vps comes online, when a run fails under thread 12 */
+const happening = ({ event, thread, under, runner }) =>
+	runner !== undefined
+		? `when ${runner} ${event === 'online' ? 'comes online' : 'goes offline'}`
+		: `when ${HAPPENS[event]} ${thread !== undefined ? `in thread ${thread}` : under !== undefined ? `under thread ${under}` : 'anywhere in the house'}`
+
+/** The Happened key a `when` task sleeps on now: `happened` first, as an `after` task's, then one per run */
+/** Whether a task waits for an event anywhere in the house, which only a task with a check may */
+const anywhere = ({ when }) =>
+	when !== undefined &&
+	HOUSE_EVENTS[when.event] === 'thread' &&
+	when.thread === undefined &&
+	when.under === undefined
+
+const happenedKey = (checkpoint) => (checkpoint.n ? `happened-${checkpoint.n}` : 'happened')
 
 /**
  * A schedule from what a person or an agent asked: `in` or `at` once; `every` from `at`, or after `in` or `every`;
@@ -174,8 +194,13 @@ async function scheduleOf(asked, { core, hooks, threadId, now = Date.now() }) {
 	const { until, count, ...rest } = asked
 	const schedule = await startOf(rest, { core, hooks, threadId, now })
 	if (until === undefined && count === undefined) return schedule
-	if (!schedule.every && !schedule.times && schedule.on === undefined)
-		throw new Error('until and count end a task that repeats: every, times or on')
+	if (
+		!schedule.every &&
+		!schedule.times &&
+		schedule.on === undefined &&
+		schedule.when === undefined
+	)
+		throw new Error('until and count end a task that repeats: every, times, on or when')
 	const ending = {}
 	if (count !== undefined) {
 		const runs = Number(count)
@@ -186,7 +211,8 @@ async function scheduleOf(asked, { core, hooks, threadId, now = Date.now() }) {
 		const end = /^\s*(?:\d+\s*[smhd]\s*)+$/.test(String(until))
 			? now + duration(until, 'until')
 			: moment(until, schedule.timeZone ?? ZONE, 'until')
-		const first = schedule.on === undefined ? firstRun(schedule, now) : now
+		const first =
+			schedule.on === undefined && schedule.when === undefined ? firstRun(schedule, now) : now
 		if (!(end > first)) throw new Error('until comes after its first run')
 		ending.until = end
 	}
@@ -207,21 +233,33 @@ async function startOf(asked, { core, hooks, threadId, now }) {
 		return { on: asked.on }
 	}
 	if (asked.when !== undefined) {
-		only(['when'], 'when runs once, at no time: leave the time out')
-		const what = typeof asked.when === 'object' && asked.when ? Object.keys(asked.when) : []
-		if (what.length !== 1 || !(what[0] in HAPPENINGS))
-			throw new Error('when is one of online or offline, a runner, or failed or answered, a thread')
-		const [name] = what
-		const value = asked.when[name]
-		if (HAPPENINGS[name] === 'runner') {
-			if (typeof value !== 'string' || !(value in (await core.known())))
-				throw new Error(`No runner ${value}`)
-			return { when: { [name]: value } }
+		only(['when'], 'when waits for an event, at no time: leave the time out')
+		const { event, thread, under, runner, ...rest } =
+			typeof asked.when === 'object' && asked.when ? asked.when : {}
+		const kinds = Object.keys(HOUSE_EVENTS).join(', ')
+		if (Object.keys(rest).length)
+			throw new Error(
+				`when takes event, and thread, under or runner; not ${Object.keys(rest).join(', ')}`,
+			)
+		if (!Object.hasOwn(HOUSE_EVENTS, event)) throw new Error(`when's event is one of ${kinds}`)
+		if (HOUSE_EVENTS[event] === 'runner') {
+			if (thread !== undefined || under !== undefined)
+				throw new Error(`${event} is a runner's: give runner, not a thread`)
+			if (typeof runner !== 'string' || !(runner in (await core.known())))
+				throw new Error(`No runner ${runner}`)
+			return { when: { event, runner } }
 		}
-		const id = Number(value)
-		if (id === threadId) throw new Error(`${name} is another thread`)
-		if (!Number.isInteger(id) || !(await core.thread(id))) throw new Error(`No thread ${value}`)
-		return { when: { [name]: id } }
+		if (runner !== undefined)
+			throw new Error(`${event} happens in a thread: give thread or under, not runner`)
+		if (thread !== undefined && under !== undefined)
+			throw new Error('give thread or under, not both')
+		const id = thread ?? under
+		if (id === undefined) return { when: { event } }
+		if (thread !== undefined && Number(thread) === threadId)
+			throw new Error(`thread is another thread; for your own and those below it, give under`)
+		if (!Number.isInteger(Number(id)) || !(await core.thread(Number(id))))
+			throw new Error(`No thread ${id}`)
+		return { when: { event, [thread !== undefined ? 'thread' : 'under']: Number(id) } }
 	}
 	if (asked.after !== undefined) {
 		only(['after'], 'after runs once, at no time: leave the time out')
@@ -262,12 +300,26 @@ async function startOf(asked, { core, hooks, threadId, now }) {
 const Happened = defineSignal({
 	name: 'arbe.happened',
 	version: 1,
-	schema: obj({}),
+	// The event a `when` task woke on, as lib/util.js EVENTS has it; nothing for `after`
+	schema: unknown(),
 })
 /** Pause (with a note why), resume or run now, on the next `control-N` key the task sleeps on */
 const Control = defineSignal({
 	name: 'arbe.scheduled-task-control',
-	version: 1,
+	version: 2,
+	// Version 1 edits named a `when`'s event as its key, `{failed: 12}`
+	migrate: (value) => {
+		const edit = /** @type {any} */ (value)?.edit
+		const when = edit?.schedule?.when
+		const [kind] = when ? Object.keys(when) : []
+		if (!['online', 'offline', 'failed', 'answered'].includes(kind))
+			return /** @type {any} */ (value)
+		const where = kind === 'online' || kind === 'offline' ? 'runner' : 'thread'
+		return /** @type {any} */ ({
+			.../** @type {any} */ (value),
+			edit: { ...edit, schedule: { ...edit.schedule, when: { event: kind, [where]: when[kind] } } },
+		})
+	},
 	schema: obj({
 		paused: opt(bool()),
 		note: opt(str()),
@@ -317,7 +369,7 @@ const asleep = (schedule, checkpoint) => ({
 			: schedule.on !== undefined
 				? [Hooked.key(`event-${checkpoint.n}`)]
 				: triggerOf(schedule) !== undefined
-					? [Happened.key('happened')]
+					? [Happened.key(schedule.when === undefined ? 'happened' : happenedKey(checkpoint))]
 					: []),
 	],
 	checkpoint,
@@ -404,31 +456,80 @@ export function server(core) {
 	/** Each task still to run, sleeping or not yet, with what it waits on now */
 	async function waiting() {
 		// A task just set may not sleep yet; Pi keeps a signal that comes first
-		return [...(await sleeping()), ...(await sleeping(undefined, 'pending'))].map((record) => ({
-			id: record.id,
-			schedule: current(record.input, /** @type {any} */ (record.state).checkpoint).schedule,
-		}))
+		// One whose check works waits on its next key already, so an event meanwhile waits for it there
+		return [
+			...(await sleeping()),
+			...(await sleeping(undefined, 'pending')),
+			...(await sleeping(undefined, 'waiting')),
+		].map((record) => {
+			const checkpoint = /** @type {any} */ (record.state).checkpoint ?? {}
+			const input = current(record.input, checkpoint)
+			return {
+				id: record.id,
+				threadId: record.conversationId,
+				turn: input.turn,
+				checkpoint,
+				schedule: input.schedule,
+			}
+		})
 	}
 
-	/** Wakes each task whose trigger `holds`, asking once per trigger; a `duplicate` signal is fine */
-	async function happen(holds) {
-		const asked = new Map()
-		for (const { id, schedule } of await waiting()) {
-			const trigger = triggerOf(schedule)
-			if (trigger === undefined) continue
-			const key = JSON.stringify(trigger)
-			if (!asked.has(key)) asked.set(key, await holds(trigger))
-			if (asked.get(key)) await core.signal(id, Happened, 'happened', {})
+	/**
+	 * Wakes each task whose trigger `holds` for it, with `event`, what happened, for a `when` task; a `duplicate`
+	 * signal is fine
+	 */
+	async function happen(holds, event = undefined) {
+		for (const task of await waiting()) {
+			const trigger = triggerOf(task.schedule)
+			if (trigger === undefined || !(await holds(trigger, task))) continue
+			if (trigger.event === undefined) await core.signal(task.id, Happened, 'happened', {})
+			else
+				await core.signal(
+					task.id,
+					Happened,
+					happenedKey(task.checkpoint),
+					event ?? { kind: trigger.event, runner: trigger.runner, at: Date.now() },
+				)
 		}
 	}
-	const waking = (holds) => happen(holds).catch((error) => console.error(error))
+	const waking = (holds, event = undefined) =>
+		happen(holds, event).catch((error) => console.error(error))
 	/** A state a task waits for that's true already: its thread idle, its runner online or offline */
 	const already = async (trigger) =>
 		trigger.idle !== undefined
 			? !(await core.busy(trigger.idle))
-			: trigger.online !== undefined
-				? core.runners.isOnline(trigger.online)
-				: trigger.offline !== undefined && !core.runners.isOnline(trigger.offline)
+			: trigger.event === 'online'
+				? core.runners.isOnline(trigger.runner)
+				: trigger.event === 'offline' && !core.runners.isOnline(trigger.runner)
+	/** Whether thread `thread` is where `trigger` looks: that one, it or one below it, or anywhere */
+	const inScope = (trigger, thread) =>
+		trigger.thread !== undefined
+			? trigger.thread === thread
+			: trigger.under === undefined ||
+				trigger.under === thread ||
+				core.descendants(trigger.under).includes(thread)
+	/**
+	 * Whether a step is the task's own doing: it is one of the messages the task's runs posted, or the turn that set the
+	 * task answered, or a turn answering one of them did it; so waiting for `answered` or `asked` doesn't wake on its own
+	 */
+	const ownRun = (step, { turn, checkpoint }) => {
+		const own = new Set([
+			...(turn ?? []),
+			...(checkpoint.runs ?? []).flatMap((run) => (run.entry === undefined ? [] : [run.entry])),
+		])
+		return own.has(step.entry) || Boolean(step.held?.some((held) => own.has(held)))
+	}
+
+	/** Once a task's edit has landed, its new schedule in its checkpoint, or after a few seconds anyway */
+	async function landed(id, schedule) {
+		const wanted = JSON.stringify(schedule)
+		for (let tries = 0; tries < 50; tries++) {
+			const record = await core.task(id)
+			const now = /** @type {any} */ (record?.state)?.checkpoint?.schedule
+			if (!record || record.state.status === 'terminal' || JSON.stringify(now) === wanted) return
+			await new Promise((resolve) => setTimeout(resolve, 100))
+		}
+	}
 
 	/** A task runs as whoever set it. An agent may only cancel its own conversation’s tasks. */
 	async function taskForChange(threadId, id, by, conversation = undefined) {
@@ -723,6 +824,15 @@ export function server(core) {
 				/** One run, going on as `then` says after it; with a check, it waits on that first, and its phase decides */
 				const due = async (heard, then) => {
 					const event = heard?.kind === 'value' ? json(heard.value) : undefined
+					// Anywhere in the house with no check to run, it asks no model: the run is skipped, as checks being off says
+					if (anywhere(schedule) && !(input.check && checking))
+						return rt.commit(async (tx) => {
+							await core.trailed(tx, threadId, undefined, 'skipped', {
+								task: id,
+								why: 'it waits for an event anywhere in the house, and has no check to run',
+							})
+							return then.end ? end(tx, 'it has no check to run') : asleep(schedule, then.sleep)
+						}, ctx)
 					if (!(input.check && checking)) return post(event, then)
 					const { agents } = await core.thread(threadId)
 					const conversation = agents[checkerKey(threadId, input, agents)]?.conversation
@@ -773,6 +883,8 @@ export function server(core) {
 								at: firstRun(word.edit.schedule, rt.now()),
 								since: rt.now(),
 								ran: 0,
+								// A fresh key, so a wake meant for what it waited for before can't run it
+								...(word.edit.schedule.when ? { n: (checkpoint.n ?? 0) + 1 } : {}),
 							})
 						return rt.commit(async (tx) => {
 							await core.trailed(tx, threadId, undefined, 'edited', {
@@ -822,6 +934,17 @@ export function server(core) {
 					const heard = await rt.readSignal(Hooked, `event-${checkpoint.n}`, ctx)
 					if (heard?.kind !== 'value') return rt.commit(() => asleep(schedule, checkpoint), ctx)
 					return due(heard, { sleep: { ...checkpoint, n: checkpoint.n + 1 } })
+				}
+				if (schedule.when !== undefined) {
+					const heard = await rt.readSignal(Happened, happenedKey(checkpoint), ctx)
+					if (heard?.kind !== 'value') return rt.commit(() => asleep(schedule, checkpoint), ctx)
+					// A wake from before events came with it carries none
+					const told = /** @type {any} */ (json(heard.value))?.kind ? heard : undefined
+					const listening = schedule.count !== undefined || schedule.until !== undefined
+					return due(
+						told,
+						listening ? { sleep: { ...checkpoint, n: checkpoint.n + 1 } } : { end: true },
+					)
 				}
 				const at =
 					checkpoint.at === undefined ? undefined : following(schedule, checkpoint.at, rt.now())
@@ -913,6 +1036,7 @@ export function server(core) {
 
 	/** Makes one in `threadId` and says so; hooks give an event's task its secret in the same commit */
 	async function make(requestKey, threadId, input) {
+		houseWide(input.schedule, input.check)
 		const id = await core.once(requestKey, 'schedule', async (tx) => {
 			const made = await tx.createTask(ScheduledTask, input, background(threadId))
 			await core.trailed(tx, threadId, undefined, 'scheduled', {
@@ -926,6 +1050,14 @@ export function server(core) {
 		})
 		if (triggerOf(input.schedule)) waking(already)
 		return id
+	}
+
+	/** A task that waits for an event anywhere in the house has a check, so it asks no model until the check finds something */
+	const houseWide = (schedule, check) => {
+		if (anywhere(schedule) && !check)
+			throw new Error(
+				`Waiting for ${schedule.when.event} anywhere in the house needs a check, which decides when your agent hears of it; or give thread or under`,
+			)
 	}
 
 	/** How an agent's task runs, in words */
@@ -985,14 +1117,14 @@ export function server(core) {
 			when: opt(
 				obj(
 					{
-						online: opt(str()),
-						offline: opt(str()),
-						failed: opt(num()),
-						answered: opt(num()),
+						event: str({ description: Object.keys(HOUSE_EVENTS).join(', ') }),
+						thread: opt(num()),
+						under: opt(num()),
+						runner: opt(str()),
 					},
 					{
 						description:
-							'One event: {online: "vps"} or {offline: "vps"} for a runner, {failed: 12} when a run in thread 12 fails, {answered: 12} when an agent there answers. A runner already in that state runs it at once.',
+							'A house event: {event: "failed", thread: 12} when a run in thread 12 fails, under: 12 for it and every thread below it, neither for anywhere (needs a check); {event: "online", runner: "vps"}, already online runs at once. Runs once, or each time with count or until; never on what its own runs did.',
 					},
 				),
 			),
@@ -1054,6 +1186,8 @@ export function server(core) {
 			const check = checkOf(args, {})
 			const id = await make(`schedule ${api.taskId}`, at.thread, {
 				conversation: api.conversationId,
+				// What the turn that sets it answers, so what that turn goes on to do doesn't wake it
+				...(planned.when ? { turn: await core.heldNow(api.conversationId) } : {}),
 				by: at.name,
 				instructions,
 				schedule: planned,
@@ -1235,6 +1369,7 @@ export function server(core) {
 				? (await recipientsOf(body, record.conversationId)).recipients
 				: undefined
 		const check = checkOf(body, was)
+		houseWide(schedule ?? was.schedule, check === undefined ? was.check : check)
 		const accepted = await control(
 			threadId,
 			id,
@@ -1249,7 +1384,7 @@ export function server(core) {
 			},
 			user,
 		)
-		if (schedule && triggerOf(schedule)) waking(already)
+		if (schedule && triggerOf(schedule)) void landed(id, schedule).then(() => waking(already))
 		return accepted
 	}
 
@@ -1362,12 +1497,23 @@ export function server(core) {
 			}
 		},
 		/** A runner came online or went offline */
-		runner: (name, online) => waking((when) => when[online ? 'online' : 'offline'] === name),
-		/** A run in a thread failed, or an agent there answered, as its trail says */
+		runner: (name, online) => {
+			const kind = online ? 'online' : 'offline'
+			const event = { kind, runner: name, at: Date.now() }
+			waking((trigger) => trigger.event === kind && trigger.runner === name, {
+				...event,
+				text: eventText(event),
+			})
+		},
+		/** A house event in a thread, as its trail says */
 		entryStored: (entry) => {
-			const step = entry.kind === 'arbe.trail' ? entry.data : undefined
-			if (step?.kind === 'failed' || step?.kind === 'answered')
-				waking((when) => when[step.kind] === step.thread)
+			const step = entry.kind === 'arbe.trail' ? /** @type {any} */ (entry.data) : undefined
+			if (HOUSE_EVENTS[step?.kind] !== 'thread') return
+			waking(
+				(trigger, task) =>
+					trigger.event === step.kind && inScope(trigger, step.thread) && !ownRun(step, task),
+				{ ...step, text: eventText(step) },
+			)
 		},
 		extension: defineExtension({
 			name: 'arbe.schedule',

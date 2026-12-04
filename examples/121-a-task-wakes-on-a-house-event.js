@@ -1,0 +1,170 @@
+/**
+ * House events: a lead's scheduled task wakes when a run fails in any thread under it, with the event beside its
+ * instructions, and keeps listening with `count`; never on what its own run did. Waiting anywhere in the house needs a
+ * check. `arbe events --json --under N` prints each event in that branch as it happens.
+ */
+import { spawn } from 'node:child_process'
+import { fauxAssistantMessage } from '@earendil-works/pi-ai'
+import {
+	api,
+	answered,
+	base,
+	call,
+	check,
+	createThread,
+	done,
+	postEntry,
+	repo,
+	say,
+	scriptedRunner,
+	server,
+	text,
+	until,
+	view,
+} from './lib.js'
+
+await server({ MODULES: '+schedule' })
+await scriptedRunner('laptop', (request) => {
+	const last = request.messages.findLast((m) => m.role !== 'system')
+	const first = text(request.messages.findLast((m) => m.role === 'user'))
+	// The turn that sets a task for `asked` then asks a person itself, which mustn't wake it
+	if (last.role === 'toolResult' && last.toolName === 'schedule' && /^watch-and-ask/m.test(first))
+		return call('ask_person', { body: 'Choose: a name\nWhich one?' })
+	if (last.role === 'toolResult') return say(last.isError ? `refused: ${text(last)}` : 'set')
+	const said = text(last)
+	if (/^break/m.test(said))
+		return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'the build broke' })
+	const watch = said.match(/^watch(?:-and-ask)? (.+)$/m)
+	if (watch)
+		return call('schedule', { instructions: 'look at the failure', ...JSON.parse(watch[1]) })
+	return say(`heard: ${said.slice(0, 400)}`)
+})
+const to = 'echo/echo@laptop'
+const lead = await createThread('lead')
+const child = (await api('POST', '/api/threads', { title: 'worker', parent: lead })).json.id
+
+const stream = spawn(
+	process.execPath,
+	['bin.js', '--server', base, 'events', '--json', '--under', String(lead)],
+	{ cwd: repo },
+)
+let printed = ''
+stream.stdout.on('data', (chunk) => (printed += chunk))
+// Subscribed once the feed has answered it; a moment is enough on a scratch house
+await new Promise((resolve) => setTimeout(resolve, 1500))
+
+await postEntry(
+	lead,
+	`watch ${JSON.stringify({ when: { event: 'failed', under: lead }, count: 2 })}`,
+	to,
+)
+const set = (await answered(lead)).entries.at(-1).data.body
+check(set === 'set', 'a lead schedules a task for when a run fails anywhere under it', set)
+
+await postEntry(lead, `watch ${JSON.stringify({ when: { event: 'failed' } })}`, to)
+const refused = (await answered(lead, 2)).entries.at(-1).data.body
+check(
+	refused.startsWith('refused') && refused.includes('needs a check'),
+	'waiting for an event anywhere in the house without a check is refused',
+	refused,
+)
+
+await postEntry(child, 'break it', to)
+const woke = await until(async () =>
+	(await view(lead)).entries.find((entry) => entry.data.scheduledTask && entry.data.event),
+)
+check(
+	woke?.data.event.kind === 'failed' &&
+		woke.data.event.thread === child &&
+		woke.data.event.text.includes('the build broke'),
+	"the task wakes in the lead's thread with the failure beside its instructions",
+	JSON.stringify(woke?.data),
+)
+const heard = await until(async () =>
+	(await view(lead)).entries.find((entry) => entry.id > woke.id && entry.data.answer),
+)
+check(
+	heard?.data.body.includes('<event kind="failed">') && heard.data.body.includes('the build broke'),
+	'its agent reads the event, marked as one',
+	heard?.data.body.slice(0, 400),
+)
+
+await api('POST', `/api/threads/${child}/archive`, { archived: true })
+const lines = await until(async () => {
+	const events = printed
+		.split('\n')
+		.filter(Boolean)
+		.map((line) => JSON.parse(line))
+	return events.some((event) => event.kind === 'archived') && events
+}, 8000)
+check(
+	lines &&
+		lines.some((event) => event.kind === 'failed' && event.thread === child) &&
+		lines.some((event) => event.kind === 'archived' && event.thread === child) &&
+		lines.every((event) => event.thread === lead || event.thread === child),
+	'arbe events --under prints each event in the branch as it happens, one JSON object a line',
+	printed.slice(0, 600),
+)
+stream.kill()
+
+const tasks = (await api('GET', `/api/threads/${lead}/schedule`)).json
+check(
+	tasks.length === 1 && tasks[0].ran === 1,
+	'with count, it keeps listening after its first run',
+	JSON.stringify(tasks),
+)
+
+// Its own answer is an `answered` under the lead too, and must not wake it again
+const other = await createThread('second lead')
+await postEntry(
+	other,
+	`watch ${JSON.stringify({ when: { event: 'answered', under: other }, count: 5 })}`,
+	to,
+)
+await answered(other)
+const helper = (await api('POST', '/api/threads', { title: 'helper', parent: other })).json.id
+await postEntry(helper, 'hello', to)
+await until(async () =>
+	(await view(other)).entries.some((entry) => entry.data.scheduledTask && entry.data.event),
+)
+await answered(other, 2)
+await new Promise((resolve) => setTimeout(resolve, 2000))
+const own = (await api('GET', `/api/threads/${other}/schedule`)).json
+check(own[0]?.ran === 1, "a task never wakes on its own run's answer", JSON.stringify(own))
+
+const asker = await createThread('asker')
+await postEntry(
+	asker,
+	`watch-and-ask ${JSON.stringify({ when: { event: 'asked', under: asker }, count: 3 })}`,
+	to,
+)
+await answered(asker)
+await new Promise((resolve) => setTimeout(resolve, 2000))
+const quiet = (await api('GET', `/api/threads/${asker}/schedule`)).json
+check(
+	quiet[0] &&
+		!quiet[0].ran &&
+		!(await view(asker)).entries.some((entry) => entry.data.scheduledTask),
+	'nor on the question the turn that set it went on to ask',
+	JSON.stringify(quiet),
+)
+
+const anywhere = await api('POST', `/api/threads/${lead}/schedule`, {
+	instructions: 'look',
+	thread: lead,
+	when: { event: 'failed' },
+	check: 'post("found one")',
+})
+const stripped = await api('POST', `/api/threads/${lead}/schedule`, {
+	edit: anywhere.json.id,
+	check: '',
+})
+check(
+	Boolean(anywhere.json.id) &&
+		Boolean(stripped.json.error) &&
+		stripped.json.error?.includes('needs a check'),
+	"a task waiting anywhere in the house can't lose its check in an edit",
+	JSON.stringify({ anywhere: anywhere.json, stripped: stripped.json }),
+)
+
+done()

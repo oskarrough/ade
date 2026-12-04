@@ -35,6 +35,10 @@ const usage = `arbe [--server url | --house name] <command>
   read <thread>    a thread's newest 50 messages, or its --last N, those --after id, or --all;
                    read <thread/message>, a message's number alone or its link: that message whole
   trail <thread>   what happened in it, step by step, or only to one --message id
+  events           what happens in the house from now, one line each, until Ctrl-C: a run failing, an
+                   agent answering, a thread made or archived, a question asked or answered, a runner
+                   coming online or going offline; --thread N in one thread, --under N in it and every
+                   thread below it, --json one object a line
   wait <thread>    wait until its agents are done, then print the answers to the latest ask, or all --after id
   runners          every runner holding a key: online, offline, outdated or updating, its machine,
                    runner version and models. An outdated runner updates itself once it's idle
@@ -105,6 +109,8 @@ const {
 	all: { type: 'boolean' },
 	after: { type: 'string' },
 	message: { type: 'string' },
+	under: { type: 'string' },
+	json: { type: 'boolean' },
 	share: { type: 'string' },
 	qr: { type: 'boolean' },
 	help: { type: 'boolean', short: 'h' },
@@ -332,6 +338,35 @@ const commands = {
 			console.log(
 				`${new Date(step.at).toLocaleTimeString()}  ${step.entry === undefined ? '' : `#${step.entry} `}${step.text}`,
 			)
+	},
+	/** Each event as it lands; the feed's first frame is what it kept from before, which isn't news here */
+	async events() {
+		const scope = flags.thread
+			? `?thread=${Number(flags.thread)}`
+			: flags.under
+				? `?under=${Number(flags.under)}`
+				: ''
+		const view = `events${scope}`
+		const socket = socketTo()
+		const frames = on(socket, 'message', { close: ['close'] })
+		await once(socket, 'open')
+		socket.send(JSON.stringify({ sub: view }))
+		let first = true
+		for await (const [data] of frames) {
+			const frame = JSON.parse(String(data))
+			if (frame.view !== view) continue
+			if (first) {
+				first = false
+				if (frame.reset) continue
+			}
+			for (const { row } of (frame.put ?? []).sort((one, other) => one.row.at - other.row.at))
+				console.log(
+					flags.json
+						? JSON.stringify(row)
+						: `${new Date(row.at).toLocaleTimeString()}  ${row.text}`,
+				)
+		}
+		throw new Error('Server disconnected')
 	},
 	async wait() {
 		const id = Number(rest[0])

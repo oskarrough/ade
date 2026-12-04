@@ -294,3 +294,4 @@ Build from these; a new panel, row or button takes its sibling's markup and clas
 - Tool calls: run.js `Turn`, `Exchange`, `Step`, `Call`; `li.turn`, `.steps`, `.tool`, `.said`, `.exchange`.
 - Composer: composer.js `Composer`, `.thread form`, `.bar`, `.icon`, `.pick`, `.stop`, `ul.images`.
 - Small parts: sure.js `Sure`, busy.js `Busy`, notice.js `Notice`, dot.js `Dot`, edit-in-place.js `EditInPlace`.
+- House events: lib/util.js EVENTS, eventText; schedule.js `when` (startOf, happen, inScope, ownRun, houseWide, happenedKey); server.js `events` feed view (heardRunner, inEvents) and the startup conversion of old `when` (oldWhens); cli.js events; inbox.js's `asked` trail step.

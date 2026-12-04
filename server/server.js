@@ -110,6 +110,8 @@ import {
 	directorTimes,
 	PAUSED,
 	stepText,
+	EVENTS,
+	eventText,
 	errorLine,
 	plainError,
 	serveLine,
@@ -326,6 +328,55 @@ if (oldMembers) {
 	}
 	console.log(
 		`converted thread members' unread messages to places in their threads; the store as it was is in ${backup}`,
+	)
+}
+/**
+ * A store from before house events: a scheduled task's `when` named its event as its key, `{failed: 12}`, and could
+ * wait for four. It's `{event: "failed", thread: 12}` now, the same for a runner's `{event: "online", runner: "vps"}`.
+ * Converted before the store opens, under its lock and in one transaction, after a copy of the store goes beside it,
+ * in the task's input and in the edit its checkpoint holds.
+ */
+const oldWhens = ['$.input.schedule.when', '$.state.checkpoint.schedule.when'].flatMap((at) =>
+	[
+		['online', 'runner'],
+		['offline', 'runner'],
+		['failed', 'thread'],
+		['answered', 'thread'],
+	].map(([kind, where]) => ({
+		where: `kind = '"arbe.scheduled-task"' and json_extract(record, '${at}.${kind}') is not null`,
+		set: `update tasks set record = json_set(record, '${at}', json_object('event', '${kind}', '${where}', json_extract(record, '${at}.${kind}')))`,
+	})),
+)
+const oldTasks = (() => {
+	if (!existsSync(file)) return false
+	const db = new DatabaseSync(file, { readOnly: true })
+	try {
+		return oldWhens.some(({ where }) =>
+			db.prepare(`select 1 from tasks where ${where} limit 1`).get(),
+		)
+	} catch (error) {
+		if (/no such table/.test(error.message)) return false
+		throw error
+	} finally {
+		db.close()
+	}
+})()
+if (oldTasks) {
+	const backup = [`${file}.before-events`, `${file}.before-events-${Date.now()}`].find(
+		(name) => !existsSync(name),
+	)
+	const db = new DatabaseSync(file)
+	try {
+		db.exec(`vacuum into '${backup.replaceAll("'", "''")}'`)
+		unconverted ??= backup
+		db.exec(
+			`begin immediate; ${oldWhens.map(({ where, set }) => `${set} where ${where}`).join('; ')}; commit`,
+		)
+	} finally {
+		db.close()
+	}
+	console.log(
+		`converted scheduled tasks' when to house events; the store as it was is in ${backup}`,
 	)
 }
 /**
@@ -3538,6 +3589,18 @@ function toolsOf(tools) {
 		: named(tools)
 }
 
+/** The thread messages an agent's current turn answers: those its newest delivery held */
+async function heldNow(conversationId) {
+	const handle = await harness.conversation(conversationId, context)
+	const delivery =
+		handle &&
+		(await firstIn(
+			(cursor) => handle.entries({ order: 'descending' }, 100, cursor, context),
+			(entry) => entry.kind === DELIVERY,
+		))
+	return /** @type {number[]} */ (delivery?.data.held ?? [])
+}
+
 /** The thread messages an agent had seen by its entry `cut`, a fork's parent's included */
 async function seenBy(id, cut) {
 	const handle = await harness.conversation(id, context)
@@ -3961,6 +4024,7 @@ const core = {
 	entries,
 	messages,
 	messageAt,
+	heldNow,
 	routed,
 	shapeMessages,
 	latestMessage,
@@ -5007,6 +5071,58 @@ feed.define('trail/', {
 		/** @type {any} */ (change.value.data).thread === Number(param),
 })
 
+/** The newest runner events, by key, for the house's `events` view; nothing keeps them past a restart */
+const runnerEvents = new Map()
+let runnerEventsSeen = 0
+const heardRunner = (name, online) => {
+	const key = `runner-${++runnerEventsSeen}`
+	const event = { kind: online ? 'online' : 'offline', runner: name, at: Date.now() }
+	runnerEvents.set(key, { ...event, text: eventText(event) })
+	for (const old of [...runnerEvents.keys()].slice(0, -50)) runnerEvents.delete(old)
+	feed.touch('events', key)
+}
+/** Whether an event is in a view's scope: `?thread=12` that thread, `?under=12` it and every thread below it, else all */
+const inEvents = (event, query) => {
+	const thread = Number(query.get('thread')) || undefined
+	const under = Number(query.get('under')) || undefined
+	if (thread !== undefined) return event.thread === thread
+	if (under !== undefined)
+		return event.thread === under || descendants(under).includes(event.thread)
+	return true
+}
+/** How many events a view keeps for whoever subscribes next */
+const EVENTS_KEPT = 200
+/**
+ * The house's events as they happen (lib/util.js EVENTS): each `{id, kind, at, text, thread?, entry?, runner?, …}`,
+ * the newest EVENTS_KEPT kept, from when the view was first asked for. A thread's come from its trail; a runner's only
+ * to the whole house's view.
+ */
+feed.define('events', {
+	all: (_viewer, _param, _query, state) => [...state.rows.values()].map((kept) => kept.row),
+	rows: async (keys, _viewer, _param, query, state) => {
+		const found = []
+		for (const key of keys) {
+			const event =
+				typeof key === 'string'
+					? runnerEvents.get(key)
+					: (await storage.entry(key, context))?.entry.data
+			if (!event || !inEvents(event, query)) continue
+			found.push([key, { id: key, ...event, text: event.text ?? eventText(event) }])
+		}
+		const held = [...state.rows.keys(), ...found.map(([key]) => key)]
+		const dropped = held.slice(0, -EVENTS_KEPT)
+		for (const old of dropped) found.push([old, null])
+		// Events that fell off aren't deletions a reconnect could replay: one from before now starts over
+		if (dropped.length) state.sinceSeq = state.seq + 1
+		return found
+	},
+	match: (change, _param, state) =>
+		change.type === 'entry' &&
+		change.value.kind === TRAIL &&
+		EVENTS[/** @type {any} */ (change.value.data).kind] === 'thread' &&
+		inEvents(change.value.data, state.query) && [change.value.id],
+})
+
 feed.define('server', {
 	perViewer: true,
 	keyOf: () => 'server',
@@ -5025,6 +5141,7 @@ const runnerHooks = modules.flatMap((module) => module.runner ?? [])
 /** Once the house is stopping, a runner going with it is no news */
 const tellRunner = (name, online) => {
 	if (stopping) return
+	heardRunner(name, online)
 	for (const hook of runnerHooks) {
 		const hearing = Promise.resolve()
 			.then(() => hook(name, online))
