@@ -34,7 +34,8 @@ export function server(core) {
 			'- The options or the exact change, shown: the words, command or setting as it would be, Before and After, a link.\n' +
 			'- Your pick, and why, in a line.\n' +
 			'No ids, paths, commit hashes, or anything that points back ("the above").\n' +
-			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n\n' +
+			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n' +
+			'Use links the person can open from their device, not localhost or a runner-only address.\n\n' +
 			'If the answer reached you another way, say in another thread, take the question back with `withdraw`.',
 		parameters: obj({
 			body: opt(

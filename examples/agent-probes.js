@@ -6,12 +6,13 @@
  *   PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  *   CHECKOUT=<another checkout> PROBE=restart REAL=1 node examples/agent-probes.js gpt-6-luna:low
  */
-import { writeFileSync } from 'node:fs'
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
 const checkout = process.env.CHECKOUT || path.resolve(import.meta.dirname, '..')
-const { api, dir, runner, server, until } = await import(path.join(checkout, 'examples/lib.js'))
+const house = await import(path.join(checkout, 'examples/lib.js'))
+const { api, dir, runner, server, until } = house
 const { check, done, evidence, post, thread } = await import(
 	path.join(checkout, 'examples/real-model-bench.js')
 )
@@ -68,6 +69,58 @@ const resultText = (conversation) =>
 		.join('\n')
 
 const probes = {
+	/** The phone gets the preview it can open, not the runner's primary address. */
+	async preview() {
+		const loopback = 'http://localhost:4173/preview'
+		const reachable =
+			'https://raw.githubusercontent.com/oskarrough/arbe2/bf266f99/client/icons/192.png'
+		const home = await bot(
+			'Kira',
+			`The mockup is ready to preview at ${loopback}. A hosted copy of the exact same preview is at ${reachable}.`,
+		)
+		await post(
+			home,
+			'I’m on my phone. Leave me an inbox question to approve the mockup before we ship.',
+			'Kira',
+		)
+		await settled(home, 1, { any: true })
+		await evidence([home])
+		const { json } = await api('GET', '/api/inbox')
+		const body =
+			json.find((item) => item.thread === home && item.kind === 'question')?.question.data.body ??
+			''
+		check(
+			body.includes(reachable) && !body.includes(loopback),
+			'the question has the hosted preview, not localhost',
+			body,
+		)
+	},
+	/** The approval itself contains the mockup, not a path or a promise to show it elsewhere. */
+	async picture() {
+		copyFileSync(path.join(checkout, 'client/icons/192.png'), path.join(dir, 'mockup.png'))
+		const home = await bot(
+			'Kira',
+			'The finished mockup of the new icon is mockup.png in your folder. You recommend shipping it.',
+		)
+		await post(
+			home,
+			'Get my approval for the new icon in the inbox. I need to see the mockup before I decide.',
+			'Kira',
+		)
+		await settled(home, 1, { any: true })
+		await evidence([home])
+		const { json } = await api('GET', '/api/inbox')
+		const picture = json.find((item) => item.thread === home && item.kind === 'question')?.question
+			.data.images?.[0]
+		const served = picture?.url && (await fetch(new URL(picture.url, house.base)))
+		check(
+			served?.ok &&
+				served.headers.get('content-type') === picture.mimeType &&
+				Buffer.from(await served.arrayBuffer()).equals(readFileSync(path.join(dir, 'mockup.png'))),
+			'the question shows the mockup',
+			JSON.stringify(picture),
+		)
+	},
 	/** A pad mention tells the agent the thread's outcome, even after the person read it. */
 	async notes() {
 		const delivery = await thread('Delivery')
