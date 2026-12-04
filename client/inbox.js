@@ -28,7 +28,7 @@ import {
 	titleOf,
 	waiting,
 } from './server.js'
-import { Body, Clamp, links } from './thread.js'
+import { Body, Clamp, Images, links } from './thread.js'
 import { authorLabel } from './agent.js'
 import { Composer } from './composer.js'
 import { topicsOf } from './recap.js'
@@ -259,6 +259,7 @@ function Question(props) {
 				<${Show} when=${() => nameAt(data().body).rest}>
 					<${Body} data=${() => ({ ...data(), body: nameAt(data().body).rest })} />
 				<//>
+				<${Images} images=${() => data().images} />
 				<${Composer}
 					thread=${() => thread}
 					inbox

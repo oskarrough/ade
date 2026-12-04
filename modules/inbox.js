@@ -19,6 +19,7 @@ import { num, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineExtension, defineTool } from '@earendil-works/pi-durable'
 import { writtenTo } from '../lib/util.js'
 import { isReply } from '../client/reply.js'
+import { addressed } from '../server/images.js'
 
 export const on = true
 
@@ -32,7 +33,8 @@ export function server(core) {
 			"- What's being decided, and what waits on it.\n" +
 			'- The options or the exact change, shown: the words, command or setting as it would be, Before and After, a link.\n' +
 			'- Your pick, and why, in a line.\n' +
-			'No ids, paths, commit hashes, or anything that points back ("the above").\n\n' +
+			'No ids, paths, commit hashes, or anything that points back ("the above").\n' +
+			'Put `![](path)` in the body to attach a picture from your runner, as in an answer.\n\n' +
 			'If the answer reached you another way, say in another thread, take the question back with `withdraw`.',
 		parameters: obj({
 			body: opt(
@@ -55,18 +57,33 @@ export function server(core) {
 			),
 		}),
 		replay: 'safe',
-		execute: async ({ body, withdraw, question }, api) => {
+		execute: async ({ body, withdraw, question }, api, context) => {
 			if (withdraw !== undefined && body !== undefined)
 				throw new Error('Give a body to ask, or withdraw to take a question back, not both')
 			if (withdraw !== undefined) return unask(withdraw, question, api)
 			if (!body?.trim()) throw new Error('body is required')
+			const request = `ask_person ${api.taskId}`
+			const saved = await core.receipt(request, 'ask_person')
+			if (saved) return saved.result
 			const { thread, key } = await core.home(api.conversationId)
 			const author = writtenTo(await core.agentOf(api.conversationId, key))
-			return core.once(`ask_person ${api.taskId}`, 'ask_person', async (tx) => {
+			const { words, images } = await core.shown(
+				api.conversationId,
+				body.trim(),
+				context.abortSignal,
+			)
+			context.abortSignal.throwIfAborted()
+			return core.once(request, 'ask_person', async (tx) => {
 				const entry = await core.post(
 					tx,
 					thread,
-					{ author, body: body.trim(), waitingOnPerson: true, conversation: api.conversationId },
+					{
+						author,
+						body: words,
+						...(images ? { images } : {}),
+						waitingOnPerson: true,
+						conversation: api.conversationId,
+					},
 					{ member: true },
 				)
 				return {
@@ -86,7 +103,7 @@ export function server(core) {
 		const key = await core.writerKey(row, question.data)
 		const asker = (key && row.agents[key]?.conversation) ?? null
 		const askerTo = asker ? await core.agentOf(asker, key) : null
-		return { thread, kind: 'question', question, asker, askerTo }
+		return { thread, kind: 'question', question: addressed(thread, question), asker, askerTo }
 	}
 
 	/**
